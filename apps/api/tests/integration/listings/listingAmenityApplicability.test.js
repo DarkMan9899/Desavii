@@ -337,7 +337,13 @@ describe('room/unit amenities — parent listing category', () => {
     const unit = await request(app)
       .post('/api/v1/availability/units')
       .set(vendorAuth)
-      .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 2 });
+      .send({
+        listingId,
+        bookableUnitType: 'HOTEL_ROOM',
+        capacity: 2,
+        basePriceAmount: 10000,
+        basePriceCurrency: 'AMD',
+      });
     unitId = unit.body.data.id;
   });
 
@@ -405,10 +411,12 @@ describe('search ignores legacy out-of-category amenity links', () => {
       .set(vendorAuth)
       .set('Content-Type', 'image/png')
       .send(ONE_PX_PNG);
-    await request(app)
-      .post('/api/v1/availability/units')
-      .set(vendorAuth)
-      .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
+    await request(app).post('/api/v1/availability/units').set(vendorAuth).send({
+      listingId,
+      bookableUnitType: 'HOTEL_ROOM',
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
     const published = await request(app)
       .post(`/api/v1/listings/${listingId}/publish`)
       .set(adminAuth)

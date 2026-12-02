@@ -1,0 +1,27 @@
+// ListingSubmissionStatus — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.status {
+  margin-block-end: tokens.$space-4;
+}
+
+.text {
+  margin: 0;
+}
+
+.note {
+  margin: tokens.$space-2 0 0;
+}
+
+.noteLabel {
+  font-weight: 600;
+}
+
+.noteText {
+  margin: tokens.$space-1 0 0;
+  padding-inline-start: tokens.$space-3;
+  border-inline-start: 1px solid currentColor;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

@@ -17,10 +17,14 @@ vi.mock('../../../listings/index.js', async () => {
   return {
     ...actual,
     useMyListingsQuery: vi.fn(),
-    usePublishListingMutation: () => ({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      variables: undefined,
+    useListingSubmission: () => ({
+      mode: 'submit',
+      isSaving: false,
+      mutation: {
+        mutateAsync: vi.fn(),
+        isPending: false,
+        variables: undefined,
+      },
     }),
     useUnpublishListingMutation: () => ({
       mutateAsync: vi.fn(),

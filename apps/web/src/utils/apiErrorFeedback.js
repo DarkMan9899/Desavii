@@ -50,6 +50,8 @@ const CONTEXT_KEYS = [
   'unit',
   'minimumHours',
   'maximumDays',
+  // Phase A1: a readiness issue's section (the wizard step that fixes it).
+  'section',
 ];
 
 /** `body.translations.0.title` -> `translations.0.title`; '' when absent. */
@@ -72,6 +74,14 @@ export function getApiErrorKind(error) {
   return API_ERROR_KINDS.UNKNOWN;
 }
 
+function scalarEntries(source) {
+  return Object.fromEntries(
+    Object.entries(source).filter(
+      ([, value]) => typeof value === 'number' || typeof value === 'string',
+    ),
+  );
+}
+
 function toIssue(detail) {
   const issue = { path: normalizeFieldPath(detail.field), issue: detail.issue };
   CONTEXT_KEYS.forEach((key) => {
@@ -80,6 +90,11 @@ function toIssue(detail) {
       issue[key] = value;
     }
   });
+  // Phase A1: a readiness issue's safe parameters (codes, counts, a unit's
+  // own name) — scalars only, never nested data.
+  if (detail.params && typeof detail.params === 'object') {
+    issue.params = scalarEntries(detail.params);
+  }
   return issue;
 }
 
@@ -164,6 +179,9 @@ const DOMAIN_ISSUE_KEYS = {
   REQUIRED_ATTRIBUTE_MISSING: 'REQUIRED_ATTRIBUTE_MISSING',
   REQUIRED_POLICY_MISSING: 'REQUIRED_POLICY_MISSING',
   AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED: 'AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED',
+  // Phase A1: a paid unit's standing price, and a restaurant's dish prices.
+  UNIT_PRICE_REQUIRED: 'UNIT_PRICE_REQUIRED',
+  MENU_ITEM_PRICE_INVALID: 'MENU_ITEM_PRICE_INVALID',
   PUBLICATION_PERIOD_REQUIRED: 'PUBLICATION_PERIOD_REQUIRED',
   INVALID_PUBLICATION_PERIOD: 'INVALID_PUBLICATION_PERIOD',
 };

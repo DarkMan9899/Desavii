@@ -73,6 +73,22 @@ export function publishListing(id, { publicationPeriodDays } = {}) {
     .then((response) => response.data);
 }
 
+/**
+ * Phase A1 — `POST /listings/:id/submit-for-review`: a partner's (or an
+ * assigned manager's) submission. DRAFT/UNPUBLISHED -> PENDING_REVIEW
+ * after the server re-checks readiness against the stored listing; a
+ * moderator then decides. `publishListing` above is admin-only
+ * (`listing.publish`). `publicationPeriodDays` follows the same rule as
+ * there: required only at the first lifecycle-managed submission.
+ * @param {number} id
+ * @param {{ publicationPeriodDays?: number }} [options]
+ */
+export function submitListingForReview(id, { publicationPeriodDays } = {}) {
+  return apiClient
+    .post(`/listings/${id}/submit-for-review`, { publicationPeriodDays })
+    .then((response) => response.data);
+}
+
 /** `POST /listings/:id/unpublish`. */
 export function unpublishListing(id) {
   return apiClient

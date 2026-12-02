@@ -80,6 +80,42 @@ describe('WizardProgress', () => {
     expect(onStepClick).toHaveBeenCalledWith('category');
   });
 
+  test('navigableStepIds opens steps that are not yet completed', async () => {
+    const user = userEvent.setup();
+    const onStepClick = vi.fn();
+    renderProgress({
+      onStepClick,
+      navigableStepIds: STEPS.map((step) => step.id),
+    });
+
+    const review = screen.getByRole('button', { name: 'Review' });
+    expect(review).toBeEnabled();
+    await user.click(review);
+    expect(onStepClick).toHaveBeenCalledWith('review');
+  });
+
+  test('an attention step shows its own marker instead of a check, named by the caller', () => {
+    const { container } = renderProgress({
+      attentionStepIds: ['basicInfo'],
+      stepAriaLabel: (step) =>
+        step.id === 'basicInfo'
+          ? `${step.label} (needs attention)`
+          : step.label,
+    });
+
+    const basics = screen.getByRole('button', {
+      name: 'Basics (needs attention)',
+    });
+    expect(basics.className).toMatch(/attention/);
+    expect(basics.className).not.toMatch(/completed/);
+    expect(basics).toBeEnabled();
+    // Category stays completed (check icon, no number).
+    const category = screen.getByRole('button', { name: 'Category' });
+    expect(category.className).toMatch(/completed/);
+    expect(category).not.toHaveTextContent('1');
+    expect(container.querySelectorAll('svg')).toHaveLength(2);
+  });
+
   test('scrolls an overflowing row so the current step is centred in view', () => {
     restoreGeometry = mockRowGeometry({
       scrollWidth: 900,

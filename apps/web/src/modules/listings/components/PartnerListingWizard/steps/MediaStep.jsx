@@ -227,28 +227,32 @@ export default function MediaStep({
       <h2>{t('partner.listingWizard.steps.media')}</h2>
       {continueError && <Alert variant="danger">{continueError}</Alert>}
 
-      <FileDropzone
-        label={t('partner.listingWizard.media.dropzoneLabel')}
-        rules={[
-          {
-            accept: ACCEPTED_IMAGE_MIME_TYPES.join(','),
-            maxSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
-          },
-          {
-            accept: ACCEPTED_VIDEO_MIME_TYPES.join(','),
-            maxSizeBytes: MAX_VIDEO_FILE_SIZE_BYTES,
-          },
-        ]}
-        maxSelectionCount={MAX_IMAGE_FILES_PER_SELECTION}
-        maxSelectionAccept={ACCEPTED_IMAGE_MIME_TYPES.join(',')}
-        currentCount={sortedMedia.length}
-        onFilesSelected={(files) => handleFilesSelected(files)}
-        onRejected={(rejections) => handleRejected(rejections)}
-        onTooManyFiles={() => handleTooManyFiles()}
-        emphasisText={t('partner.listingWizard.media.dropzoneEmphasis')}
-        instructionsText={t('partner.listingWizard.media.dropzoneInstructions')}
-        error={selectionError}
-      />
+      <div data-readiness-field="media">
+        <FileDropzone
+          label={t('partner.listingWizard.media.dropzoneLabel')}
+          rules={[
+            {
+              accept: ACCEPTED_IMAGE_MIME_TYPES.join(','),
+              maxSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+            },
+            {
+              accept: ACCEPTED_VIDEO_MIME_TYPES.join(','),
+              maxSizeBytes: MAX_VIDEO_FILE_SIZE_BYTES,
+            },
+          ]}
+          maxSelectionCount={MAX_IMAGE_FILES_PER_SELECTION}
+          maxSelectionAccept={ACCEPTED_IMAGE_MIME_TYPES.join(',')}
+          currentCount={sortedMedia.length}
+          onFilesSelected={(files) => handleFilesSelected(files)}
+          onRejected={(rejections) => handleRejected(rejections)}
+          onTooManyFiles={() => handleTooManyFiles()}
+          emphasisText={t('partner.listingWizard.media.dropzoneEmphasis')}
+          instructionsText={t(
+            'partner.listingWizard.media.dropzoneInstructions',
+          )}
+          error={selectionError}
+        />
+      </div>
 
       {uploads.length > 0 && (
         <ul className={styles.uploadList}>

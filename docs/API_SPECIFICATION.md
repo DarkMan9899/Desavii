@@ -985,7 +985,9 @@ different costumes.
 | POST | `/listings` | Create a new listing (any `listing_type`) | Required | `listing.create` (verified partner) |
 | PATCH | `/listings/{id}` | Update listing fields | Required | Owner or `listing.update` |
 | DELETE | `/listings/{id}` | Deactivate a listing (soft delete) | Required | Owner or `listing.delete` |
-| POST | `/listings/{id}/publish` | Move from `draft` to `published` | Required | Owner or `listing.publish` |
+| POST | `/listings/{id}/submit-for-review` | Partner submission: `DRAFT`/`UNPUBLISHED` → `PENDING_REVIEW` after the readiness check (§38.3) | Required | Owner, assigned Manager or `listing.update` |
+| POST | `/listings/{id}/publish` | Direct publish, held to the same readiness check (§38.3) | Required | `listing.publish` (admin only since Step M2B — a partner gets `403`) |
+| GET | `/listings/{id}/completeness` | Publication readiness read (§38.3) | Required | Owner, assigned Manager or `listing.update` |
 | GET / POST | `/listings/{id}/media` | List / attach media | Required for POST | Owner |
 | PATCH / DELETE | `/listings/{id}/media/{media_id}` | Reorder or remove media | Required | Owner |
 
@@ -1155,6 +1157,91 @@ tagged `language_code` (like `highlights`, `faqs` and `included_items`);
 the client picks the current language. Migration
 `0056_listing_detail_information` adds `listing_amenities.code` and the
 `listing_guest_notes` table.
+
+### 38.3 Implemented contract — publication readiness (Phase A1)
+
+One evaluator (`core/domain/listingPublishReadiness.js`) backs three server
+paths. `POST /:id/submit-for-review` and `POST /:id/publish` enforce it, as
+does the renewal of a frozen listing. `GET /:id/completeness` reports it. All
+of them read the listing as stored at that moment; submission re-reads it
+inside the row-locked transaction. Design record:
+`docs/LISTING_PUBLISH_VALIDATION_EXCELLENCE.md`.
+
+**Blocking rules** (all pre-existing, none added by A1):
+
+| `field` | `issue` | `section` |
+|---|---|---|
+| `publicationPeriodDays` | `PUBLICATION_PERIOD_REQUIRED` / `INVALID_PUBLICATION_PERIOD` | `submission` |
+| `translations` | `AT_LEAST_ONE_TRANSLATION_REQUIRED` | `basicInfo` |
+| `media` | `AT_LEAST_ONE_IMAGE_REQUIRED` | `media` |
+| `location` | `COMPLETE_LOCATION_REQUIRED` | `location` |
+| `location.cityId` | `CITY_REQUIRED` | `location` |
+| `attributeValues.<code>` | `REQUIRED_ATTRIBUTE_MISSING` | `attributes` |
+| `policyValues.<code>` | `REQUIRED_POLICY_MISSING` | `policies` |
+| `bookableUnits` | `AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED` | `booking` |
+| `bookableUnits.<unitId>.price` | `UNIT_PRICE_REQUIRED` | `booking` |
+| `menu.items` | `MENU_ITEM_PRICE_INVALID` | `menu` |
+| `pricing.modelCode` | `UNSUPPORTED_PRICING_MODEL` | `booking` |
+
+Notes on the rules:
+
+- `publicationPeriodDays` applies only to a submission or publish request, and only at the listing's first lifecycle-managed submission.
+- `location` needs both latitude and longitude.
+- `attributeValues.<code>` applies only while the attribute's condition holds.
+- `pricing.modelCode` applies only when a price is set.
+- `bookableUnits.<unitId>.price` (A1 closure, owner decision) applies to every active unit of a paid listing — every type except a restaurant, whose table reservation is free by contract. A unit passes when it has its own base price or the listing has a price; an explicit listing price of `0` is a valid free service, and a missing price never is. The issue's `params` are `{ unitId, unitLabel }`.
+- `menu.items` applies to a restaurant whose active menus have active dishes: each must carry a chargeable price (non-negative, with a currency). The issue's `params` are `{ count }`. A menu is never required.
+
+**Issue shape**, in a `422 VALIDATION_FAILED` `error.details[]` and in
+`completeness.issues[]`. The new keys are additive; `field` and `issue` are
+unchanged:
+
+```json
+{ "field": "policyValues.check_in_time", "issue": "REQUIRED_POLICY_MISSING",
+  "section": "policies", "severity": "blocking", "blocking": true,
+  "params": { "code": "check_in_time" } }
+```
+
+`params` carries codes and counts only — never personal data.
+
+**`GET /listings/{id}/completeness` response:**
+
+| Field | Meaning |
+|---|---|
+| `is_publish_ready` | no blocking issue (the period, chosen at submission, is excluded) |
+| `percent_complete` | `floor(required_passed / required_total × 100)`. **Changed in A1:** it now counts applicable required rules only; Phase 18 added 30 % for optional items. |
+| `required_missing` | the blocking issues' `field`s. **Changed in A1:** `pricingModel` became `pricing.modelCode`, and a missing city is reported as `location.cityId`. |
+| `recommended_missing` | the suggestions' legacy codes (unchanged) |
+| `required_total`, `required_passed` | applicable required rules |
+| `requires_publication_period` | whether a submission must carry `publicationPeriodDays` |
+| `sections[]` | `{ section, required_total, required_passed }`, wizard order, only sections with a rule |
+| `issues[]` | blocking issues (shape above) |
+| `recommendations[]` | `{ code, field, section, severity: "recommendation", blocking: false, params }`. Codes: `EXPAND_DESCRIPTION`, `ADD_MORE_PHOTOS`, `ADD_PRICE` (paid listings whose units are all priced), `ADD_AVERAGE_PRICE` (restaurants), `ADD_MENU` (restaurants without dishes), `ADD_HIGHLIGHTS`, `ADD_FAQS`. These are optional and never counted. |
+
+**Submission errors:**
+
+| Status | Code | When |
+|---|---|---|
+| `422` | `VALIDATION_FAILED` | a readiness issue |
+| `409` | `INVALID_STATUS_TRANSITION` | for example a second, concurrent submit — exactly one wins |
+| `409` | `LISTING_FROZEN_REQUIRES_RENEWAL` | the listing is frozen and must be renewed instead |
+| `403` | — | not the owner or permitted |
+| `404` | — | an unknown listing |
+
+While a listing is `PENDING_REVIEW`, every content write returns `409 LISTING_UNDER_REVIEW`:
+
+- `PATCH /listings/:id`;
+- listing media;
+- highlights, itinerary, included items, guest notes and FAQs;
+- the restaurant menu (menus, sections, dishes);
+- opening hours;
+- bookable-unit register, update, retire, description, amenities and media.
+
+Calendar, blackouts and manual blocks stay editable.
+
+A moderator's `APPROVED` decision (`PATCH /listings/admin/:id/moderation-status`) runs the same readiness check, without the period, before publishing. A refusal is `422` and the listing stays `PENDING_REVIEW`.
+
+`GET /listings/:id` in its management shape (owner, assigned manager, staff) and `GET /listings/:id/completeness` respond with `Cache-Control: private, no-store` and `Vary: Authorization`.
 
 ## 39. Properties
 
@@ -1849,7 +1936,7 @@ is never rewritten: it stays readable, its `pricing.is_model_supported` is
 | Action | Result |
 |---|---|
 | `POST /booking-holds` / `POST /bookings` | `422` `pricingModel` / `UNSUPPORTED_PRICING_MODEL_FOR_BOOKING`, raised before any capacity, ledger or hold write; a multi-item request is rejected whole |
-| Publish / republish | `422` `pricing.modelCode` / `UNSUPPORTED_PRICING_MODEL`; the completeness check lists `pricingModel` as required |
+| Publish / republish | `422` `pricing.modelCode` / `UNSUPPORTED_PRICING_MODEL`; the readiness read (§38.3) lists `pricing.modelCode` as required |
 | Public listing page | shows booking as unavailable instead of an hourly price |
 
 This is the **listing-level** model only. A hotel's individual rooms may

@@ -22,6 +22,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 let vendor;
 let customer;
@@ -71,10 +72,7 @@ async function publishListing(id) {
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .set('Content-Type', 'image/png')
     .send(ONE_PX_PNG);
-  await request(app)
-    .post(`/api/v1/listings/${id}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(id, { periodDays: 90 });
 }
 
 async function registerUnit(listingId, capacity = 1) {

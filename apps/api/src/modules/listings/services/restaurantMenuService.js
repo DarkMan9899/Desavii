@@ -154,6 +154,7 @@ export class RestaurantMenuService {
   async createMenu(principal, listingId, input) {
     const listing = await this.#getListingOrThrow(listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     if (listing.listingTypeCode !== 'RESTAURANT') {
       throw new ValidationError('Only Restaurant listings can have a menu.', [
         { field: 'listing_id', issue: 'NOT_A_RESTAURANT_LISTING' },
@@ -174,6 +175,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     return this.#restaurantMenuRepository.updateMenu(menuId, {
       name: input.name ?? menu.name,
       description: input.description ?? menu.description,
@@ -187,6 +189,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     const sectionCount =
       await this.#restaurantMenuRepository.countSectionsForMenu(menuId);
     if (sectionCount > 0) {
@@ -202,6 +205,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     return this.#restaurantMenuRepository.createSection({
       menuId,
       title: input.title,
@@ -215,6 +219,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(section.menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     return this.#restaurantMenuRepository.updateSection(sectionId, {
       title: input.title ?? section.title,
       sortOrder: input.sortOrder ?? section.sortOrder,
@@ -227,6 +232,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(section.menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     const itemCount =
       await this.#restaurantMenuRepository.countItemsForSection(sectionId);
     if (itemCount > 0) {
@@ -243,6 +249,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(section.menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     const currency = await this.#resolveCurrencyOrThrow(
       input.priceCurrencyCode,
     );
@@ -265,6 +272,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(section.menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     const currency = input.priceCurrencyCode
       ? await this.#resolveCurrencyOrThrow(input.priceCurrencyCode)
       : null;
@@ -287,6 +295,7 @@ export class RestaurantMenuService {
     const menu = await this.#getMenuOrThrow(section.menuId);
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     await this.#restaurantMenuRepository.deleteItem(itemId);
   }
 }

@@ -52,8 +52,11 @@
   color: tokens.$color-warning-strong;
 }
 
+// Phase A1: gray-400 failed WCAG AA contrast (axe color-contrast) on the
+// widget's tinted ground; gray-600 is the de-emphasised text token that
+// passes. "Not started" is still told apart by its own icon and words.
 .row--missing {
-  color: tokens.$color-gray-400;
+  color: tokens.$color-gray-600;
 }
 
 .localeName {

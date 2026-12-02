@@ -1,0 +1,13 @@
+// ReadinessMenuLink — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+.link {
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  color: tokens.$color-royal-blue;
+  white-space: nowrap;
+
+  @include focus.focus-ring;
+}

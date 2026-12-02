@@ -104,6 +104,9 @@ async function makePublishable(
       listingId: id,
       bookableUnitType: unitType,
       capacity: 2,
+      // Phase A1: a paid unit needs a standing price to publish.
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
     }),
     201,
   );

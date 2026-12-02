@@ -19,8 +19,11 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import {
+  publishFixtureListing,
+  setFixtureUnitPrices,
+} from '../helpers/publishFixtureListing.js';
 
-let admin;
 let vendor;
 let customer;
 let listingId;
@@ -41,11 +44,6 @@ beforeAll(async () => {
   await up();
   await seedAll();
   await resetRateLimits();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
 
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,
@@ -94,10 +92,7 @@ beforeAll(async () => {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 }, 60_000);
 
 afterAll(async () => {
@@ -241,10 +236,7 @@ describe('Favorites — Step B4 expiry filtering', () => {
         bookableUnitType: 'HOTEL_ROOM',
         capacity: 1,
       });
-    await request(app)
-      .post(`/api/v1/listings/${expiringListingId}/publish`)
-      .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ publicationPeriodDays: 30 });
+    await publishFixtureListing(expiringListingId, { periodDays: 30 });
   }, 60_000);
 
   test('an expired/frozen listing disappears from Favorites, but the favorite relation itself is preserved', async () => {
@@ -306,6 +298,9 @@ describe('Favorites — Step B4 expiry filtering', () => {
   // preserved `favorites` row was never the problem, only the shared
   // public-visibility predicate the renewed listing now passes again.
   test('renewing a frozen listing makes it reappear in Favorites', async () => {
+    // Phase A1: renewal re-checks a frozen listing's readiness, now
+    // including a standing price — the one it would have carried.
+    await setFixtureUnitPrices(expiringListingId);
     const renewRes = await request(app)
       .post(`/api/v1/listings/${expiringListingId}/renew`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)

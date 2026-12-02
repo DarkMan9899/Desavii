@@ -115,11 +115,19 @@ async function login(page, { email, password }, landing) {
   await expect(page).toHaveURL(landing, { timeout: 15_000 });
 }
 
-/** A date in the panel's own calendar, `days` from today. */
-async function pickDayAhead(panel, page, days) {
+// Toros's seeded weekly hours close it on Mondays (day 1).
+const RESTAURANT_CLOSED_WEEKDAY = 1;
+
+/**
+ * A date in the panel's own calendar, `days` from today — moved one day
+ * later when it would land on `closedWeekday`, so a test never depends on
+ * which weekday it happens to run.
+ */
+async function pickDayAhead(panel, page, days, { closedWeekday } = {}) {
   const day = new Date();
   day.setHours(12, 0, 0, 0);
   day.setDate(day.getDate() + days);
+  if (day.getDay() === closedWeekday) day.setDate(day.getDate() + 1);
   const iso = day.toISOString().slice(0, 10);
   await panel.getByLabel('Date', { exact: true }).click();
   await clickNextMonthUntil(page, iso, monthsFromToday(iso));
@@ -315,7 +323,9 @@ test.describe('restaurant — table reservation and dish pre-order', () => {
     const panel = page.getByRole('complementary');
 
     await expect(panel.getByLabel('Guests', { exact: true })).toHaveCount(0);
-    await pickDayAhead(panel, page, 40);
+    await pickDayAhead(panel, page, 40, {
+      closedWeekday: RESTAURANT_CLOSED_WEEKDAY,
+    });
     await panel.getByRole('combobox', { name: 'Reservation time' }).click();
     await page.getByRole('option', { name: '13:00', exact: true }).click();
     await panel.getByRole('button', { name: 'Increase Party size' }).click();
@@ -340,7 +350,9 @@ test.describe('restaurant — table reservation and dish pre-order', () => {
     await page.goto(`/en/listings/${RESTAURANT}`);
     const panel = page.getByRole('complementary');
 
-    await pickDayAhead(panel, page, 41);
+    await pickDayAhead(panel, page, 41, {
+      closedWeekday: RESTAURANT_CLOSED_WEEKDAY,
+    });
     await panel.getByRole('combobox', { name: 'Reservation time' }).click();
     await page.getByRole('option', { name: '19:00', exact: true }).click();
     await panel.getByText('Table + dish pre-order', { exact: true }).click();

@@ -1,8 +1,15 @@
 /**
  * WizardProgress — Phase 5 (Partner Listing Wizard)'s multi-step
- * progress indicator. Only completed or the current step are clickable
- * (`onStepClick`) — a not-yet-reached step stays disabled, since the
- * wizard's own step order encodes real prerequisites.
+ * progress indicator. By default only completed or the current step are
+ * clickable (`onStepClick`) — a not-yet-reached step stays disabled, since
+ * the wizard's own step order encodes real prerequisites. A caller whose
+ * prerequisites are already met (a saved draft) passes
+ * `navigableStepIds` to open more steps than that.
+ *
+ * Phase A1: `attentionStepIds` marks steps that still block the wizard's
+ * goal. The marker is an icon, never colour alone, and the caller names
+ * the state in `stepAriaLabel` (it knows the wording and the language).
+ * Attention outranks "completed": a step can't be done and blocking.
  *
  * Where the step row scrolls (below `laptop`), the current step is
  * scrolled into view whenever it changes — horizontally, inside the row
@@ -12,6 +19,19 @@
 import { useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import styles from './WizardProgress.module.scss';
+
+function AttentionIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M8 3.5v5.5M8 12.25v.25"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function CheckIcon() {
   return (
@@ -31,6 +51,8 @@ export default function WizardProgress({
   steps,
   currentStepId,
   completedStepIds = [],
+  navigableStepIds = undefined,
+  attentionStepIds = [],
   onStepClick,
   ariaLabel,
   summaryText,
@@ -55,9 +77,15 @@ export default function WizardProgress({
       <p className={styles.summary}>{summaryText}</p>
       <ol className={styles.steps} ref={listRef}>
         {steps.map((step, index) => {
-          const isCompleted = completedStepIds.includes(step.id);
+          const needsAttention = attentionStepIds.includes(step.id);
+          const isCompleted =
+            !needsAttention && completedStepIds.includes(step.id);
           const isCurrent = step.id === currentStepId;
-          const isClickable = isCompleted || isCurrent;
+          const isClickable =
+            isCurrent ||
+            (navigableStepIds
+              ? navigableStepIds.includes(step.id)
+              : completedStepIds.includes(step.id));
 
           return (
             <li className={styles.step} key={step.id}>
@@ -67,6 +95,7 @@ export default function WizardProgress({
                   styles.stepButton,
                   isCurrent && styles['stepButton--current'],
                   isCompleted && styles['stepButton--completed'],
+                  needsAttention && styles['stepButton--attention'],
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -76,7 +105,9 @@ export default function WizardProgress({
                 onClick={() => isClickable && onStepClick(step.id)}
               >
                 <span className={styles.stepNumber}>
-                  {isCompleted ? <CheckIcon /> : index + 1}
+                  {needsAttention && <AttentionIcon />}
+                  {isCompleted && <CheckIcon />}
+                  {!needsAttention && !isCompleted && index + 1}
                 </span>
                 <span className={styles.stepLabel}>{step.label}</span>
               </button>
@@ -100,6 +131,8 @@ WizardProgress.propTypes = {
   ).isRequired,
   currentStepId: PropTypes.string.isRequired,
   completedStepIds: PropTypes.arrayOf(PropTypes.string),
+  navigableStepIds: PropTypes.arrayOf(PropTypes.string),
+  attentionStepIds: PropTypes.arrayOf(PropTypes.string),
   onStepClick: PropTypes.func.isRequired,
   ariaLabel: PropTypes.string.isRequired,
   summaryText: PropTypes.string.isRequired,

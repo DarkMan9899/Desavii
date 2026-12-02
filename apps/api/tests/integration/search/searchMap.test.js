@@ -38,6 +38,7 @@ import { MySqlSearchRepository } from '../../../src/modules/search/repositories/
 import { resolveSortOption } from '../../../src/core/domain/sortOptions.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -52,7 +53,6 @@ const APARTMENT_POINT = { latitude: 40.84567, longitude: 44.52789 };
 const PAGE_LIMIT = 100;
 
 let pool;
-let admin;
 let vendor;
 let partnerId;
 let languageIds;
@@ -127,13 +127,7 @@ async function createListing(
       .send({ listingId, capacity: 2, ...unit }),
     201,
   );
-  ensure(
-    await request(app)
-      .post(`/api/v1/listings/${listingId}/publish`)
-      .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ publicationPeriodDays: 90 }),
-    200,
-  );
+  await publishFixtureListing(listingId, { periodDays: 90 });
   return listingId;
 }
 
@@ -260,11 +254,6 @@ beforeAll(async () => {
   await seedAll();
   await resetRateLimits();
   pool = getMysqlPool();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,
     DEV_CREDENTIALS.vendor.password,

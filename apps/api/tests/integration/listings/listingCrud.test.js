@@ -86,7 +86,8 @@ async function createDraftListing(overrides = {}) {
  * .js) and every listing now needs >=1 bookable unit to publish
  * (`ListingService#checkPublishReadiness`) — both satisfied here so this
  * file's publish assertions keep exercising the pre-existing translation/
- * image/location gates, not the newer ones.
+ * image/location gates, not the newer ones. Phase A1: the same applies to
+ * the standing-price rule, so a listing price is set too.
  */
 async function makePublishable(listingId) {
   await request(app)
@@ -103,6 +104,8 @@ async function makePublishable(listingId) {
         { code: 'check_in_time', value: '14:00' },
         { code: 'check_out_time', value: '11:00' },
       ],
+      // Phase A1: a paid unit needs a standing price to publish.
+      pricing: { modelCode: 'PER_NIGHT', amount: 30000, currencyCode: 'AMD' },
     });
   await request(app)
     .post(`/api/v1/listings/${listingId}/media`)
@@ -1935,7 +1938,12 @@ describe('Listing expiry reminder — Step B6', () => {
         await request(app)
           .post('/api/v1/availability/units')
           .set('Authorization', `Bearer ${vendor.accessToken}`)
-          .send({ listingId, bookableUnitType });
+          .send({
+            listingId,
+            bookableUnitType,
+            basePriceAmount: 10000,
+            basePriceCurrency: 'AMD',
+          });
         const publishRes = await request(app)
           .post(`/api/v1/listings/${listingId}/publish`)
           .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -2019,7 +2027,12 @@ describe('Listing expiry reminder — Step B6', () => {
       await request(app)
         .post('/api/v1/availability/units')
         .set('Authorization', `Bearer ${vendor.accessToken}`)
-        .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
+        .send({
+          listingId,
+          bookableUnitType: 'HOTEL_ROOM',
+          basePriceAmount: 10000,
+          basePriceCurrency: 'AMD',
+        });
       const publishRes = await request(app)
         .post(`/api/v1/listings/${listingId}/publish`)
         .set('Authorization', `Bearer ${admin.accessToken}`)

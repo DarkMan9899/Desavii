@@ -6,6 +6,7 @@
  * the same "prove zero hardcoded category logic" contract the wizard's
  * own browser walkthrough already established for the write side.
  */
+import i18n from 'i18next';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -368,6 +369,57 @@ describe('ListingDetailPageContent (Listing Details, Phase 18)', () => {
     expect(
       screen.getByRole('link', { name: /Yerevan Boutique Hospitality/ }),
     ).toHaveAttribute('href', '/hy/companies/yerevan-boutique-hospitality');
+  });
+
+  // Phase A1: the owner's private preview of a listing the public can't see.
+  test.each(['DRAFT', 'PENDING_REVIEW', 'UNPUBLISHED'])(
+    'a %s listing renders as a labelled preview with booking turned off',
+    (status) => {
+      useListingQuery.mockReturnValue({
+        data: { ...VILLA_LISTING, status },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      useListingMetadataQuery.mockReturnValue({
+        data: VILLA_METADATA,
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+      renderPage(3);
+
+      expect(
+        screen.getByText(i18n.t('pages.listingDetail.preview.title')),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(i18n.t('pages.listingDetail.preview.bookingDisabled')),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Ամրագրել' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  test('a PUBLISHED listing is never labelled a preview', () => {
+    useListingQuery.mockReturnValue({
+      data: { ...VILLA_LISTING, status: 'PUBLISHED' },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useListingMetadataQuery.mockReturnValue({
+      data: VILLA_METADATA,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage(3);
+    expect(
+      screen.queryByText(i18n.t('pages.listingDetail.preview.title')),
+    ).not.toBeInTheDocument();
   });
 
   // Step L6.1: a stored amenity outside the listing's category (legacy

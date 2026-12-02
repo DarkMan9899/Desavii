@@ -20,6 +20,13 @@
  *
  * A 404 (unpublished, deleted or unknown — never revealing which) shows the
  * not-found state; any other failure is retryable.
+ *
+ * Phase A1 — private preview: the owner, an assigned manager or staff can
+ * open a listing the public can't (the server's own visibility rule).
+ * Such a page says so (`ListingPreviewBanner`) and offers no booking —
+ * the server would refuse a hold on it anyway (only PUBLISHED listings
+ * are bookable), so the panel is replaced by a note instead of failing
+ * later.
  */
 
 import { useEffect } from 'react';
@@ -48,6 +55,9 @@ import ListingDetailSection from './ListingDetailSection.jsx';
 import ListingReservationWidget from './ListingReservationWidget/ListingReservationWidget.jsx';
 import MobileBookingBar from './MobileBookingBar/MobileBookingBar.jsx';
 import RelatedListings from './RelatedListings/RelatedListings.jsx';
+import ListingPreviewBanner, {
+  isListingPreview,
+} from './ListingPreviewBanner/ListingPreviewBanner.jsx';
 import styles from './ListingDetailPageContent.module.scss';
 
 export default function ListingDetailPageContent() {
@@ -97,6 +107,7 @@ export default function ListingDetailPageContent() {
   }
 
   const { categoryVisualKey, sections, reservation } = model;
+  const isPreview = isListingPreview(listing);
   const emphasisSectionId = resolveDetailEmphasisSectionId(categoryVisualKey);
   const reservationProps = {
     listingId: listing.id,
@@ -117,6 +128,8 @@ export default function ListingDetailPageContent() {
   return (
     <Stack gap="6">
       <Breadcrumbs items={breadcrumbs} linkComponent={RouterLink} />
+
+      {isPreview && <ListingPreviewBanner status={listing.status} />}
 
       <ListingGallery
         media={listing.media}
@@ -187,14 +200,24 @@ export default function ListingDetailPageContent() {
         </div>
 
         <aside className={styles.sidebar}>
-          {/* eslint-disable-next-line react/jsx-props-no-spreading -- one prop set shared with MobileBookingBar */}
-          <ListingReservationWidget {...reservationProps} />
+          {isPreview ? (
+            <p className={styles.previewBookingNote}>
+              {t('pages.listingDetail.preview.bookingDisabled')}
+            </p>
+          ) : (
+            // eslint-disable-next-line react/jsx-props-no-spreading -- one prop set shared with MobileBookingBar
+            <ListingReservationWidget {...reservationProps} />
+          )}
         </aside>
       </div>
 
-      <div className={styles.mobileBarSpacer} aria-hidden="true" />
-      {/* eslint-disable-next-line react/jsx-props-no-spreading -- one prop set shared with the reservation panel */}
-      <MobileBookingBar {...reservationProps} />
+      {!isPreview && (
+        <>
+          <div className={styles.mobileBarSpacer} aria-hidden="true" />
+          {/* eslint-disable-next-line react/jsx-props-no-spreading -- one prop set shared with the reservation panel */}
+          <MobileBookingBar {...reservationProps} />
+        </>
+      )}
     </Stack>
   );
 }

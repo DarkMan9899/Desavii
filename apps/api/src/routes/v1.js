@@ -113,12 +113,17 @@ export default function createV1Router({
     auditLogger,
     eventBus,
   });
-  // Phase 5 publish-gating needs "does this listing have >=1 bookable
-  // unit" — late-bound (not a constructor dependency) because
-  // AvailabilityService already depends on ListingService above; the
-  // reverse import would be circular (BACKEND_ARCHITECTURE.md §4).
-  listingsContainer.listingService.setBookableUnitChecker((listingId) =>
-    availabilityContainer.availabilityService.hasBookableUnit(listingId),
+  // Publication readiness needs the listing's active bookable units (the
+  // unit rule and, Phase A1, the standing-price rule) — late-bound (not a
+  // constructor dependency) because AvailabilityService already depends on
+  // ListingService above; the reverse import would be circular
+  // (BACKEND_ARCHITECTURE.md §4).
+  listingsContainer.listingService.setBookableUnitReader(
+    (listingId, connection) =>
+      availabilityContainer.availabilityService.listUnitsForReadiness(
+        listingId,
+        connection,
+      ),
   );
   // Sprint 10: Booking-Holds/Bookings depend on Availability's (and,
   // for Bookings, Listings') public Service interfaces only — never a

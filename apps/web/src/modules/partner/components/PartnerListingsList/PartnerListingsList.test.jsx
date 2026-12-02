@@ -3,11 +3,12 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PropTypes from 'prop-types';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import i18n from 'i18next';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import PartnerListingsList from './PartnerListingsList.jsx';
 import {
-  usePublishListingMutation,
+  useListingSubmission,
   useUnpublishListingMutation,
   useArchiveListingMutation,
   useDeleteListingMutation,
@@ -52,7 +53,9 @@ vi.mock('../../../listings/index.js', () => {
     CAR_RENTAL: PRESENTATION_GROUPS.TRANSPORT,
   };
   return {
-    usePublishListingMutation: vi.fn(),
+    // Phase A1: submit for review (partner/manager) vs publish (admin).
+    useListingSubmission: vi.fn(),
+    SUBMISSION_MODES: Object.freeze({ SUBMIT: 'submit', PUBLISH: 'publish' }),
     useUnpublishListingMutation: vi.fn(),
     useArchiveListingMutation: vi.fn(),
     useDeleteListingMutation: vi.fn(),
@@ -71,6 +74,8 @@ vi.mock('../../../listings/index.js', () => {
 });
 
 const MORE_ACTIONS_LABEL = 'Լրացուցիչ գործողություններ';
+const SUBMIT_ACTION = i18n.t('partner.listings.actions.submitForReview');
+const PUBLISH_ACTION = i18n.t('partner.listings.actions.publish');
 
 // 2026 Partner Workspace redesign: Publish/Unpublish/Archive/Delete/
 // Manage rooms now live behind a "More actions" overflow menu
@@ -154,9 +159,10 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
     unpublishMutateAsync = vi.fn().mockResolvedValue({});
     archiveMutateAsync = vi.fn().mockResolvedValue({});
     deleteMutateAsync = vi.fn().mockResolvedValue({});
-    usePublishListingMutation.mockReturnValue({
-      ...noop,
-      mutateAsync: publishMutateAsync,
+    useListingSubmission.mockReturnValue({
+      mode: 'submit',
+      isSaving: false,
+      mutation: { ...noop, mutateAsync: publishMutateAsync },
     });
     useUnpublishListingMutation.mockReturnValue({
       ...noop,
@@ -262,7 +268,7 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
     });
     await openMoreMenu(user);
     expect(
-      screen.getByRole('menuitem', { name: 'Հրապարակել' }),
+      screen.getByRole('menuitem', { name: SUBMIT_ACTION }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('menuitem', { name: 'Հանել հրապարակումից' }),
@@ -288,7 +294,7 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
       screen.getByRole('menuitem', { name: 'Արխիվացնել' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('menuitem', { name: 'Հրապարակել' }),
+      screen.queryByRole('menuitem', { name: SUBMIT_ACTION }),
     ).not.toBeInTheDocument();
   });
 
@@ -305,7 +311,7 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
     });
     await openMoreMenu(user);
     expect(
-      screen.queryByRole('menuitem', { name: 'Հրապարակել' }),
+      screen.queryByRole('menuitem', { name: SUBMIT_ACTION }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('menuitem', { name: 'Հանել հրապարակումից' }),
@@ -328,7 +334,7 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
       onLoadMore: vi.fn(),
     });
     await openMoreMenu(user);
-    await user.click(screen.getByRole('menuitem', { name: 'Հրապարակել' }));
+    await user.click(screen.getByRole('menuitem', { name: SUBMIT_ACTION }));
     await waitFor(() =>
       expect(publishMutateAsync).toHaveBeenCalledWith({
         id: 5,
@@ -336,13 +342,15 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
       }),
     );
     expect(
-      await screen.findByText('Ձեր հայտարարությունը հրապարակվել է։'),
+      await screen.findByText(i18n.t('partner.listings.submitSuccess')),
     ).toBeInTheDocument();
   });
 
-  test('a failed publish shows the server error message as a toast', async () => {
-    publishMutateAsync.mockRejectedValue({
-      message: 'Add at least one photo before publishing.',
+  test('an admin holding listing.publish sees Publish and a published toast', async () => {
+    useListingSubmission.mockReturnValue({
+      mode: 'publish',
+      isSaving: false,
+      mutation: { ...noop, mutateAsync: publishMutateAsync },
     });
     const user = userEvent.setup();
     renderList({
@@ -355,10 +363,63 @@ describe('PartnerListingsList (apps/web/src/modules/partner)', () => {
       onLoadMore: vi.fn(),
     });
     await openMoreMenu(user);
-    await user.click(screen.getByRole('menuitem', { name: 'Հրապարակել' }));
     expect(
-      await screen.findByText('Add at least one photo before publishing.'),
+      screen.queryByRole('menuitem', { name: SUBMIT_ACTION }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: PUBLISH_ACTION }));
+    expect(
+      await screen.findByText(i18n.t('partner.listings.publishSuccess')),
     ).toBeInTheDocument();
+  });
+
+  test('a row being submitted is marked busy (variables carry the id)', async () => {
+    useListingSubmission.mockReturnValue({
+      mode: 'submit',
+      isSaving: false,
+      mutation: {
+        isPending: true,
+        variables: { id: 5, publicationPeriodDays: 90 },
+        mutateAsync: publishMutateAsync,
+      },
+    });
+    renderList({
+      listings: [listingFixture({ id: 5, status: 'DRAFT' })],
+      isPending: false,
+      isError: false,
+      onRetry: vi.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      onLoadMore: vi.fn(),
+    });
+    expect(
+      screen.getByRole('button', { name: MORE_ACTIONS_LABEL }),
+    ).toBeDisabled();
+  });
+
+  test('a refused submission shows a translated toast — never the server message', async () => {
+    publishMutateAsync.mockRejectedValue({
+      code: 'VALIDATION_FAILED',
+      status: 422,
+      message: 'Listing is not ready to publish.',
+    });
+    const user = userEvent.setup();
+    renderList({
+      listings: [listingFixture({ id: 5, status: 'DRAFT' })],
+      isPending: false,
+      isError: false,
+      onRetry: vi.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      onLoadMore: vi.fn(),
+    });
+    await openMoreMenu(user);
+    await user.click(screen.getByRole('menuitem', { name: SUBMIT_ACTION }));
+    expect(
+      await screen.findByText(i18n.t('partner.listings.submitError')),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Listing is not ready to publish.'),
+    ).not.toBeInTheDocument();
   });
 
   test('archiving (from the overflow menu) requires confirmation, then calls the mutation and shows a success toast', async () => {

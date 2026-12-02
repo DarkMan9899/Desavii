@@ -18,9 +18,9 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 let pool;
-let admin;
 let vendor;
 let partnerId;
 let languageId;
@@ -103,10 +103,7 @@ async function publishListing(id) {
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .set('Content-Type', 'image/png')
     .send(ONE_PX_PNG);
-  await request(app)
-    .post(`/api/v1/listings/${id}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(id, { periodDays: 90 });
 }
 
 beforeAll(async () => {
@@ -114,11 +111,6 @@ beforeAll(async () => {
   await seedAll();
   await resetRateLimits();
   pool = getMysqlPool();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
 
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,

@@ -24,6 +24,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { toBusinessDateTime } from '../../../src/core/domain/bookingTimebase.js';
 import { addIsoDays } from '../helpers/isoDates.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -31,7 +32,6 @@ const ONE_PX_PNG = Buffer.from(
 );
 
 let pool;
-let admin;
 let vendor;
 let partnerId;
 let languageId;
@@ -134,10 +134,7 @@ async function publishListing(
       ...(maxGuests !== undefined ? { maxGuests } : {}),
       ...(unitLabel !== undefined ? { unitLabel } : {}),
     });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
   return unitRes.body.data.id;
 }
 
@@ -146,11 +143,6 @@ beforeAll(async () => {
   await seedAll();
   await resetRateLimits();
   pool = getMysqlPool();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
 
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,

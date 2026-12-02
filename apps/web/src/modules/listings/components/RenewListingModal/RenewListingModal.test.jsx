@@ -109,7 +109,7 @@ describe('RenewListingModal (PartnerListingsList)', () => {
     const { props } = renderModal({ listing: FROZEN_LISTING });
 
     expect(
-      screen.getByText('Հրապարակելուց առաջ ավելացրեք առնվազն մեկ լուսանկար։'),
+      screen.getByText('Ավելացրեք առնվազն մեկ լուսանկար։'),
     ).toBeInTheDocument();
 
     await user.click(

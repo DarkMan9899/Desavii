@@ -483,3 +483,44 @@ export function toListingMetadataResponse({
     })),
   };
 }
+
+/**
+ * Phase A1 — `GET /listings/:id/completeness`, the publication-readiness
+ * read (`core/domain/listingPublishReadiness.js`). The four Phase 18
+ * fields are unchanged in name and type; `percent_complete` now counts
+ * applicable required rules only (an optional suggestion never moves it),
+ * and `required_missing`/`recommended_missing` are the issue/suggestion
+ * paths. The structured fields are additive.
+ */
+export function toListingReadinessResponse(readiness) {
+  const toEntry = (entry) => ({
+    field: entry.field,
+    section: entry.section,
+    severity: entry.severity,
+    blocking: entry.blocking,
+    params: entry.params,
+  });
+  return {
+    is_publish_ready: readiness.isReady,
+    percent_complete: readiness.percentComplete,
+    required_missing: readiness.issues.map((issue) => issue.field),
+    recommended_missing: readiness.recommendations.map((item) => item.field),
+    required_total: readiness.requiredTotal,
+    required_passed: readiness.requiredPassed,
+    requires_publication_period: readiness.requiresPublicationPeriod,
+    // Per section (wizard order), only sections with an applicable rule.
+    sections: readiness.sections.map((section) => ({
+      section: section.section,
+      required_total: section.requiredTotal,
+      required_passed: section.requiredPassed,
+    })),
+    issues: readiness.issues.map((issue) => ({
+      issue: issue.issue,
+      ...toEntry(issue),
+    })),
+    recommendations: readiness.recommendations.map((item) => ({
+      code: item.code,
+      ...toEntry(item),
+    })),
+  };
+}

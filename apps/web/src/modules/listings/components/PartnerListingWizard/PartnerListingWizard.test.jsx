@@ -1,11 +1,15 @@
-import { describe, test, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import PropTypes from 'prop-types';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import i18n from 'i18next';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PartnerListingWizard from './PartnerListingWizard.jsx';
 import { useListingQuery } from '../../queries/useListingQuery.js';
 import { useListingMetadataQuery } from '../../queries/useListingMetadataQuery.js';
 import { useToast } from '../../../../contexts/ToastContext.jsx';
+import { useListingCompletenessQuery } from '../../queries/useListingCompletenessQuery.js';
 
 vi.mock('../../queries/useListingQuery.js', () => ({
   useListingQuery: vi.fn(),
@@ -15,6 +19,10 @@ vi.mock('../../queries/useListingMetadataQuery.js', () => ({
 }));
 vi.mock('../../../../contexts/ToastContext.jsx', () => ({
   useToast: vi.fn(),
+}));
+// Phase A1: the wizard's one readiness read.
+vi.mock('../../queries/useListingCompletenessQuery.js', () => ({
+  useListingCompletenessQuery: vi.fn(),
 }));
 
 vi.mock('./steps/CategoryStep.jsx', () => ({
@@ -47,7 +55,15 @@ vi.mock('./steps/AmenitiesStep.jsx', () => ({
   default: () => <div>AmenitiesStep</div>,
 }));
 vi.mock('./steps/MediaStep.jsx', () => ({
-  default: () => <div>MediaStep</div>,
+  // Phase A1: like the real step, its upload control is a readiness target.
+  default: () => (
+    <div>
+      <h2>MediaStep</h2>
+      <div data-readiness-field="media">
+        <button type="button">Upload photos</button>
+      </div>
+    </div>
+  ),
 }));
 vi.mock('./steps/BookingStep.jsx', () => ({
   default: () => <div>BookingStep</div>,
@@ -66,11 +82,36 @@ vi.mock('./steps/ContentStep.jsx', () => ({
     <div>{`ContentStep itinerary=${showItinerary}`}</div>
   ),
 }));
-vi.mock('./steps/ReviewStep.jsx', () => ({
-  default: () => <div>ReviewStep</div>,
-}));
+vi.mock('./steps/ReviewStep.jsx', () => {
+  function MockReviewStep({ readiness, onFixIssue, onSubmitted }) {
+    return (
+      <div>
+        ReviewStep
+        <button type="button" onClick={() => onFixIssue(readiness.issues[0])}>
+          fix first issue
+        </button>
+        <button type="button" onClick={() => onSubmitted('submit')}>
+          submitted
+        </button>
+      </div>
+    );
+  }
+  MockReviewStep.propTypes = {
+    readiness: PropTypes.shape({
+      issues: PropTypes.arrayOf(PropTypes.shape({})),
+    }).isRequired,
+    onFixIssue: PropTypes.func.isRequired,
+    onSubmitted: PropTypes.func.isRequired,
+  };
+  return { default: MockReviewStep };
+});
 
 const PARTNERSHIPS = [{ partner_id: 1, display_name: 'Yerevan Boutique' }];
+
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location">{location.search}</span>;
+}
 
 function renderWizard(initialEntry) {
   const queryClient = new QueryClient({
@@ -80,6 +121,7 @@ function renderWizard(initialEntry) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <PartnerListingWizard partnerships={PARTNERSHIPS} />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -106,6 +148,12 @@ const HOTEL_METADATA = {
 };
 
 describe('PartnerListingWizard (orchestrator)', () => {
+  beforeEach(() => {
+    useListingCompletenessQuery.mockReturnValue({ data: undefined });
+    // jsdom has no layout; readiness focus scrolls its target into view.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
   test('renders CategoryStep by default with no listing yet', () => {
     useListingQuery.mockReturnValue({ data: undefined, isPending: false });
     useListingMetadataQuery.mockReturnValue({ data: undefined });
@@ -374,5 +422,202 @@ describe('PartnerListingWizard (orchestrator)', () => {
 
     renderWizard('/hy/partner/listings/new');
     expect(screen.getByText('Քայլ 1 10-ից. Կատեգորիա')).toBeInTheDocument();
+  });
+
+  describe('publication readiness across the wizard (Phase A1)', () => {
+    const t = (key, options) => i18n.t(key, options);
+    const TITLE_ISSUE = {
+      field: 'translations',
+      issue: 'AT_LEAST_ONE_TRANSLATION_REQUIRED',
+      section: 'basicInfo',
+    };
+    const MEDIA_ISSUE = {
+      field: 'media',
+      issue: 'AT_LEAST_ONE_IMAGE_REQUIRED',
+      section: 'media',
+    };
+    const UNIT_ISSUE = {
+      field: 'bookableUnits',
+      issue: 'AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED',
+      section: 'booking',
+    };
+
+    function withReadiness(issues, listing = RESUMED_LISTING) {
+      useListingQuery.mockReturnValue({ data: listing, isPending: false });
+      useListingMetadataQuery.mockReturnValue({ data: HOTEL_METADATA });
+      useToast.mockReturnValue({ showToast: vi.fn() });
+      useListingCompletenessQuery.mockReturnValue({
+        data: {
+          is_publish_ready: issues.length === 0,
+          percent_complete: 50,
+          required_total: 9,
+          required_passed: 9 - issues.length,
+          requires_publication_period: true,
+          sections: [],
+          issues,
+          recommendations: [],
+        },
+      });
+    }
+
+    const stepButton = (labelKey) =>
+      screen.getByRole('button', {
+        name: t('partner.listingWizard.goToStep', { label: t(labelKey) }),
+      });
+    const attentionButton = (labelKey) =>
+      screen.getByRole('button', {
+        name: t('partner.listingWizard.stepAttention', { label: t(labelKey) }),
+      });
+
+    test('a saved draft opens every step, and only passed steps with a blocking item are flagged', () => {
+      withReadiness([TITLE_ISSUE, UNIT_ISSUE]);
+      renderWizard('/hy/partner/listings/new?listingId=7&step=media');
+
+      // Basics is behind the partner and still blocking.
+      expect(
+        attentionButton('partner.listingWizard.steps.basicInfo'),
+      ).toBeEnabled();
+      // Booking hasn't been reached yet: not flagged, but reachable.
+      const booking = stepButton('partner.listingWizard.steps.booking');
+      expect(booking).toBeEnabled();
+      expect(booking.className).not.toMatch(/attention/);
+      expect(stepButton('partner.listingWizard.steps.review')).toBeEnabled();
+    });
+
+    test('on Final check every blocking step is flagged', () => {
+      withReadiness([TITLE_ISSUE, UNIT_ISSUE]);
+      renderWizard('/hy/partner/listings/new?listingId=7&step=review');
+
+      expect(
+        attentionButton('partner.listingWizard.steps.basicInfo'),
+      ).toBeInTheDocument();
+      expect(
+        attentionButton('partner.listingWizard.steps.booking'),
+      ).toBeInTheDocument();
+      // A passed step without issues is completed, not flagged.
+      expect(
+        stepButton('partner.listingWizard.steps.location').className,
+      ).toMatch(/completed/);
+    });
+
+    test('a Fix link opens the step that fixes it and focuses the field', async () => {
+      const user = userEvent.setup();
+      withReadiness([MEDIA_ISSUE]);
+      renderWizard('/hy/partner/listings/new?listingId=7&step=review');
+
+      await user.click(screen.getByRole('button', { name: 'fix first issue' }));
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name: 'Upload photos' }),
+        ),
+      );
+      // The one-shot focus request is cleared; "fixing" mode stays.
+      const search = screen.getByTestId('location').textContent;
+      expect(search).toContain('step=media');
+      expect(search).toContain('returnTo=review');
+      expect(search).not.toContain('focus=');
+    });
+
+    test('while fixing, each step lists its own remaining items and leads back to Final check', async () => {
+      const user = userEvent.setup();
+      withReadiness([MEDIA_ISSUE, UNIT_ISSUE]);
+      renderWizard(
+        '/hy/partner/listings/new?listingId=7&step=media&returnTo=review',
+      );
+
+      const notice = screen
+        .getByText(
+          t('partner.listingWizard.readiness.stepRemaining', { count: 1 }),
+        )
+        .closest('[role="status"]');
+      expect(
+        within(notice).getByText(
+          t('apiErrors.issues.AT_LEAST_ONE_IMAGE_REQUIRED'),
+        ),
+      ).toBeInTheDocument();
+      // The other step's item belongs to that step, not this notice.
+      expect(
+        within(notice).queryByText(
+          t('apiErrors.issues.AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED'),
+        ),
+      ).toBeNull();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: t('partner.listingWizard.readiness.backToReview'),
+        }),
+      );
+      expect(screen.getByText('ReviewStep')).toBeInTheDocument();
+      expect(screen.getByTestId('location').textContent).not.toContain(
+        'returnTo',
+      );
+    });
+
+    test('a step whose items are fixed says so instead of disappearing', () => {
+      withReadiness([UNIT_ISSUE]);
+      renderWizard(
+        '/hy/partner/listings/new?listingId=7&step=media&returnTo=review',
+      );
+      expect(
+        screen.getByText(t('partner.listingWizard.readiness.stepDone')),
+      ).toBeInTheDocument();
+    });
+
+    test('no notice outside fixing mode', () => {
+      withReadiness([MEDIA_ISSUE]);
+      renderWizard('/hy/partner/listings/new?listingId=7&step=media');
+      expect(
+        screen.queryByText(
+          t('partner.listingWizard.readiness.stepRemaining', { count: 1 }),
+        ),
+      ).toBeNull();
+    });
+
+    test('a listing returned by a moderator shows the note as text, and flags every blocking step', () => {
+      withReadiness([UNIT_ISSUE], {
+        ...RESUMED_LISTING,
+        status: 'DRAFT',
+        moderation_status: 'REJECTED',
+        moderation_notes: '<b>Add</b> a photo of the entrance.',
+      });
+      renderWizard('/hy/partner/listings/new?listingId=7&step=basicInfo');
+
+      expect(
+        screen.getByText(
+          t('partner.listingWizard.submissionStatus.returned.title'),
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('<b>Add</b> a photo of the entrance.'),
+      ).toBeInTheDocument();
+      expect(
+        attentionButton('partner.listingWizard.steps.booking'),
+      ).toBeInTheDocument();
+    });
+
+    test('a listing under review says it cannot be edited until the moderator responds', () => {
+      withReadiness([], { ...RESUMED_LISTING, status: 'PENDING_REVIEW' });
+      renderWizard('/hy/partner/listings/new?listingId=7&step=basicInfo');
+      expect(
+        screen.getByText(
+          t('partner.listingWizard.submissionStatus.underReview.description'),
+        ),
+      ).toBeInTheDocument();
+    });
+
+    test('a partner submission confirms with the review wording, never "published"', async () => {
+      const user = userEvent.setup();
+      const showToast = vi.fn();
+      withReadiness([]);
+      useToast.mockReturnValue({ showToast });
+      renderWizard('/hy/partner/listings/new?listingId=7&step=review');
+
+      await user.click(screen.getByRole('button', { name: 'submitted' }));
+      expect(showToast).toHaveBeenCalledWith(
+        t('partner.listingWizard.submitSuccess'),
+        { variant: 'success' },
+      );
+    });
   });
 });

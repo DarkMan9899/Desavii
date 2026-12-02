@@ -224,7 +224,7 @@ describe('getIssueMessage', () => {
     // Step L6.2H1 — a legacy pricing model (PER_HOUR) on publish and booking.
     [
       { issue: 'UNSUPPORTED_PRICING_MODEL' },
-      'This pricing model is no longer supported. Choose a new one in the Pricing step, then publish again.',
+      'This pricing model is no longer offered for this category. Choose another one in Booking & pricing.',
     ],
     [
       { issue: 'UNSUPPORTED_PRICING_MODEL_FOR_BOOKING' },
@@ -273,10 +273,7 @@ describe('getIssueMessage', () => {
       { issue: 'DATE_SPAN_TOO_LONG', maximum: 366 },
       'Choose a range of at most 366 days.',
     ],
-    [
-      { issue: 'AT_LEAST_ONE_IMAGE_REQUIRED' },
-      'Add at least one photo before publishing.',
-    ],
+    [{ issue: 'AT_LEAST_ONE_IMAGE_REQUIRED' }, 'Add at least one photo.'],
   ])('%p -> %p', (issue, expected) => {
     expect(getIssueMessage(t, issue)).toBe(expected);
   });
@@ -482,5 +479,30 @@ describe('getApiErrorSummary', () => {
     const summary = getApiErrorSummary(t, error);
     expect(summary).toBe('Something went wrong on our side. Please try again.');
     expect(summary).not.toContain('ER_DUP_ENTRY');
+  });
+
+  describe('parseApiError — readiness params (Phase A1)', () => {
+    test('keeps scalar params and drops anything nested', () => {
+      const parsed = parseApiError({
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        details: [
+          {
+            field: 'bookableUnits.12.price',
+            issue: 'UNIT_PRICE_REQUIRED',
+            section: 'booking',
+            params: { unitId: 12, unitLabel: 'Deluxe', nested: { x: 1 } },
+          },
+        ],
+      });
+      expect(parsed.issues).toEqual([
+        {
+          path: 'bookableUnits.12.price',
+          issue: 'UNIT_PRICE_REQUIRED',
+          section: 'booking',
+          params: { unitId: 12, unitLabel: 'Deluxe' },
+        },
+      ]);
+    });
   });
 });

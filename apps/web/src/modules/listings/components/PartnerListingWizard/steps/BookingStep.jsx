@@ -96,7 +96,7 @@ function BookingForm({
         {t('partner.listingWizard.booking.intro')}
       </p>
 
-      <section className={styles.section}>
+      <section className={styles.section} data-readiness-field="bookableUnits">
         <h3 className={styles.sectionTitle}>
           {t(`partner.listingWizard.unitTerms.${unitProfile.terms}.heading`)}
         </h3>
@@ -107,7 +107,7 @@ function BookingForm({
         />
       </section>
 
-      <section className={styles.section}>
+      <section className={styles.section} data-readiness-field="pricing">
         <h3 className={styles.sectionTitle}>
           {t('partner.listingWizard.booking.defaultPrice')}
         </h3>

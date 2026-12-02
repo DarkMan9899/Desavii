@@ -35,6 +35,7 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -55,7 +56,6 @@ const CANONICAL_ONLY_AMENITY = `Remediation canonical ${SUFFIX}`;
 const ENGLISH_ONLY_AMENITY = `Remediation english ${SUFFIX}`;
 
 let pool;
-let admin;
 let vendor;
 let partnerId;
 let languageIds;
@@ -131,13 +131,7 @@ async function createPublishedHotel(title, { policyValues, unit }) {
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1, ...unit });
   ensure(unitRes, 201);
-  ensure(
-    await request(app)
-      .post(`/api/v1/listings/${listingId}/publish`)
-      .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ publicationPeriodDays: 90 }),
-    200,
-  );
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   return { listingId, unitId: unitRes.body.data.id };
 }
@@ -241,11 +235,6 @@ beforeAll(async () => {
   await seedAll();
   await resetRateLimits();
   pool = getMysqlPool();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,
     DEV_CREDENTIALS.vendor.password,

@@ -114,7 +114,13 @@ async function publishListing(listingId, bookableUnitType) {
   await request(app)
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId, bookableUnitType, capacity: 1 });
+    .send({
+      listingId,
+      bookableUnitType,
+      capacity: 1,
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
   await request(app)
     .post(`/api/v1/listings/${listingId}/publish`)
     .set('Authorization', `Bearer ${admin.accessToken}`)

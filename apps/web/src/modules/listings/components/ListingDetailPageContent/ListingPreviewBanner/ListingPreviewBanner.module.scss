@@ -1,0 +1,15 @@
+// ListingPreviewBanner — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.text {
+  margin: 0;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin: tokens.$space-2 0 0;
+}

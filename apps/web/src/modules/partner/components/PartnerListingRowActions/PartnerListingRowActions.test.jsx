@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
 import PartnerListingRowActions from './PartnerListingRowActions.jsx';
 
 // Same real, pure domain logic mocked the same way
@@ -46,6 +47,7 @@ function renderActions(overrides = {}) {
   const props = {
     listing: listing(),
     isMutating: false,
+    submissionMode: 'submit',
     isPublishing: false,
     isUnpublishing: false,
     isArchiving: false,
@@ -66,6 +68,7 @@ function renderActions(overrides = {}) {
   render(
     <PartnerListingRowActions
       listing={props.listing}
+      submissionMode={props.submissionMode}
       isMutating={props.isMutating}
       isPublishing={props.isPublishing}
       isUnpublishing={props.isUnpublishing}
@@ -104,17 +107,37 @@ describe('PartnerListingRowActions (apps/web/src/modules/partner)', () => {
     ).toBeDisabled();
   });
 
-  test('opening the menu and choosing Publish closes the menu and calls onPublish with the listing', async () => {
+  test('a partner is offered Submit for review — never Publish — and the menu closes', async () => {
     const user = userEvent.setup();
     const props = renderActions();
     await user.click(
       screen.getByRole('button', { name: 'Լրացուցիչ գործողություններ' }),
     );
-    await user.click(screen.getByRole('menuitem', { name: 'Հրապարակել' }));
-    expect(props.onPublish).toHaveBeenCalledWith(props.listing);
     expect(
-      screen.queryByRole('menuitem', { name: 'Հրապարակել' }),
+      screen.queryByRole('menuitem', {
+        name: i18n.t('partner.listings.actions.publish'),
+      }),
     ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('menuitem', {
+        name: i18n.t('partner.listings.actions.submitForReview'),
+      }),
+    );
+    expect(props.onPublish).toHaveBeenCalledWith(props.listing);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  test('an admin (publish mode) is offered Publish', async () => {
+    const user = userEvent.setup();
+    renderActions({ submissionMode: 'publish' });
+    await user.click(
+      screen.getByRole('button', { name: 'Լրացուցիչ գործողություններ' }),
+    );
+    expect(
+      screen.getByRole('menuitem', {
+        name: i18n.t('partner.listings.actions.publish'),
+      }),
+    ).toBeInTheDocument();
   });
 
   describe('Pass 10 (Attraction vertical completion) — "Manage Opening Hours" gating', () => {

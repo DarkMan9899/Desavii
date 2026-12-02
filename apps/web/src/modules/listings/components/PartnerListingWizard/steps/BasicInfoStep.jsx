@@ -348,20 +348,22 @@ export default function BasicInfoStep({
             ariaLabel={t('partner.listingWizard.locale.switcherLabel')}
           >
             <Stack gap="4">
-              <Input
-                label={t('partner.listingWizard.basicInfo.title')}
-                placeholder={t(
-                  'partner.listingWizard.basicInfo.titlePlaceholder',
-                )}
-                helperText={t('partner.listingWizard.basicInfo.titleHelper')}
-                value={activeDraft.title}
-                error={titleErrorMessage}
-                required
-                maxLength={LISTING_TITLE_MAX_LENGTH}
-                onChange={(event) =>
-                  updateActiveDraft('title', event.target.value)
-                }
-              />
+              <div data-readiness-field="translations">
+                <Input
+                  label={t('partner.listingWizard.basicInfo.title')}
+                  placeholder={t(
+                    'partner.listingWizard.basicInfo.titlePlaceholder',
+                  )}
+                  helperText={t('partner.listingWizard.basicInfo.titleHelper')}
+                  value={activeDraft.title}
+                  error={titleErrorMessage}
+                  required
+                  maxLength={LISTING_TITLE_MAX_LENGTH}
+                  onChange={(event) =>
+                    updateActiveDraft('title', event.target.value)
+                  }
+                />
+              </div>
               <Input
                 label={t('partner.listingWizard.basicInfo.summary')}
                 placeholder={t(
@@ -375,19 +377,21 @@ export default function BasicInfoStep({
                   updateActiveDraft('summary', event.target.value)
                 }
               />
-              <Textarea
-                label={t('partner.listingWizard.basicInfo.description')}
-                helperText={t(
-                  'partner.listingWizard.basicInfo.descriptionHelper',
-                )}
-                rows={6}
-                value={activeDraft.description}
-                error={serverTextError('description')}
-                maxLength={LISTING_DESCRIPTION_MAX_LENGTH}
-                onChange={(event) =>
-                  updateActiveDraft('description', event.target.value)
-                }
-              />
+              <div data-readiness-field="translations.description">
+                <Textarea
+                  label={t('partner.listingWizard.basicInfo.description')}
+                  helperText={t(
+                    'partner.listingWizard.basicInfo.descriptionHelper',
+                  )}
+                  rows={6}
+                  value={activeDraft.description}
+                  error={serverTextError('description')}
+                  maxLength={LISTING_DESCRIPTION_MAX_LENGTH}
+                  onChange={(event) =>
+                    updateActiveDraft('description', event.target.value)
+                  }
+                />
+              </div>
             </Stack>
           </AuthoringLocaleTabs>
         </div>

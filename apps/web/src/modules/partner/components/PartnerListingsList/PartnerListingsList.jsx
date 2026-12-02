@@ -30,11 +30,17 @@ import { createDateFormatter } from '@desavii/ui/utils/dateFormat';
 import { useToast } from '../../../../contexts/ToastContext.jsx';
 import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
 import {
+  API_ERROR_KINDS,
+  getApiErrorKind,
+  getApiErrorSummary,
+} from '../../../../utils/apiErrorFeedback.js';
+import {
   ListingStatusBadge,
   ListingLifecycleStatus,
   RenewListingModal,
   isRenewEligible,
-  usePublishListingMutation,
+  useListingSubmission,
+  SUBMISSION_MODES,
   useUnpublishListingMutation,
   useArchiveListingMutation,
   useDeleteListingMutation,
@@ -68,7 +74,11 @@ export default function PartnerListingsList({
   const { showToast } = useToast();
   const confirm = useConfirm();
 
-  const publishMutation = usePublishListingMutation();
+  // Phase A1: a partner or manager submits for review; only an admin
+  // holding `listing.publish` publishes directly (`useListingSubmission`).
+  const { mode: submissionMode, mutation: publishMutation } =
+    useListingSubmission();
+  const isPublishMode = submissionMode === SUBMISSION_MODES.PUBLISH;
   const unpublishMutation = useUnpublishListingMutation();
   const archiveMutation = useArchiveListingMutation();
   const deleteMutation = useDeleteListingMutation();
@@ -91,11 +101,28 @@ export default function PartnerListingsList({
         id: listing.id,
         publicationPeriodDays: DEFAULT_PUBLICATION_PERIOD_DAYS,
       });
-      showToast(t('partner.listings.publishSuccess'), { variant: 'success' });
+      showToast(
+        t(
+          isPublishMode
+            ? 'partner.listings.publishSuccess'
+            : 'partner.listings.submitSuccess',
+        ),
+        { variant: 'success' },
+      );
     } catch (error) {
-      showToast(error.message || t('partner.listings.publishError'), {
-        variant: 'danger',
-      });
+      // A readiness refusal points to the editor (where every item is
+      // listed with a way to fix it); anything else gets its translated
+      // summary — never the server's English `message`.
+      const isNotReady = getApiErrorKind(error) === API_ERROR_KINDS.VALIDATION;
+      let message = getApiErrorSummary(t, error);
+      if (isNotReady) {
+        message = t(
+          isPublishMode
+            ? 'partner.listings.publishError'
+            : 'partner.listings.submitError',
+        );
+      }
+      showToast(message, { variant: 'danger' });
     }
   }
 
@@ -185,7 +212,7 @@ export default function PartnerListingsList({
       {listings.map((listing) => {
         const isMutating =
           (publishMutation.isPending &&
-            publishMutation.variables === listing.id) ||
+            publishMutation.variables?.id === listing.id) ||
           (unpublishMutation.isPending &&
             unpublishMutation.variables === listing.id) ||
           (archiveMutation.isPending &&
@@ -220,9 +247,10 @@ export default function PartnerListingsList({
               <PartnerListingRowActions
                 listing={listing}
                 isMutating={isMutating}
+                submissionMode={submissionMode}
                 isPublishing={
                   publishMutation.isPending &&
-                  publishMutation.variables === listing.id
+                  publishMutation.variables?.id === listing.id
                 }
                 isUnpublishing={
                   unpublishMutation.isPending &&

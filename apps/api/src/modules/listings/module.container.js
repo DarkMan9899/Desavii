@@ -34,6 +34,7 @@ export default function createListingsContainer({
   const listingService = new ListingService({
     listingRepository,
     listingMetadataRepository,
+    restaurantMenuRepository,
     storageProvider,
     auditLogger,
     permissionResolver,

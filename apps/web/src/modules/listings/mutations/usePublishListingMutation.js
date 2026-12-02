@@ -1,10 +1,12 @@
 /**
  * `usePublishListingMutation` — wraps `POST /listings/:id/publish`
- * (FRONTEND_ARCHITECTURE.md §14.5). Rejects with a 422 carrying an
- * itemized `details` array (`{ field, issue }[]`) until every
- * publish-readiness check passes — `ReviewStep` renders that array
- * directly as its inline validation summary, never re-deriving
- * readiness client-side.
+ * (FRONTEND_ARCHITECTURE.md §14.5). Admin-only on the server
+ * (`listing.publish`); a partner submits for review instead
+ * (`useSubmitListingForReviewMutation`, chosen by `useListingSubmission`).
+ * Rejects with a 422 carrying structured readiness issues
+ * (`{ field, issue, section, severity, blocking, params }[]`) until every
+ * requirement passes. On settle the listing and its readiness are re-read
+ * whatever the outcome, and `isPending` lasts until they land.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -22,16 +24,17 @@ export function usePublishListingMutation() {
     // passes its current selection regardless of which case applies.
     mutationFn: ({ id, publicationPeriodDays }) =>
       publishListing(id, { publicationPeriodDays }),
-    onSuccess: (_response, { id }) => {
-      queryClient.invalidateQueries({ queryKey: listingKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: listingKeys.lists() });
-      // Phase 9 (Partner Dashboard): the Listings Management table reads
-      // through `mine()`, not the public `lists()` key. Must be the bare
-      // `mines()` prefix, not `mine()` with no argument — see
-      // `queryKeys.js`'s own header for why the latter silently fails to
-      // match TanStack Query's partial-key invalidation.
-      queryClient.invalidateQueries({ queryKey: listingKeys.mines() });
-    },
+    onSettled: (_response, _error, { id }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: listingKeys.detail(id) }),
+        queryClient.invalidateQueries({ queryKey: listingKeys.lists() }),
+        // Phase 9 (Partner Dashboard): the Listings Management table reads
+        // through `mine()`, not the public `lists()` key. Must be the bare
+        // `mines()` prefix, not `mine()` with no argument — see
+        // `queryKeys.js`'s own header for why the latter silently fails to
+        // match TanStack Query's partial-key invalidation.
+        queryClient.invalidateQueries({ queryKey: listingKeys.mines() }),
+      ]),
   });
 }
 

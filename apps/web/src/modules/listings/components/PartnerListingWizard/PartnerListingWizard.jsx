@@ -21,14 +21,27 @@
  * (§8), so it has no fallback if the category was skipped entirely.
  *
  * The same Wizard serves the partner, manager and admin workspaces;
- * `exitPath` is where each returns after publishing (the partner
- * dashboard by default).
+ * `exitPath` is where each returns after submitting or publishing (the
+ * partner dashboard by default).
+ *
+ * Phase A1 — publication readiness across the whole wizard. One server
+ * read (`usePublishReadiness`) drives:
+ * - the stepper: a saved draft opens every step; a step with a blocking
+ *   item is marked "needs attention" once the partner has passed it (or
+ *   is fixing items from Final check, or the listing came back from a
+ *   moderator); "completed" never means merely "visited" any more;
+ * - the per-step notice while fixing from Final check;
+ * - Final check's checklist and its submit / publish action.
+ * The read is refreshed on every step change, after the previous step's
+ * save has landed. A "Fix" link opens the step and focuses the field
+ * (`useReadinessFocus`), never just the top of the page.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { WizardProgress } from '@desavii/ui/components/navigation';
 import { Container } from '@desavii/ui/components/layout';
 import PageLoader from '../../../../components/PageLoader/PageLoader.jsx';
@@ -36,11 +49,23 @@ import { useToast } from '../../../../contexts/ToastContext.jsx';
 import { useListingWizardState } from './useListingWizardState.js';
 import { acceptsGuestNotes } from '../../constants/guestNotes.js';
 import { useListingQuery } from '../../queries/useListingQuery.js';
+import listingKeys from '../../constants/queryKeys.js';
+import { usePublishReadiness } from '../../hooks/usePublishReadiness.js';
+import { useReadinessFocus } from '../../hooks/useReadinessFocus.js';
+import { SUBMISSION_MODES } from '../../hooks/useListingSubmission.js';
+import {
+  getAttentionStepIds,
+  getReadinessStepId,
+} from '../../utils/publishReadiness.js';
 import { useListingMetadataQuery } from '../../queries/useListingMetadataQuery.js';
 import { useBookableUnitProfile } from '../../hooks/useBookableUnitProfile.js';
 import { fromAttributeValuesResponse } from '../../utils/attributeValueMapping.js';
 import { fromPolicyValuesResponse } from '../../utils/policyValueMapping.js';
 import { LISTING_CREATION_STEP_ID } from './wizardSteps.js';
+import ListingSubmissionStatus, {
+  getSubmissionState,
+} from './ListingSubmissionStatus.jsx';
+import StepReadinessNotice from './StepReadinessNotice.jsx';
 import CategoryStep from './steps/CategoryStep.jsx';
 import BasicInfoStep from './steps/BasicInfoStep.jsx';
 import LocationStep from './steps/LocationStep.jsx';
@@ -57,6 +82,11 @@ import styles from './PartnerListingWizard.module.scss';
 // ones the Guest information step offers an itinerary to.
 const ITINERARY_LISTING_TYPES = ['TOUR', 'ATTRACTION'];
 
+const REVIEW_STEP_ID = 'review';
+const MENU_WORKSPACES = ['partner', 'manager'];
+// Steps whose own content no readiness rule belongs to.
+const STEPS_WITHOUT_NOTICE = ['category', REVIEW_STEP_ID];
+
 export default function PartnerListingWizard({
   partnerships,
   exitPath = undefined,
@@ -64,9 +94,13 @@ export default function PartnerListingWizard({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { locale } = useParams();
+  const { pathname } = useLocation();
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
   const wizard = useListingWizardState();
+  const stepBodyRef = useRef(null);
   const listingQuery = useListingQuery(wizard.listingId);
+  const readiness = usePublishReadiness(wizard.listingId);
   const listing = listingQuery.data;
   const categoryId = listing?.category_ids?.[0] ?? wizard.categoryId;
   const metadataQuery = useListingMetadataQuery(categoryId, locale);
@@ -82,6 +116,26 @@ export default function PartnerListingWizard({
   useEffect(() => {
     if (metadataQuery.data) setHasMetadata(true);
   }, [metadataQuery.data]);
+
+  // Each step saves before it navigates, so a step change is when the
+  // stored listing (and so its readiness) may have changed. The first
+  // render's read is the query's own mount fetch.
+  const previousStepIdRef = useRef(wizard.currentStepId);
+  useEffect(() => {
+    if (previousStepIdRef.current === wizard.currentStepId) return;
+    previousStepIdRef.current = wizard.currentStepId;
+    if (!wizard.listingId) return;
+    queryClient.invalidateQueries({
+      queryKey: listingKeys.completeness(wizard.listingId),
+    });
+  }, [queryClient, wizard.listingId, wizard.currentStepId]);
+
+  useReadinessFocus({
+    rootRef: stepBodyRef,
+    field: wizard.focusField,
+    stepId: wizard.currentStepId,
+    onDone: wizard.clearFocusField,
+  });
 
   const requiresListing = wizard.currentStepIndex > 1;
   // Step L1: Basic Information is where the listing (and therefore its
@@ -118,12 +172,66 @@ export default function PartnerListingWizard({
     return <PageLoader />;
   }
 
-  function handlePublished() {
-    showToast(t('partner.listingWizard.publishSuccess'), {
-      variant: 'success',
-    });
+  function handleSubmitted(mode) {
+    showToast(
+      t(
+        mode === SUBMISSION_MODES.PUBLISH
+          ? 'partner.listingWizard.publishSuccess'
+          : 'partner.listingWizard.submitSuccess',
+      ),
+      { variant: 'success' },
+    );
     navigate(exitPath ?? `/${locale}/partner`);
   }
+
+  function handleFixIssue(issue) {
+    const stepId = getReadinessStepId(issue);
+    if (!stepId) return;
+    if (stepId === wizard.currentStepId) {
+      wizard.requestFocus(issue.field);
+      return;
+    }
+    wizard.goToStep(stepId, { focus: issue.field, returnToReview: true });
+  }
+
+  function handleOpenStep(stepId, field) {
+    wizard.goToStep(stepId, { focus: field, returnToReview: true });
+  }
+
+  function handleBackToReview() {
+    wizard.goToStep(REVIEW_STEP_ID, { returnToReview: false });
+  }
+
+  const submissionState = getSubmissionState(listing);
+  // A restaurant's menu page lives in the partner and manager workspaces
+  // (`/:locale/{partner|manager}/listings/:id/menu`); the admin editor has
+  // none, so its menu items show without a link.
+  const workspace = pathname.split('/')[2];
+  const menuHref =
+    wizard.listingId && MENU_WORKSPACES.includes(workspace)
+      ? `/${locale}/${workspace}/listings/${wizard.listingId}/menu`
+      : null;
+  const attentionCandidates = getAttentionStepIds(
+    wizard.steps,
+    readiness.issues,
+  );
+  // Before the partner has been through a step, an unmet requirement is
+  // simply "not done yet" — flagged only once it is behind them, or when
+  // the whole list matters (Final check, fixing from it, or returned).
+  const showsAllAttention =
+    wizard.currentStepId === REVIEW_STEP_ID ||
+    wizard.isFixingForReview ||
+    submissionState === 'returned';
+  const attentionStepIds = attentionCandidates.filter(
+    (stepId) => showsAllAttention || wizard.completedStepIds.includes(stepId),
+  );
+  const navigableStepIds = wizard.listingId
+    ? wizard.steps.map((step) => step.id)
+    : undefined;
+  const showsStepNotice =
+    wizard.isFixingForReview &&
+    readiness.isLoaded &&
+    !STEPS_WITHOUT_NOTICE.includes(wizard.currentStepId);
 
   const metadataStepKey = hasMetadata ? 'metadata-ready' : 'metadata-pending';
 
@@ -141,7 +249,9 @@ export default function PartnerListingWizard({
         steps={stepLabels}
         currentStepId={wizard.currentStepId}
         completedStepIds={wizard.completedStepIds}
-        onStepClick={wizard.goToStep}
+        navigableStepIds={navigableStepIds}
+        attentionStepIds={attentionStepIds}
+        onStepClick={(stepId) => wizard.goToStep(stepId)}
         ariaLabel={t('partner.listingWizard.progressLabel')}
         summaryText={t('partner.listingWizard.progressSummary', {
           current: wizard.currentStepIndex + 1,
@@ -149,9 +259,16 @@ export default function PartnerListingWizard({
           label: currentStepLabel,
         })}
         stepAriaLabel={(step) =>
-          t('partner.listingWizard.goToStep', { label: step.label })
+          t(
+            attentionStepIds.includes(step.id)
+              ? 'partner.listingWizard.stepAttention'
+              : 'partner.listingWizard.goToStep',
+            { label: step.label },
+          )
         }
       />
+
+      <ListingSubmissionStatus listing={listing} />
 
       {
         // Step L2 (brief §5) — a single, persistent legend explaining the
@@ -166,7 +283,15 @@ export default function PartnerListingWizard({
         )
       }
 
-      <div className={styles.stepBody}>
+      <div className={styles.stepBody} ref={stepBodyRef}>
+        {showsStepNotice && (
+          <StepReadinessNotice
+            issues={readiness.issuesByStepId[wizard.currentStepId] ?? []}
+            onFocusIssue={(issue) => wizard.requestFocus(issue.field)}
+            onBackToReview={() => handleBackToReview()}
+          />
+        )}
+
         {wizard.currentStepId === 'category' && (
           <CategoryStep
             value={categoryId}
@@ -327,11 +452,15 @@ export default function PartnerListingWizard({
         {wizard.currentStepId === 'review' && listing && (
           <ReviewStep
             listing={listing}
+            readiness={readiness}
+            steps={wizard.steps}
             publicationPeriodDays={wizard.publicationPeriodDays}
             onPublicationPeriodDaysChange={wizard.setPublicationPeriodDays}
             onBack={wizard.goToPreviousStep}
-            onGoToStep={wizard.goToStep}
-            onPublished={() => handlePublished()}
+            onFixIssue={(issue) => handleFixIssue(issue)}
+            onOpenStep={(stepId, field) => handleOpenStep(stepId, field)}
+            onSubmitted={(mode) => handleSubmitted(mode)}
+            menuHref={menuHref}
           />
         )}
       </div>

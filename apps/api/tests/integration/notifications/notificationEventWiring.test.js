@@ -70,7 +70,13 @@ async function publishListing(title) {
   const unitRes = await request(app)
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
+    .send({
+      listingId,
+      bookableUnitType: 'HOTEL_ROOM',
+      capacity: 1,
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
   await request(app)
     .post(`/api/v1/listings/${listingId}/publish`)
     .set('Authorization', `Bearer ${admin.accessToken}`)

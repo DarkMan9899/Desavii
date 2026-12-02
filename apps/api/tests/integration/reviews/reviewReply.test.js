@@ -21,8 +21,8 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
-let admin;
 let vendor;
 let partnerId;
 let languageId;
@@ -91,10 +91,7 @@ async function createApprovedReview(customer) {
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
   const unitId = unitRes.body.data.id;
 
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   const dateFrom = '2027-04-10';
   const dateTo = '2027-04-12';
@@ -151,11 +148,6 @@ beforeAll(async () => {
   await up();
   await seedAll();
   await resetRateLimits();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
 
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,

@@ -121,6 +121,27 @@ async function registerUnit(
   return res.body.data.id;
 }
 
+/**
+ * Phase A1: this suite's fixtures are deliberately unpriced (the honest
+ * `null` price, "unpriced listings last", "never matches a price bound").
+ * Publication now requires a standing price for a paid unit, so such a
+ * listing can no longer be published through the API — but it can exist
+ * as legacy data published before that rule, which is exactly what these
+ * search tests are about. The fixture writes that published state directly,
+ * mirroring what a 90-day publish writes (`markPublished`).
+ */
+async function markPublishedLegacy(listingId) {
+  await pool.query(
+    `UPDATE listings
+     SET status_id = (SELECT id FROM listing_statuses WHERE code = 'PUBLISHED'),
+         published_at = UTC_TIMESTAMP(3), unpublished_at = NULL,
+         publication_period_days = 90,
+         expires_at = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 90 DAY)
+     WHERE id = ?`,
+    [listingId],
+  );
+}
+
 // Step L6.2B: the auto-created unit is the listing type's own unit type.
 async function publishListing(listingId, bookableUnitType = 'HOTEL_ROOM') {
   await request(app)
@@ -147,10 +168,7 @@ async function publishListing(listingId, bookableUnitType = 'HOTEL_ROOM') {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await markPublishedLegacy(listingId);
 }
 
 /**

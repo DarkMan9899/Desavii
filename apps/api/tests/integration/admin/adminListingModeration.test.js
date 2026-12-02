@@ -90,7 +90,12 @@ async function makePublishable(id) {
   await request(app)
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId: id, bookableUnitType: 'HOTEL_ROOM' });
+    .send({
+      listingId: id,
+      bookableUnitType: 'HOTEL_ROOM',
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
 }
 
 async function createActiveListing({ periodDays = 30 } = {}) {

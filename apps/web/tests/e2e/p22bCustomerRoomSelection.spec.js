@@ -405,14 +405,18 @@ test.describe('P2.2B — single-unit PROPERTY regression', () => {
       headers: { ...authHeaders, 'Content-Type': 'image/png' },
       data: ONE_PX_PNG,
     });
-    // A legacy-shaped unit — no maxGuests, no basePriceAmount, no
-    // unitLabel — the exact shape a pre-P2.2A unit would have.
+    // A legacy-shaped unit — no maxGuests, no unitLabel — the shape a
+    // pre-P2.2A unit had, which is what this test is about (no selector,
+    // no guest clamp). Phase A1: publication now requires a standing price
+    // for a paid unit, so it carries one; no assertion below reads it.
     await ctx.post('availability/units', {
       headers: authHeaders,
       data: {
         listingId: listing.id,
         bookableUnitType: 'PROPERTY_UNIT',
         capacity: 1,
+        basePriceAmount: 20000,
+        basePriceCurrency: 'AMD',
       },
     });
     await publishAsAdmin(ctx, listing.id);

@@ -97,7 +97,13 @@ describe('Audit logging: availability + bookings', () => {
     const unitRes = await request(app)
       .post('/api/v1/availability/units')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 2 });
+      .send({
+        listingId,
+        bookableUnitType: 'HOTEL_ROOM',
+        capacity: 2,
+        basePriceAmount: 10000,
+        basePriceCurrency: 'AMD',
+      });
     expect(unitRes.status).toBe(201);
     const unitId = unitRes.body.data.id;
 
@@ -135,7 +141,12 @@ describe('Audit logging: availability + bookings', () => {
     const unitRes = await request(app)
       .post('/api/v1/availability/units')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
+      .send({
+        listingId,
+        bookableUnitType: 'HOTEL_ROOM',
+        basePriceAmount: 10000,
+        basePriceCurrency: 'AMD',
+      });
     const unitId = unitRes.body.data.id;
 
     const ONE_PX_PNG = Buffer.from(

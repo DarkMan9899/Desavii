@@ -1,6 +1,66 @@
 // ReviewStep — tokens only, consumed from @desavii/ui.
 
 @use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+// Phase A1: the refused-submission summary takes focus programmatically
+// (tabindex -1), so its ring shows only for that keyboard/assistive move.
+.errorSummary {
+  margin-block-end: tokens.$space-4;
+  border-radius: tokens.$radius-md;
+
+  @include focus.focus-ring;
+}
+
+.errorDescription {
+  margin: 0 0 tokens.$space-2;
+}
+
+.errorList {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.errorItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+
+  > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.fieldLabel {
+  font-weight: 600;
+}
+
+.summary {
+  margin-block: tokens.$space-6;
+}
+
+.preview {
+  margin: tokens.$space-6 0 0;
+}
+
+.newTab {
+  color: tokens.$color-gray-600;
+  font-size: tokens.$font-size-small;
+}
+
+.saving {
+  margin: tokens.$space-4 0 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.$color-gray-600;
+}
 
 // Listing Lifetime / Renewal, Step B3: a compact publication-duration
 // selector, not a pricing table — `ChipGroup` already provides the

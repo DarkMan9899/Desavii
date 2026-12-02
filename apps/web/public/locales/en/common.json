@@ -854,12 +854,12 @@
       "duplicateOption": "Each option can be selected only once.",
       "unknownCurrency": "Choose a supported currency.",
       "dateOrder": "The end date can't be before the start date.",
-      "AT_LEAST_ONE_TRANSLATION_REQUIRED": "Add a title before publishing.",
-      "AT_LEAST_ONE_IMAGE_REQUIRED": "Add at least one photo before publishing.",
-      "COMPLETE_LOCATION_REQUIRED": "Set the listing's location before publishing.",
-      "REQUIRED_ATTRIBUTE_MISSING": "A required detail is missing.",
-      "REQUIRED_POLICY_MISSING": "A required policy is missing.",
-      "AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED": "Register at least one bookable unit before publishing.",
+      "AT_LEAST_ONE_TRANSLATION_REQUIRED": "Add a title and description.",
+      "AT_LEAST_ONE_IMAGE_REQUIRED": "Add at least one photo.",
+      "COMPLETE_LOCATION_REQUIRED": "Place the listing on the map.",
+      "REQUIRED_ATTRIBUTE_MISSING": "Fill in this required detail.",
+      "REQUIRED_POLICY_MISSING": "Set this required policy.",
+      "AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED": "Add at least one bookable unit.",
       "PUBLICATION_PERIOD_REQUIRED": "Choose how long this listing should stay published.",
       "INVALID_PUBLICATION_PERIOD": "Choose one of the available publication periods.",
       "oneVehiclePerListing": "This listing already has its vehicle. A car rental listing describes one vehicle model — edit the existing vehicle instead.",
@@ -883,7 +883,7 @@
       "bookingTooFarAhead_one": "Bookings are accepted up to {{count}} day ahead.",
       "bookingTooFarAhead_other": "Bookings are accepted up to {{count}} days ahead.",
       "bookingTodayOnly": "This listing only accepts bookings for today.",
-      "UNSUPPORTED_PRICING_MODEL": "This pricing model is no longer supported. Choose a new one in the Pricing step, then publish again.",
+      "UNSUPPORTED_PRICING_MODEL": "This pricing model is no longer offered for this category. Choose another one in Booking & pricing.",
       "unsupportedPricingModelForBooking": "This listing can't be booked online right now — its host is updating how it's priced.",
       "partySizeRequired": "Enter your party size.",
       "reservationQuantityNotSupported": "A reservation always books one table for your party.",
@@ -896,11 +896,14 @@
       "hourlyConfigIncomplete": "Required for hourly booking.",
       "hourlyDurationRangeInvalid": "The maximum can't be shorter than the minimum.",
       "hourlyWindowInvalid": "\"Available until\" must be later than \"Available from\" and leave room for the minimum duration.",
-      "CITY_REQUIRED": "Choose the listing's city before publishing.",
+      "CITY_REQUIRED": "Choose the listing's city.",
       "unknownCity": "Choose a city from the list.",
       "attributeNotApplicable": "This doesn't apply with the answer chosen above it.",
       "dateSpanTooLong": "Choose a range of at most {{maximum}} days.",
-      "reservationOutsideOpeningHours": "The restaurant isn't open at that time. Choose one of its reservation times."
+      "reservationOutsideOpeningHours": "The restaurant isn't open at that time. Choose one of its reservation times.",
+      "UNIT_PRICE_REQUIRED": "Set a price for this unit, or one default price for the whole listing.",
+      "MENU_ITEM_PRICE_INVALID_one": "{{count}} dish on your menu has a price that can’t be charged. Correct it, or hide the dish.",
+      "MENU_ITEM_PRICE_INVALID_other": "{{count}} dishes on your menu have a price that can’t be charged. Correct them, or hide the dishes."
     },
     "codes": {
       "PARTNER_NOT_VERIFIED": "Your company must be verified before it can create listings.",
@@ -916,7 +919,8 @@
       "PAYMENT_NOT_REQUIRED": "This booking doesn't need an online payment.",
       "PRICE_CHANGED": "The price changed while you were booking. Review the new total before booking.",
       "ALREADY_RELEASED": "This block has already been removed.",
-      "ALREADY_CANCELLED": "This reservation has already been cancelled."
+      "ALREADY_CANCELLED": "This reservation has already been cancelled.",
+      "INVALID_STATUS_TRANSITION": "This can't be done in the listing's current status. Refresh to see its latest status."
     }
   },
   "auth": {
@@ -1753,7 +1757,8 @@
         "manageRooms": "Manage rooms",
         "manageMenu": "Manage menu",
         "manageOpeningHours": "Manage opening hours",
-        "more": "More actions"
+        "more": "More actions",
+        "submitForReview": "Submit for review"
       },
       "publishSuccess": "Your listing has been published.",
       "publishError": "This listing isn't ready to publish yet.",
@@ -1791,7 +1796,9 @@
         "expiresToday": "Expires today",
         "expiredFrozen": "Expired / Frozen",
         "retainedUntil": "Retained until {{date}}"
-      }
+      },
+      "submitSuccess": "Your listing was submitted for review.",
+      "submitError": "This listing isn't ready to submit yet. Open it to see what's missing."
     },
     "listingWizard": {
       "back": "Back",
@@ -1822,7 +1829,7 @@
         "availability": "Availability",
         "policies": "Policies",
         "content": "Guest information",
-        "review": "Review & Publish",
+        "review": "Final check",
         "booking": "Booking & pricing"
       },
       "validation": {
@@ -1902,25 +1909,6 @@
           "KNOW_BEFORE": "Know before you go"
         },
         "addGuestNote": "Add to “{{kind}}”"
-      },
-      "completeness": {
-        "title": "Listing completeness",
-        "loading": "Checking listing completeness…",
-        "requiredTitle": "Still needed to publish",
-        "recommendedTitle": "Recommended for a stronger listing",
-        "allDone": "Your listing is ready to publish.",
-        "fields": {
-          "translations": "A title and description",
-          "location": "A location on the map",
-          "media": "At least one photo",
-          "bookableUnits": "At least one bookable unit",
-          "highlights": "A few highlights",
-          "media.moreImages": "At least 5 photos",
-          "faqs": "A frequently asked question",
-          "pricing": "A price",
-          "translations.description": "A fuller description (200+ characters)",
-          "pricingModel": "A supported pricing model"
-        }
       },
       "translationCompleteness": {
         "title": "Translation completeness",
@@ -2654,6 +2642,68 @@
         "intro": "Set up what guests book, the default price and the booking rules.",
         "defaultPrice": "Default price",
         "blackoutIntro": "Dates when nothing can be booked, such as a seasonal closure or renovation."
+      },
+      "submitForReview": "Submit for review",
+      "savingBeforeSubmit": "Saving your changes…",
+      "submitSuccess": "Submitted for review. We'll let you know when a moderator has checked it.",
+      "preview": {
+        "link": "Preview listing",
+        "newTab": "(opens in a new tab)"
+      },
+      "errorSummary": {
+        "title": "Your listing couldn't be submitted",
+        "publishTitle": "This listing couldn't be published",
+        "description": "Fix the items below, then try again."
+      },
+      "stepAttention": "Go to {{label}} (needs attention)",
+      "readiness": {
+        "title": "Listing readiness",
+        "loading": "Checking what your listing still needs…",
+        "ready": "Everything required is in place.",
+        "remaining_one": "{{count}} required item still needs attention.",
+        "remaining_other": "{{count}} required items still need attention.",
+        "rulesMet": "{{passed}} of {{total}} requirements met",
+        "nextAction": "Next step",
+        "fixIn": "Fix in {{label}}",
+        "blockingTitle": "Still needed",
+        "needsAttention": "needs attention",
+        "fix": "Fix",
+        "fixIssueLabel": "Fix in {{label}}: {{issue}}",
+        "completeTitle": "Complete",
+        "optionalTitle": "Optional improvements",
+        "optionalNote": "These won't stop you from submitting.",
+        "recommendations": {
+          "ADD_HIGHLIGHTS": "Add a few highlights guests will notice first.",
+          "ADD_MORE_PHOTOS": "Add more photos — around {{count}} showing different views give guests the full picture.",
+          "ADD_FAQS": "Answer a question guests often ask.",
+          "ADD_PRICE": "Set one default price for the listing, so search and cards can show a “from” price.",
+          "EXPAND_DESCRIPTION": "Tell guests what to expect — the place, what’s included and who it suits. Around {{length}} characters is usually enough.",
+          "ADD_AVERAGE_PRICE": "Add an average price per person, so guests know what a meal usually costs.",
+          "ADD_MENU": "Add your menu, so guests can see your dishes and pre-order them."
+        },
+        "stepDone": "Everything on this step is in place.",
+        "stepRemaining_one": "{{count}} item on this step still needs attention",
+        "stepRemaining_other": "{{count}} items on this step still need attention",
+        "showField": "Show",
+        "showFieldLabel": "Show the field: {{issue}}",
+        "backToReview": "Back to final check",
+        "menuGroup": "Menu",
+        "openMenu": "Open menu"
+      },
+      "submissionStatus": {
+        "underReview": {
+          "title": "Submitted for review",
+          "description": "A moderator is checking this listing. It can't be edited until they respond."
+        },
+        "returned": {
+          "title": "Returned for changes",
+          "description": "A moderator asked for changes. Make them, then submit the listing again.",
+          "noteLabel": "Moderator's note"
+        },
+        "published": {
+          "title": "This listing is live",
+          "description": "To change it, unpublish it from your listings first, then edit it and submit it for review again."
+        }
       }
     },
     "listingRooms": {
@@ -4533,6 +4583,12 @@
       },
       "meeting": {
         "heading": "Meeting and pickup"
+      },
+      "preview": {
+        "title": "Preview — not public yet",
+        "description": "Only you and the Desavii team can see this page. Guests will see it once the listing is approved and published.",
+        "statusLabel": "Status:",
+        "bookingDisabled": "Booking opens once this listing is published."
       }
     }
   },

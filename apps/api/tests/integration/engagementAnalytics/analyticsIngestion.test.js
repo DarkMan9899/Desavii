@@ -14,6 +14,7 @@ import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { v4 as uuid } from 'uuid';
 
+let publishFixtureListing;
 let app;
 let up;
 let seedAll;
@@ -55,6 +56,10 @@ beforeAll(async () => {
   ({ closeRedisConnection } =
     await import('../../../src/infrastructure/cache/redisClient.js'));
   ({ resetRateLimits } = await import('../helpers/resetRateLimits.js'));
+  // Dynamically, like every module above: the fixture helper imports
+  // the database pool and so the config, which must see the env above.
+  ({ publishFixtureListing } =
+    await import('../helpers/publishFixtureListing.js'));
   ({ DEV_CREDENTIALS } =
     await import('../../../src/infrastructure/database/seeds/005_dev_accounts.js'));
 
@@ -118,10 +123,7 @@ beforeAll(async () => {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   const todayStr = new Date().toISOString().slice(0, 10);
   const promoRes = await request(app)

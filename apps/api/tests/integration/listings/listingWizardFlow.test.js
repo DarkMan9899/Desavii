@@ -279,7 +279,14 @@ describe('Partner Listing Wizard — full write flow', () => {
       .send({ publicationPeriodDays: 90 });
     expect(lastGatedPublish.status).toBe(422);
     expect(lastGatedPublish.body.error.details).toEqual([
-      { field: 'bookableUnits', issue: 'AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED' },
+      {
+        field: 'bookableUnits',
+        issue: 'AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED',
+        section: 'booking',
+        severity: 'blocking',
+        blocking: true,
+        params: {},
+      },
     ]);
 
     // Step 8: Availability — register a bookable unit via the existing,

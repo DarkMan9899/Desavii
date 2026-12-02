@@ -176,38 +176,40 @@ export default function LocationStep({
         />
 
         <div className={styles.placeFields}>
-          <Controller
-            name="cityId"
-            control={control}
-            rules={{
-              required: t('partner.listingWizard.location.cityRequired'),
-            }}
-            render={({ field }) => (
-              <Select
-                label={t('partner.listingWizard.location.city')}
-                placeholder={
-                  isCitiesPending
-                    ? t('partner.listingWizard.location.cityLoading')
-                    : t('partner.listingWizard.location.cityPlaceholder')
-                }
-                options={cities.map((city) => ({
-                  value: city.id,
-                  label: city.name,
-                }))}
-                value={field.value ?? undefined}
-                onChange={field.onChange}
-                error={errors.cityId?.message}
-                searchable
-                searchPlaceholder={t(
-                  'partner.listingWizard.location.citySearch',
-                )}
-                noOptionsMessage={t(
-                  'partner.listingWizard.location.cityNoMatch',
-                )}
-                required
-              />
-            )}
-          />
+          <div data-readiness-field="location.cityId">
+            <Controller
+              name="cityId"
+              control={control}
+              rules={{
+                required: t('partner.listingWizard.location.cityRequired'),
+              }}
+              render={({ field }) => (
+                <Select
+                  label={t('partner.listingWizard.location.city')}
+                  placeholder={
+                    isCitiesPending
+                      ? t('partner.listingWizard.location.cityLoading')
+                      : t('partner.listingWizard.location.cityPlaceholder')
+                  }
+                  options={cities.map((city) => ({
+                    value: city.id,
+                    label: city.name,
+                  }))}
+                  value={field.value ?? undefined}
+                  onChange={field.onChange}
+                  error={errors.cityId?.message}
+                  searchable
+                  searchPlaceholder={t(
+                    'partner.listingWizard.location.citySearch',
+                  )}
+                  noOptionsMessage={t(
+                    'partner.listingWizard.location.cityNoMatch',
+                  )}
+                  required
+                />
+              )}
+            />
+          </div>
 
           <Controller
             name="addressLine"
@@ -241,14 +243,16 @@ export default function LocationStep({
           </Alert>
         )}
 
-        <Suspense fallback={<Skeleton variant="rect" height={280} />}>
-          <LocationPicker
-            latitude={numericLatitude}
-            longitude={numericLongitude}
-            cityFocus={cityFocus}
-            onPick={handleMapPick}
-          />
-        </Suspense>
+        <div data-readiness-field="location">
+          <Suspense fallback={<Skeleton variant="rect" height={280} />}>
+            <LocationPicker
+              latitude={numericLatitude}
+              longitude={numericLongitude}
+              cityFocus={cityFocus}
+              onPick={handleMapPick}
+            />
+          </Suspense>
+        </div>
 
         <details
           className={styles.advanced}

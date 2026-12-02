@@ -16,6 +16,7 @@ import request from 'supertest';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 
+let publishFixtureListing;
 let up;
 let seedAll;
 let app;
@@ -86,10 +87,7 @@ async function createBookingFixture(customerAuth, desiredTotal = 10_000) {
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
   const unitId = unitRes.body.data.id;
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   // HOTEL_ROOM is accommodation, so 2027-06-01 check-in / 2027-06-02
   // check-out is checkout-exclusive — exactly 1 occupied night (see
@@ -169,6 +167,10 @@ beforeAll(async () => {
   ({ closeRedisConnection } =
     await import('../../../src/infrastructure/cache/redisClient.js'));
   ({ resetRateLimits } = await import('../helpers/resetRateLimits.js'));
+  // Dynamically, like every module above: the fixture helper imports
+  // the database pool and so the config, which must see the env above.
+  ({ publishFixtureListing } =
+    await import('../helpers/publishFixtureListing.js'));
   ({ DEV_CREDENTIALS } =
     await import('../../../src/infrastructure/database/seeds/005_dev_accounts.js'));
 

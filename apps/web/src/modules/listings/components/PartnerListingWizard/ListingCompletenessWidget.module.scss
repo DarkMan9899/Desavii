@@ -1,80 +1,205 @@
-// ListingCompletenessWidget — tokens only, consumed from @desavii/ui.
+// ListingCompletenessWidget (Phase A1 readiness checklist) — tokens only,
+// consumed from @desavii/ui.
 
 @use 'tokens' as tokens;
+@use 'mixins/visually-hidden' as hidden;
 
 .widget {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-4;
   padding: tokens.$space-4;
   border: 1px solid tokens.$color-gray-200;
   border-radius: tokens.$radius-md;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.$color-white;
 }
 
-.header {
+.title {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+  color: tokens.$color-navy;
+}
+
+.status {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: tokens.$space-2;
-}
-
-.label {
+  align-items: flex-start;
+  gap: tokens.$space-2;
+  margin: 0;
   font-weight: 600;
   color: tokens.$color-gray-900;
 }
 
-.percent {
-  font-weight: 700;
-  color: tokens.$color-royal-blue;
+.iconComplete,
+.iconAttention {
+  flex: none;
+  width: tokens.$icon-size-md;
+  height: tokens.$icon-size-md;
+}
+
+.iconComplete {
+  color: tokens.$color-success-strong;
+}
+
+.iconAttention {
+  color: tokens.$color-warning-strong;
+}
+
+.meterRow {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+}
+
+.meterLabel {
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+  font-variant-numeric: tabular-nums;
 }
 
 .track {
-  height: 8px;
+  height: tokens.$space-2;
   border-radius: tokens.$radius-full;
   background-color: tokens.$color-gray-200;
   overflow: hidden;
 }
 
+// Grows by transform only (no layout), anchored left.
 .fill {
+  width: 100%;
   height: 100%;
-  border-radius: tokens.$radius-full;
-  transition: width tokens.$motion-transition tokens.$ease-out;
+  transform-origin: left center;
+  transition: transform tokens.$motion-transition tokens.$ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 .fill--pending {
-  background-color: tokens.$color-warning;
+  background-color: tokens.$color-royal-blue;
 }
 
 .fill--ready {
   background-color: tokens.$color-success;
 }
 
-.section {
-  margin-top: tokens.$space-3;
+.next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: tokens.$space-2;
+  padding: tokens.$space-3;
+  border-radius: tokens.$radius-sm;
+  background-color: tokens.$color-gray-100;
 }
 
-.sectionLabel {
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: tokens.$color-gray-600;
-  margin-bottom: tokens.$space-1;
-}
-
-.list {
+.nextLabel {
   margin: 0;
-  padding-left: tokens.$space-4;
-  font-size: 0.875rem;
-}
-
-.requiredItem {
-  color: tokens.$color-danger-strong;
-}
-
-.recommendedItem {
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-micro;
+  font-weight: 600;
   color: tokens.$color-gray-600;
 }
 
-.allDone {
-  margin: tokens.$space-3 0 0;
-  color: tokens.$color-success-strong;
+.nextText {
+  margin: 0;
+  color: tokens.$color-gray-900;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-2;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
   font-weight: 600;
+  color: tokens.$color-gray-900;
+}
+
+.sectionList,
+.issueList,
+.completeList,
+.optionalList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sectionList {
+  gap: tokens.$space-3;
+}
+
+.sectionName {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin: 0 0 tokens.$space-1;
+  font-weight: 600;
+  color: tokens.$color-gray-900;
+}
+
+.issueList {
+  gap: tokens.$space-1;
+  padding-inline-start: tokens.$space-6;
+}
+
+.issue,
+.optionalItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-900;
+
+  > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.fieldLabel {
+  font-weight: 600;
+}
+
+.completeList {
+  flex-flow: row wrap;
+  gap: tokens.$space-2 tokens.$space-4;
+}
+
+.completeItem {
+  display: inline-flex;
+  align-items: center;
+  gap: tokens.$space-1;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-900;
+}
+
+.optionalNote {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+}
+
+.optionalList {
+  gap: tokens.$space-1;
+}
+
+.visuallyHidden {
+  @include hidden.visually-hidden;
 }

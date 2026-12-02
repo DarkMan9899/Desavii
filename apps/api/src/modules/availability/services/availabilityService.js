@@ -397,6 +397,18 @@ export class AvailabilityService {
   }
 
   /**
+   * Phase A1 — `#loadListingForManagement` plus the under-review content
+   * lock (`ListingService#assertNotUnderReview`): a bookable unit's type,
+   * capacity, price, description, amenities and photos are reviewed
+   * content. Calendar, blackouts and blocks stay operational.
+   */
+  async #loadListingForContentEdit(principal, listingId) {
+    const listing = await this.#loadListingForManagement(principal, listingId);
+    this.#listingService.assertNotUnderReview(listing);
+    return listing;
+  }
+
+  /**
    * Phase 17 §14 capability gate: OWNER always passes; any other partner
    * employee passes only if their `partner_employee_roles` code grants
    * `capability` (`core/domain/partnerCapabilities.js`); a global-RBAC
@@ -554,7 +566,7 @@ export class AvailabilityService {
 
   async registerUnit(principal, input) {
     if (!principal) throw new AuthenticationError();
-    const listing = await this.#loadListingForManagement(
+    const listing = await this.#loadListingForContentEdit(
       principal,
       input.listingId,
     );
@@ -655,7 +667,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForContentEdit(principal, unit.listingId);
     // Step L6.2B — judged by the unit's own (immutable) stored type, so a
     // legacy unit stays editable for every field its type uses.
     assertUnitFieldsApplicable(unit.bookableUnitTypeCode, fields);
@@ -702,7 +714,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForContentEdit(principal, unit.listingId);
     await this.#bookableUnitService.retireUnit(id, principal.userId);
     await this.#auditLogger.record({
       actorId: principal.userId,
@@ -752,18 +764,26 @@ export class AvailabilityService {
   }
 
   /**
-   * Internal, unauthorized existence check — same precedent as
-   * `getUnitById` above. Phase 5's `ListingService.publishListing` calls
-   * this (via a late-bound checker set in `routes/v1.js`, never a direct
-   * import) to require at least one bookable unit before publish;
-   * `ListingService` cannot depend on this module directly since
-   * `AvailabilityService` already depends on `ListingService`
-   * (BACKEND_ARCHITECTURE.md §4 forbids the reverse import).
+   * Internal, unauthorized read — same precedent as `getUnitById` above.
+   * `ListingService`'s publication-readiness evaluator calls this (via a
+   * late-bound reader set in `routes/v1.js`, never a direct import:
+   * `AvailabilityService` already depends on `ListingService`, and
+   * BACKEND_ARCHITECTURE.md §4 forbids the reverse import) for the unit
+   * rule (>=1 active unit) and, Phase A1, the standing-price rule. Only the
+   * fields those rules read are returned.
    */
-  async hasBookableUnit(listingId) {
-    const units =
-      await this.#bookableUnitService.listUnitsForListing(listingId);
-    return units.length > 0;
+  async listUnitsForReadiness(listingId, connection = undefined) {
+    const units = await this.#bookableUnitService.listUnitsForListing(
+      listingId,
+      connection,
+    );
+    return units.map((unit) => ({
+      id: unit.id,
+      unitLabel: unit.unitLabel ?? null,
+      bookableUnitTypeCode: unit.bookableUnitTypeCode,
+      basePriceAmount: unit.basePriceAmount ?? null,
+      basePriceCurrencyCode: unit.basePriceCurrencyCode ?? null,
+    }));
   }
 
   // --- Sprint C-1: room description, amenities, media — same
@@ -774,7 +794,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForContentEdit(principal, unit.listingId);
     // Clearing a description stays possible for any unit (legacy cleanup).
     if (description?.trim()) assertRoomDetailsSupported(unit);
 
@@ -797,7 +817,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    const listing = await this.#loadListingForManagement(
+    const listing = await this.#loadListingForContentEdit(
       principal,
       unit.listingId,
     );
@@ -862,7 +882,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForContentEdit(principal, unit.listingId);
     // Step L6.2B: room photos are room-only; removal stays open for any
     // unit (`removeUnitMedia`) so legacy photos can always be cleaned up.
     assertRoomDetailsSupported(unit);
@@ -922,7 +942,7 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForContentEdit(principal, unit.listingId);
 
     const media = await this.#bookableUnitService.findMediaById(mediaId);
     if (!media || media.mediableId !== id) {

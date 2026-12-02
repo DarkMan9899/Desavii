@@ -224,7 +224,7 @@ test.describe('Phase 18.10 — Partner Content editor', () => {
     // PATCH mutations all resolved successfully.
     await expect(page).toHaveURL(/step=review/, { timeout: 10_000 });
     await expect(
-      page.getByRole('heading', { name: 'Review & Publish' }),
+      page.getByRole('heading', { name: 'Final check', level: 2 }),
     ).toBeVisible();
 
     // Persistence check: reloading straight into the Content step again
@@ -243,8 +243,11 @@ test.describe('Phase 18.10 — Partner Content editor', () => {
   });
 });
 
-test.describe('Phase 18.10 — Listing Completeness widget', () => {
-  test('renders a real percent-complete progressbar on the Review step', async ({
+// Phase A1 rebuilt the Phase 18.10 widget into the readiness checklist:
+// the meter now counts applicable required rules only, and states them
+// in words rather than as a bare percentage.
+test.describe('Phase 18.10 / A1 — listing readiness on Final check', () => {
+  test('renders a real required-rules meter on the Final check step', async ({
     page,
   }) => {
     const hotelId = await resolveListingId(FLAGSHIP_SLUGS.hotel);
@@ -254,14 +257,15 @@ test.describe('Phase 18.10 — Listing Completeness widget', () => {
     );
 
     const progressBar = page.getByRole('progressbar', {
-      name: 'Listing completeness',
+      name: 'Listing readiness',
     });
     await expect(progressBar).toBeVisible({ timeout: 10_000 });
-
     const valueNow = Number(await progressBar.getAttribute('aria-valuenow'));
     expect(Number.isNaN(valueNow)).toBe(false);
     expect(valueNow).toBeGreaterThanOrEqual(0);
     expect(valueNow).toBeLessThanOrEqual(100);
-    await expect(page.getByText(`${valueNow}%`)).toBeVisible();
+    const valueText = await progressBar.getAttribute('aria-valuetext');
+    expect(valueText).toMatch(/^\d+ of \d+ requirements met$/);
+    await expect(page.getByText(valueText, { exact: true })).toBeVisible();
   });
 });

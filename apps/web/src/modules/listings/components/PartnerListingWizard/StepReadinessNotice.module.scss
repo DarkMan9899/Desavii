@@ -1,0 +1,34 @@
+// StepReadinessNotice — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.notice {
+  margin-block-end: tokens.$space-4;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  margin: 0 0 tokens.$space-2;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+
+  > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.fieldLabel {
+  font-weight: 600;
+}

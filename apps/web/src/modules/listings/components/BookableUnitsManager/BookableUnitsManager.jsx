@@ -38,51 +38,57 @@ function UnitSummaryRow({ unit, profile, onEdit }) {
   const mealLabel = formatMealPlan(t, unit.meal_plan);
 
   return (
-    <Card padding="md">
-      <Stack gap="2">
-        <Inline justify="space-between">
-          <strong>
-            {unit.unit_label ??
-              t(`partner.listingWizard.unitTerms.${profile.terms}.noun`)}
-          </strong>
-          <Button variant="ghost" size="sm" onClick={onEdit}>
-            {t('partner.listingWizard.availability.editUnit')}
-          </Button>
-        </Inline>
-        <span>
-          {t('partner.listingWizard.availability.capacitySummary', {
-            count: unit.capacity,
-          })}
-        </span>
-        {unit.max_guests != null && (
+    // Phase A1: a readiness "Fix" for this unit's price focuses its Edit.
+    <div data-readiness-field={`bookableUnits.${unit.id}`}>
+      <Card padding="md">
+        <Stack gap="2">
+          <Inline justify="space-between">
+            <strong>
+              {unit.unit_label ??
+                t(`partner.listingWizard.unitTerms.${profile.terms}.noun`)}
+            </strong>
+            <Button variant="ghost" size="sm" onClick={onEdit}>
+              {t('partner.listingWizard.availability.editUnit')}
+            </Button>
+          </Inline>
           <span>
-            {t('partner.listingWizard.availability.maxGuestsSummary', {
-              count: unit.max_guests,
+            {t('partner.listingWizard.availability.capacitySummary', {
+              count: unit.capacity,
             })}
           </span>
-        )}
-        {bedSummary && <span>{bedSummary}</span>}
-        {mealLabel && <span>{mealLabel}</span>}
-        {unit.hourly_enabled && (
-          <span>
-            {t('partner.listingWizard.availability.hourlySummary', {
-              amount: unit.hourly_price_amount,
-              currency: unit.hourly_price_currency,
-              from: unit.hourly_available_from,
-              until: unit.hourly_available_until,
-            })}
-          </span>
-        )}
-        {unit.base_price_amount != null && (
-          <span>
-            {t(`partner.listingWizard.unitPriceSummary.${profile.priceBasis}`, {
-              amount: unit.base_price_amount,
-              currency: unit.base_price_currency,
-            })}
-          </span>
-        )}
-      </Stack>
-    </Card>
+          {unit.max_guests != null && (
+            <span>
+              {t('partner.listingWizard.availability.maxGuestsSummary', {
+                count: unit.max_guests,
+              })}
+            </span>
+          )}
+          {bedSummary && <span>{bedSummary}</span>}
+          {mealLabel && <span>{mealLabel}</span>}
+          {unit.hourly_enabled && (
+            <span>
+              {t('partner.listingWizard.availability.hourlySummary', {
+                amount: unit.hourly_price_amount,
+                currency: unit.hourly_price_currency,
+                from: unit.hourly_available_from,
+                until: unit.hourly_available_until,
+              })}
+            </span>
+          )}
+          {unit.base_price_amount != null && (
+            <span>
+              {t(
+                `partner.listingWizard.unitPriceSummary.${profile.priceBasis}`,
+                {
+                  amount: unit.base_price_amount,
+                  currency: unit.base_price_currency,
+                },
+              )}
+            </span>
+          )}
+        </Stack>
+      </Card>
+    </div>
   );
 }
 

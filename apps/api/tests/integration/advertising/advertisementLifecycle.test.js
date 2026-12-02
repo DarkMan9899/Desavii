@@ -22,6 +22,10 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import {
+  publishFixtureListing,
+  setFixtureUnitPrices,
+} from '../helpers/publishFixtureListing.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -120,10 +124,7 @@ beforeAll(async () => {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 }, 60_000);
 
 afterAll(async () => {
@@ -444,15 +445,7 @@ async function createPublishedHotel(title) {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId: id, bookableUnitType: 'HOTEL_ROOM' });
-  const publishRes = await request(app)
-    .post(`/api/v1/listings/${id}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
-  if (publishRes.status !== 200) {
-    throw new Error(
-      `createPublishedHotel: publish failed with ${publishRes.status}: ${JSON.stringify(publishRes.body)}`,
-    );
-  }
+  await publishFixtureListing(id, { periodDays: 90 });
   return id;
 }
 
@@ -899,10 +892,7 @@ describe('Listing Lifetime / Renewal, Step B4 — expired listing cannot appear 
       .post('/api/v1/availability/units')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .send({ listingId: topListingId, bookableUnitType: 'HOTEL_ROOM' });
-    await request(app)
-      .post(`/api/v1/listings/${topListingId}/publish`)
-      .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ publicationPeriodDays: 30 });
+    await publishFixtureListing(topListingId, { periodDays: 30 });
   }, 60_000);
 
   test('an active promotion cannot resurrect a listing whose expires_at has already passed, even before the sweep runs; the promotion row itself is left untouched', async () => {
@@ -976,6 +966,9 @@ describe('Listing Lifetime / Renewal, Step B4 — expired listing cannot appear 
     );
     expect(frozenRes.body.data.some((l) => l.id === topListingId)).toBe(false);
 
+    // Phase A1: renewal re-checks a frozen listing's readiness, now
+    // including a standing price — the one it would have carried.
+    await setFixtureUnitPrices(topListingId);
     const renewRes = await request(app)
       .post(`/api/v1/listings/${topListingId}/renew`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)

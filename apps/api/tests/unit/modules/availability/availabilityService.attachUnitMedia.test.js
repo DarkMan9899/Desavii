@@ -50,6 +50,8 @@ function buildService(overrides = {}) {
   };
   const listingService = {
     getListing: jest.fn().mockResolvedValue({ id: 1, partnerId: 1 }),
+    // Phase A1: the under-review content lock (a draft here, so it passes).
+    assertNotUnderReview: jest.fn(),
     ...overrides.listingService,
   };
   const storageProvider = {

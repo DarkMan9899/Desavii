@@ -228,14 +228,23 @@ describe('legacy PER_HOUR listing', () => {
     const blocked = await publish(listingId);
     expect(blocked.status).toBe(422);
     expect(blocked.body.error.details).toEqual([
-      { field: 'pricing.modelCode', issue: 'UNSUPPORTED_PRICING_MODEL' },
+      {
+        field: 'pricing.modelCode',
+        issue: 'UNSUPPORTED_PRICING_MODEL',
+        section: 'booking',
+        severity: 'blocking',
+        blocking: true,
+        params: { modelCode: 'PER_HOUR' },
+      },
     ]);
 
     const completeness = await request(app)
       .get(`/api/v1/listings/${listingId}/completeness`)
       .set('Authorization', `Bearer ${vendor}`);
     expect(completeness.status).toBe(200);
-    expect(completeness.body.data.required_missing).toContain('pricingModel');
+    expect(completeness.body.data.required_missing).toContain(
+      'pricing.modelCode',
+    );
     expect(completeness.body.data.is_publish_ready).toBe(false);
 
     // Re-saving the stale model is still refused — the Partner must pick

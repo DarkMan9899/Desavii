@@ -143,7 +143,12 @@ beforeAll(async () => {
   await request(app)
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
+    .send({
+      listingId,
+      bookableUnitType: 'HOTEL_ROOM',
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
   await request(app)
     .post(`/api/v1/listings/${listingId}/publish`)
     .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -244,7 +249,12 @@ describe('Listing Lifetime / Renewal, Step B4 — public visibility across every
     await request(app)
       .post('/api/v1/availability/units')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({ listingId: countListingId, bookableUnitType: 'HOTEL_ROOM' });
+      .send({
+        listingId: countListingId,
+        bookableUnitType: 'HOTEL_ROOM',
+        basePriceAmount: 10000,
+        basePriceCurrency: 'AMD',
+      });
     await request(app)
       .post(`/api/v1/listings/${countListingId}/publish`)
       .set('Authorization', `Bearer ${admin.accessToken}`)

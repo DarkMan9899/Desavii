@@ -114,6 +114,16 @@
 
 // Phase 18.11: reserves room below `laptop` so `MobileBookingBar`'s fixed
 // bar never overlaps the page's final content (RelatedListings).
+// Phase A1: in a private preview the panel's place says why booking is
+// off (the banner above already says the page isn't public).
+.previewBookingNote {
+  margin: 0;
+  padding: tokens.$space-4;
+  border: 1px solid tokens.$color-gray-200;
+  border-radius: tokens.$radius-md;
+  color: tokens.$color-gray-600;
+}
+
 .mobileBarSpacer {
   // Room for the booking bar even when a long CTA label puts it on two
   // rows (price, then the button).

@@ -34,6 +34,7 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -133,11 +134,7 @@ async function publishListing(owner, listingId) {
   // fixture helper still needs a PUBLISHED listing, so the publish step
   // itself now goes through `adminUser` (which retains `listing.publish`
   // unconditionally), while every other step above stays on `owner`.
-  const res = await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${adminUser.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
-  expect(res.status).toBe(200);
+  await publishFixtureListing(listingId, { periodDays: 90 });
 }
 
 beforeAll(async () => {

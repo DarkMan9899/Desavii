@@ -98,6 +98,7 @@ export class OpeningHoursService {
   async replaceOpeningHours(principal, listingId, days) {
     const listing = await this.#getListingOrThrow(listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
     return this.#openingHoursRepository.replaceForListing(
       listingId,
       days,

@@ -52,6 +52,10 @@ import {
   isPubliclyVisible,
   hasLifecycleExpired,
 } from '../../../core/domain/listingLifecycle.js';
+import {
+  evaluateListingReadiness,
+  isFreeReservationListing,
+} from '../../../core/domain/listingPublishReadiness.js';
 import { createNoOpEventBus } from '../../../core/events/domainEventBus.js';
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
@@ -222,21 +226,23 @@ export class ListingService {
 
   #permissionResolver;
 
+  #restaurantMenuRepository;
+
   /**
-   * No-op until wired — `routes/v1.js` calls `setBookableUnitChecker` once
-   * both this container and Availability's exist, since `AvailabilityService`
+   * Not wired until `routes/v1.js` calls `setBookableUnitReader` once both
+   * this container and Availability's exist, since `AvailabilityService`
    * already depends on `ListingService` and the reverse import would be
-   * circular (BACKEND_ARCHITECTURE.md §4). Defaulting to "true" means a
-   * test/environment that never wires it simply skips this one publish
-   * check rather than failing every publish.
+   * circular (BACKEND_ARCHITECTURE.md §4). Unwired (`null`), the unit and
+   * standing-price rules are skipped rather than failing every publish.
    */
-  #hasBookableUnit = async () => true;
+  #listBookableUnits = async () => null;
 
   #eventBus;
 
   constructor({
     listingRepository,
     listingMetadataRepository,
+    restaurantMenuRepository = null,
     storageProvider,
     auditLogger,
     permissionResolver,
@@ -244,14 +250,35 @@ export class ListingService {
   }) {
     this.#listingRepository = listingRepository;
     this.#listingMetadataRepository = listingMetadataRepository;
+    this.#restaurantMenuRepository = restaurantMenuRepository;
     this.#storageProvider = storageProvider;
     this.#auditLogger = auditLogger;
     this.#permissionResolver = permissionResolver;
     this.#eventBus = eventBus;
   }
 
-  setBookableUnitChecker(hasBookableUnit) {
-    this.#hasBookableUnit = hasBookableUnit;
+  /**
+   * Phase A1 — the under-review content lock, shared by every content
+   * mutation path (this service's media and rich content, the restaurant
+   * menu, opening hours and bookable units), not only `PATCH /:id`. A
+   * Moderator must review exactly what was submitted; operational inventory
+   * (calendar, blackouts, blocks) stays editable. Moderator APPROVE re-runs
+   * readiness as well (see `updateModerationStatus`), so even a write that
+   * raced a submission can never publish an invalid listing.
+   *
+   * @param {{statusCode: string}} listing
+   */
+  assertNotUnderReview(listing) {
+    if (listing.statusCode === 'PENDING_REVIEW') {
+      throw new ConflictError(
+        'A listing currently under moderation review cannot be edited until the Moderator responds.',
+        'LISTING_UNDER_REVIEW',
+      );
+    }
+  }
+
+  setBookableUnitReader(listBookableUnits) {
+    this.#listBookableUnits = listBookableUnits;
   }
 
   async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
@@ -1468,7 +1495,10 @@ export class ListingService {
         {},
         connection,
       );
-      await this.#checkPublishReadiness(fullListing, { publicationPeriodDays });
+      await this.#checkPublishReadiness(fullListing, {
+        publicationPeriodDays,
+        connection,
+      });
 
       const [pendingReviewStatusId, pendingModerationStatusId] =
         await Promise.all([
@@ -1580,6 +1610,21 @@ export class ListingService {
       };
 
       if (moderationDecision.writeMode === 'publish') {
+        // Phase A1: an approval publishes, so it is held to the same
+        // readiness rules as every other publish path — the stored listing
+        // may have changed, or the rules tightened, since it was submitted.
+        // A refusal leaves it PENDING_REVIEW for the Moderator to return.
+        const fullListing = await this.#listingRepository.findById(
+          id,
+          {},
+          connection,
+        );
+        // The period was validated when the listing was submitted, and
+        // the approval keeps applying the stored one exactly as before.
+        await this.#checkPublishReadiness(fullListing, {
+          connection,
+          checkPublicationPeriod: false,
+        });
         const publishedStatusId =
           await this.#listingRepository.findStatusIdByCode(
             'PUBLISHED',
@@ -1895,122 +1940,64 @@ export class ListingService {
    * here identically, whether they're about translations, media, or now
    * the publication period.
    */
-  async #checkPublishReadiness(listing, { publicationPeriodDays } = {}) {
-    const details = [];
-
-    const isFirstLifecyclePublish = listing.expiresAt == null;
-    if (
-      isFirstLifecyclePublish &&
-      !isValidPublicationPeriodDays(publicationPeriodDays)
-    ) {
-      details.push({
-        field: 'publicationPeriodDays',
-        issue:
-          publicationPeriodDays == null
-            ? 'PUBLICATION_PERIOD_REQUIRED'
-            : 'INVALID_PUBLICATION_PERIOD',
-      });
+  async #checkPublishReadiness(
+    listing,
+    { publicationPeriodDays, connection, checkPublicationPeriod = true } = {},
+  ) {
+    const readiness = await this.#evaluateReadiness(listing, {
+      publicationPeriodDays,
+      checkPublicationPeriod,
+      connection,
+    });
+    if (!readiness.isReady) {
+      throw new ValidationError(
+        'Listing is not ready to publish.',
+        readiness.issues,
+      );
     }
+  }
 
-    if (listing.translations.length === 0) {
-      details.push({
-        field: 'translations',
-        issue: 'AT_LEAST_ONE_TRANSLATION_REQUIRED',
-      });
-    }
-
-    const hasImage = listing.media.some(
-      (media) =>
-        media.mediaTypeCode === 'IMAGE' &&
-        media.moderationStatusCode !== 'REJECTED',
-    );
-    if (!hasImage) {
-      details.push({ field: 'media', issue: 'AT_LEAST_ONE_IMAGE_REQUIRED' });
-    }
-
-    // "Complete" means mappable/bookable — coordinates present. The street
-    // address stays optional (nullable in listing_locations).
-    const { location } = listing;
-    const hasCompleteLocation = Boolean(
-      location && location.latitude !== null && location.longitude !== null,
-    );
-    if (!hasCompleteLocation) {
-      details.push({ field: 'location', issue: 'COMPLETE_LOCATION_REQUIRED' });
-    }
-    // Partner Listing Wizard rebuild: a listing with no city never matches
-    // a destination search and shows no place name on cards or its page.
-    if (!location?.cityId) {
-      details.push({ field: 'location.cityId', issue: 'CITY_REQUIRED' });
-    }
-
+  /**
+   * Phase A1: loads what `evaluateListingReadiness` needs (the category's
+   * attribute/policy definitions and whether a bookable unit exists) and
+   * evaluates it. The one implementation behind both the enforcing check
+   * above and the `GET /:id/completeness` read below.
+   */
+  async #evaluateReadiness(
+    listing,
+    { publicationPeriodDays, checkPublicationPeriod, connection },
+  ) {
     const categoryId = listing.categoryIds?.[0];
+    let metadata = { attributes: [], policies: [] };
     if (categoryId) {
-      // Readiness only inspects attributes/policies (never amenity names),
-      // so the requested locale doesn't matter here — resolve to the
-      // server default rather than threading a locale through publish.
+      // Readiness only inspects attribute/policy codes (never names), so
+      // the requested locale doesn't matter — the server default is used.
       const locale = await resolveLocaleIds();
-      const metadata =
-        await this.#listingMetadataRepository.getMetadataForCategory(
-          categoryId,
-          locale,
-        );
-
-      const providedAttributeCodes = new Set(
-        listing.attributeValues.map((entry) => entry.code),
+      metadata = await this.#listingMetadataRepository.getMetadataForCategory(
+        categoryId,
+        locale,
       );
-      const storedAttributeValues = mergeAttributeValues(
-        listing.attributeValues,
-      );
-      metadata.attributes
-        .filter(
-          (attribute) =>
-            attribute.isRequired &&
-            isAttributeApplicable(attribute, storedAttributeValues) &&
-            !providedAttributeCodes.has(attribute.code),
-        )
-        .forEach((attribute) => {
-          details.push({
-            field: `attributeValues.${attribute.code}`,
-            issue: 'REQUIRED_ATTRIBUTE_MISSING',
-          });
-        });
-
-      const providedPolicyCodes = new Set(
-        listing.policyValues.map((entry) => entry.code),
-      );
-      metadata.policies
-        .filter(
-          (policy) =>
-            policy.isRequired && !providedPolicyCodes.has(policy.code),
-        )
-        .forEach((policy) => {
-          details.push({
-            field: `policyValues.${policy.code}`,
-            issue: 'REQUIRED_POLICY_MISSING',
-          });
-        });
     }
-
-    const hasBookableUnit = await this.#hasBookableUnit(listing.id);
-    if (!hasBookableUnit) {
-      details.push({
-        field: 'bookableUnits',
-        issue: 'AT_LEAST_ONE_BOOKABLE_UNIT_REQUIRED',
-      });
-    }
-
-    // Step L6.2H1: never (re)publish a listing customers could not book —
-    // a legacy pricing model must be replaced with a supported one first.
-    if (listing.pricing?.isModelSupported === false) {
-      details.push({
-        field: 'pricing.modelCode',
-        issue: 'UNSUPPORTED_PRICING_MODEL',
-      });
-    }
-
-    if (details.length > 0) {
-      throw new ValidationError('Listing is not ready to publish.', details);
-    }
+    // Read through the caller's connection when there is one, so a
+    // submission evaluates exactly the row-locked state it then writes.
+    const units = await this.#listBookableUnits(listing.id, connection);
+    const menuDishes =
+      isFreeReservationListing(listing) && this.#restaurantMenuRepository
+        ? await this.#restaurantMenuRepository.countOrderableItemPrices(
+            listing.id,
+            connection,
+          )
+        : null;
+    return evaluateListingReadiness(listing, {
+      attributeDefinitions: metadata.attributes,
+      policyDefinitions: metadata.policies,
+      units,
+      // Unwired unit reader (a unit-test environment): skip the unit rule.
+      hasBookableUnit: units === null ? true : undefined,
+      menuDishes,
+      publicationPeriodDays,
+      checkPublicationPeriod,
+    });
   }
 
   /**
@@ -2184,6 +2171,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
 
     if (!isAllowedMimeType(mimeType)) {
       throw new ValidationError('Unsupported media type.');
@@ -2275,6 +2263,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
 
     const media = await this.#listingRepository.findMediaById(mediaId);
     if (!media || media.mediableId !== listingId) {
@@ -2329,6 +2318,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
 
     const media = await this.#listingRepository.findMediaById(mediaId);
     if (!media || media.mediableId !== listingId) {
@@ -2383,6 +2373,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
     const { localeId } = await resolveLocaleIds(languageCode);
     return this.#listingRepository.replaceHighlights(
       listingId,
@@ -2400,6 +2391,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
     const { localeId } = await resolveLocaleIds(languageCode);
     return this.#listingRepository.replaceItinerarySteps(
       listingId,
@@ -2417,6 +2409,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
     const { localeId } = await resolveLocaleIds(languageCode);
     return this.#listingRepository.replaceIncludedItems(
       listingId,
@@ -2439,6 +2432,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
     if (!acceptsGuestNotes(listing.listingTypeCode)) {
       throw new ValidationError(
         'Guest notes are not offered for this listing category.',
@@ -2465,6 +2459,7 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
+    this.assertNotUnderReview(listing);
     const { localeId } = await resolveLocaleIds(languageCode);
     return this.#listingRepository.replaceFaqs(
       listingId,
@@ -2492,102 +2487,10 @@ export class ListingService {
       listing.partnerId,
       'listing.update',
     );
-
-    const required = [];
-    const recommended = [];
-    // Baseline checks every listing is scored on, regardless of category
-    // (translations/media/location/bookableUnits) — category-required
-    // attribute/policy codes are added on top, dynamically, per category.
-    let totalRequiredChecks = 4;
-
-    if (listing.translations.length === 0) {
-      required.push('translations');
-    }
-    const hasImage = listing.media.some(
-      (media) =>
-        media.mediaTypeCode === 'IMAGE' &&
-        media.moderationStatusCode !== 'REJECTED',
-    );
-    if (!hasImage) required.push('media');
-    if (
-      !listing.location ||
-      listing.location.latitude === null ||
-      !listing.location.cityId
-    ) {
-      required.push('location');
-    }
-
-    const categoryId = listing.categoryIds?.[0];
-    if (categoryId) {
-      const locale = await resolveLocaleIds();
-      const metadata =
-        await this.#listingMetadataRepository.getMetadataForCategory(
-          categoryId,
-          locale,
-        );
-      const providedAttributeCodes = new Set(
-        listing.attributeValues.map((entry) => entry.code),
-      );
-      const storedAttributeValues = mergeAttributeValues(
-        listing.attributeValues,
-      );
-      const requiredAttributes = metadata.attributes.filter(
-        (a) => a.isRequired && isAttributeApplicable(a, storedAttributeValues),
-      );
-      totalRequiredChecks += requiredAttributes.length;
-      requiredAttributes
-        .filter((a) => !providedAttributeCodes.has(a.code))
-        .forEach((a) => required.push(`attributeValues.${a.code}`));
-
-      const providedPolicyCodes = new Set(
-        listing.policyValues.map((entry) => entry.code),
-      );
-      const requiredPolicies = metadata.policies.filter((p) => p.isRequired);
-      totalRequiredChecks += requiredPolicies.length;
-      requiredPolicies
-        .filter((p) => !providedPolicyCodes.has(p.code))
-        .forEach((p) => required.push(`policyValues.${p.code}`));
-    }
-
-    if (!(await this.#hasBookableUnit(listing.id))) {
-      required.push('bookableUnits');
-    }
-
-    // Step L6.2H1: mirrors `#checkPublishReadiness` — a stored pricing model
-    // must be one the category still offers.
-    if (listing.pricing) {
-      totalRequiredChecks += 1;
-      if (!listing.pricing.isModelSupported) required.push('pricingModel');
-    }
-
-    if (listing.highlights.length === 0) recommended.push('highlights');
-    if (listing.media.length < 5) recommended.push('media.moreImages');
-    if (listing.faqs.length === 0) recommended.push('faqs');
-    if (!listing.pricing) recommended.push('pricing');
-    const description = listing.translations[0]?.description ?? '';
-    if (description.length < 200) {
-      recommended.push('translations.description');
-    }
-    const totalRecommendedChecks = 5;
-
-    // Weighted: required checks (70%) matter more than recommended (30%)
-    // — a listing can be publish-ready with a modest percentage if it's
-    // missing several "nice to have" fields, but can never score highly
-    // while still missing required fields.
-    const requiredScore =
-      1 - required.length / Math.max(totalRequiredChecks, 1);
-    const recommendedScore =
-      1 - recommended.length / Math.max(totalRecommendedChecks, 1);
-    const percentComplete = Math.round(
-      requiredScore * 70 + recommendedScore * 30,
-    );
-
-    return {
-      isPublishReady: required.length === 0,
-      percentComplete,
-      requiredMissing: required,
-      recommendedMissing: recommended,
-    };
+    // Phase A1: the same evaluator submission enforces. The publication
+    // period is chosen in the submission request itself, so it is reported
+    // (`requiresPublicationPeriod`) rather than evaluated here.
+    return this.#evaluateReadiness(listing, { checkPublicationPeriod: false });
   }
 }
 

@@ -12,6 +12,13 @@ import styles from './MetadataFieldGrid.module.scss';
 
 const WIDE_DATA_TYPES = ['MULTI_ENUM'];
 
+// Phase A1: each field's readiness path (`attributeValues.<code>` /
+// `policyValues.<code>`) — what a readiness "Fix" link focuses.
+const READINESS_ROOT_BY_NAMESPACE = {
+  attributes: 'attributeValues',
+  policies: 'policyValues',
+};
+
 export default function MetadataFieldGrid({
   namespace,
   definitions,
@@ -24,6 +31,7 @@ export default function MetadataFieldGrid({
       {definitions.map((definition) => (
         <div
           key={definition.code}
+          data-readiness-field={`${READINESS_ROOT_BY_NAMESPACE[namespace]}.${definition.code}`}
           className={
             WIDE_DATA_TYPES.includes(definition.data_type)
               ? styles.wide

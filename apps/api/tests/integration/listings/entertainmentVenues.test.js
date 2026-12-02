@@ -67,7 +67,13 @@ async function registerUnit(listingId, capacity = 6) {
   const res = await request(app)
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId, bookableUnitType: 'TOUR_DEPARTURE', capacity });
+    .send({
+      listingId,
+      bookableUnitType: 'TOUR_DEPARTURE',
+      capacity,
+      basePriceAmount: 10000,
+      basePriceCurrency: 'AMD',
+    });
   expect(res.status).toBe(201);
   return res.body.data.id;
 }

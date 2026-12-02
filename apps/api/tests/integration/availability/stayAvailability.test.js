@@ -23,8 +23,8 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 
-let admin;
 let vendor;
 let customer;
 let partnerId;
@@ -78,10 +78,7 @@ async function createListing(title) {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
   return listingId;
 }
 
@@ -132,11 +129,6 @@ beforeAll(async () => {
   await seedAll();
   await resetRateLimits();
   pool = getMysqlPool();
-
-  admin = await login(
-    DEV_CREDENTIALS.admin.email,
-    DEV_CREDENTIALS.admin.password,
-  );
 
   vendor = await login(
     DEV_CREDENTIALS.vendor.email,
@@ -467,10 +459,7 @@ describe('GET /availability/:listingId/units?checkIn=&checkOut= (Sprint C-3)', (
         capacity: 10,
       });
     const unitId = unitRes.body.data.id;
-    await request(app)
-      .post(`/api/v1/listings/${listingId}/publish`)
-      .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ publicationPeriodDays: 90 });
+    await publishFixtureListing(listingId, { periodDays: 90 });
 
     const dateRes = await request(app).get(
       `/api/v1/availability/${listingId}/units?date=2027-12-01`,

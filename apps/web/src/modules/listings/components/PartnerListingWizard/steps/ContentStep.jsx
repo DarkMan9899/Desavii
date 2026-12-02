@@ -366,7 +366,7 @@ export default function ContentStep({
         ariaLabel={t('partner.listingWizard.locale.switcherLabel')}
       >
         <Stack gap="8">
-          <section>
+          <section data-readiness-field="highlights">
             <h3>{t('partner.listingWizard.content.highlightsTitle')}</h3>
             <p className={styles.sectionHint}>
               {t('partner.listingWizard.content.highlightsHint')}
@@ -634,7 +634,7 @@ export default function ContentStep({
             />
           )}
 
-          <section>
+          <section data-readiness-field="faqs">
             <h3>{t('partner.listingWizard.content.faqsTitle')}</h3>
             <p className={styles.sectionHint}>
               {t('partner.listingWizard.content.faqsHint')}

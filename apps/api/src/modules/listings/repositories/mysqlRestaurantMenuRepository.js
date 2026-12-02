@@ -140,6 +140,27 @@ export class MySqlRestaurantMenuRepository {
     }));
   }
 
+  /**
+   * Phase A1 — a restaurant's pre-orderable dishes (active dishes of its
+   * active menus, the same set `findOrderableItems` serves) and how many
+   * carry a price a pre-order could not charge: negative, or with no
+   * currency. Publication readiness reads only these two counts.
+   */
+  async countOrderableItemPrices(listingId, connection = this.#pool) {
+    const [[row]] = await connection.query(
+      `SELECT COUNT(*) AS orderable,
+              COALESCE(SUM(rmi.price_amount IS NULL OR rmi.price_amount < 0
+                           OR cur.id IS NULL), 0) AS invalid
+       FROM restaurant_menu_items rmi
+       JOIN restaurant_menu_sections rms ON rms.id = rmi.section_id
+       JOIN restaurant_menus rm ON rm.id = rms.menu_id
+       LEFT JOIN currencies cur ON cur.id = rmi.price_currency_id
+       WHERE rm.listing_id = ? AND rm.is_active = 1 AND rmi.is_active = 1`,
+      [listingId],
+    );
+    return { orderable: Number(row.orderable), invalid: Number(row.invalid) };
+  }
+
   async findMenuById(menuId, connection = this.#pool) {
     const [rows] = await connection.query(
       `SELECT rm.id, rm.listing_id, rm.language_id, lang.code AS language_code,

@@ -34,6 +34,7 @@ const ARCHIVABLE_STATUSES = ['PUBLISHED', 'UNPUBLISHED'];
 
 export default function PartnerListingRowActions({
   listing,
+  submissionMode = 'submit',
   isMutating,
   isPublishing,
   isUnpublishing,
@@ -172,7 +173,9 @@ export default function PartnerListingRowActions({
               disabled={isPublishing}
               onClick={() => runAndClose(onPublish)}
             >
-              {t('partner.listings.actions.publish')}
+              {submissionMode === 'publish'
+                ? t('partner.listings.actions.publish')
+                : t('partner.listings.actions.submitForReview')}
             </button>
           )}
           {canUnpublish && (
@@ -219,6 +222,9 @@ export default function PartnerListingRowActions({
 PartnerListingRowActions.propTypes = {
   // eslint-disable-next-line react/forbid-prop-types
   listing: PropTypes.object.isRequired,
+  // Phase A1: 'submit' (partner/manager → moderation) or 'publish'
+  // (an admin holding `listing.publish`); see `useListingSubmission`.
+  submissionMode: PropTypes.oneOf(['submit', 'publish']),
   isMutating: PropTypes.bool.isRequired,
   isPublishing: PropTypes.bool.isRequired,
   isUnpublishing: PropTypes.bool.isRequired,

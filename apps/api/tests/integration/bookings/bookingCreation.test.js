@@ -24,6 +24,10 @@ import {
 } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import {
+  publishFixtureListing,
+  setFixtureUnitPrices,
+} from '../helpers/publishFixtureListing.js';
 
 let vendor;
 let customer;
@@ -91,10 +95,7 @@ async function createListing(
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   return listingId;
 }
@@ -147,10 +148,7 @@ async function createListingWithCategory(title) {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   return listingId;
 }
@@ -244,10 +242,7 @@ async function createCarRentalListing(title) {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
     .send({ listingId, bookableUnitType: 'VEHICLE' });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/publish`)
-    .set('Authorization', `Bearer ${admin.accessToken}`)
-    .send({ publicationPeriodDays: 90 });
+  await publishFixtureListing(listingId, { periodDays: 90 });
 
   return listingId;
 }
@@ -1662,6 +1657,9 @@ describe('Listing Lifetime / Renewal, Step B5 — a renewed listing accepts new 
     expect(rejectedRes.status).toBe(409);
     expect(rejectedRes.body.error.code).toBe('LISTING_NOT_BOOKABLE');
 
+    // Phase A1: renewal re-checks a frozen listing's readiness, now
+    // including a standing price — the one it would have carried.
+    await setFixtureUnitPrices(listingId);
     const renewRes = await request(app)
       .post(`/api/v1/listings/${listingId}/renew`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)

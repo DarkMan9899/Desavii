@@ -8,6 +8,7 @@
  */
 
 import { ValidationError } from '../../../errors/AppError.js';
+
 import {
   toListingResponse,
   toPublicListingResponse,
@@ -22,12 +23,23 @@ import {
   toIncludedItemResponse,
   toGuestNoteResponse,
   toFaqResponse,
+  toListingReadinessResponse,
 } from '../dto/listingDto.js';
 // Step M3.1: reused as-is — the response shape this endpoint returns is
 // identical to the generic admin audit-log list's, just pre-scoped to
 // one listing's own rows server-side (see `ListingService
 // #getModerationHistory`). No second DTO for the same row shape.
 import { toAuditLogResponse } from '../../admin/dto/auditLogDto.js';
+
+/**
+ * Phase A1 — a per-user response (management data, readiness) that no
+ * shared cache (Cloudflare, Nginx, a corporate proxy) may store or serve to
+ * anyone else: `private, no-store`, varying on the credential.
+ */
+function setPrivateNoStore(res) {
+  res.set('Cache-Control', 'private, no-store');
+  res.vary('Authorization');
+}
 
 export function createListingController(
   listingService,
@@ -69,6 +81,9 @@ export function createListingController(
               includePrivateAddress: true,
             })
           : toPublicListingResponse(listing);
+        // Phase A1: the management shape (a private preview, moderation
+        // notes, a private stay's address) must never sit in a shared cache.
+        if (canManage) setPrivateNoStore(res);
         res.status(200).json({ success: true, data, meta: null, error: null });
       } catch (err) {
         next(err);
@@ -509,14 +524,10 @@ export function createListingController(
           req.principal,
           id,
         );
+        setPrivateNoStore(res);
         res.status(200).json({
           success: true,
-          data: {
-            is_publish_ready: completeness.isPublishReady,
-            percent_complete: completeness.percentComplete,
-            required_missing: completeness.requiredMissing,
-            recommended_missing: completeness.recommendedMissing,
-          },
+          data: toListingReadinessResponse(completeness),
           meta: null,
           error: null,
         });

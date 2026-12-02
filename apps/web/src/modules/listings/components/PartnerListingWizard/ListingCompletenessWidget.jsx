@@ -1,122 +1,203 @@
 /**
- * ListingCompletenessWidget — Phase 18.10. Renders `useListingCompletenessQuery`'s
- * server-computed score on the Review step: a percent-complete bar plus the
- * specific missing required/recommended fields.
+ * ListingCompletenessWidget — Phase A1's publication-readiness checklist
+ * on the Final check step (it replaces the Phase 18 percentage widget in
+ * place). Presentation only: `usePublishReadiness` supplies the server's
+ * evaluation, the caller supplies navigation.
  *
- * `required_missing`/`recommended_missing` codes are `listingService
- * .getListingCompleteness`'s own vocabulary — a *different* set from
- * the readiness `issue` codes (`AT_LEAST_ONE_...REQUIRED`, `apiErrors.issues.*`) used
- * elsewhere on this step, so it isn't reused here. Static codes
- * (`translations`, `media`, `location`, `bookableUnits`, `highlights`,
- * `media.moreImages`, `faqs`, `pricing`, `translations.description`) get a
- * dedicated `completeness.fields.*` key. The two dynamic, category-specific
- * shapes (`attributeValues.{code}`/`policyValues.{code}`) instead resolve
- * through the *same* `partner.listingWizard.attributes.{code}` /
- * `partner.listingWizard.policies.{code}` labels `MetadataFieldRenderer`
- * already uses for those exact codes — never a second label source for the
- * same attribute/policy.
+ * Three things a partner reads, in this order:
+ * 1. the status — ready, or how many required items remain, with the
+ *    required-rule count (optional suggestions never move it);
+ * 2. the blocking items (`ReadinessBlockingList`), grouped by the step that
+ *    fixes them; the first one is offered as the next action;
+ * 3. what is complete, then optional suggestions
+ *    (`ReadinessRecommendationList`), visibly separate and never blocking.
+ *
+ * State is never colour alone: every row has an icon and words.
  */
 
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { Spinner } from '@desavii/ui/components/feedback-overlays';
-import { useListingCompletenessQuery } from '../../queries/useListingCompletenessQuery.js';
+import { Button } from '@desavii/ui/components/primitives';
+import {
+  getReadinessIssueMessage,
+  getReadinessStepId,
+  isMenuReadinessItem,
+} from '../../utils/publishReadiness.js';
+import ReadinessBlockingList from './ReadinessBlockingList.jsx';
+import ReadinessMenuLink from './ReadinessMenuLink.jsx';
+import ReadinessRecommendationList from './ReadinessRecommendationList.jsx';
+import ReadinessStatusIcon from './ReadinessStatusIcon.jsx';
 import styles from './ListingCompletenessWidget.module.scss';
 
-function toFieldLabel(t, code) {
-  if (code.startsWith('attributeValues.')) {
-    const attributeCode = code.slice('attributeValues.'.length);
-    return t(`partner.listingWizard.attributes.${attributeCode}`, {
-      defaultValue: attributeCode,
-    });
-  }
-  if (code.startsWith('policyValues.')) {
-    const policyCode = code.slice('policyValues.'.length);
-    return t(`partner.listingWizard.policies.${policyCode}`, {
-      defaultValue: policyCode,
-    });
-  }
-  return t(`partner.listingWizard.completeness.fields.${code}`, {
-    defaultValue: code,
-  });
-}
-
-export default function ListingCompletenessWidget({ listingId }) {
+export default function ListingCompletenessWidget({
+  readiness,
+  steps,
+  onFixIssue,
+  onOpenStep,
+  menuHref = null,
+}) {
   const { t } = useTranslation();
-  const { data, isPending } = useListingCompletenessQuery(listingId);
 
-  if (isPending || !data) {
-    return <Spinner label={t('partner.listingWizard.completeness.loading')} />;
+  if (!readiness.isLoaded) {
+    return <Spinner label={t('partner.listingWizard.readiness.loading')} />;
   }
 
-  const percent = Math.max(0, Math.min(100, data.percent_complete));
+  const stepLabel = (stepId) =>
+    t(steps.find((step) => step.id === stepId)?.labelKey ?? '');
+  const sectionLabel = (item) =>
+    isMenuReadinessItem(item)
+      ? t('partner.listingWizard.readiness.menuGroup')
+      : stepLabel(getReadinessStepId(item));
+  const issueSteps = steps.filter(
+    (step) => readiness.issuesByStepId[step.id]?.length,
+  );
+  const menuIssues = readiness.menuIssues ?? [];
+  const completeSections = readiness.sections.filter(
+    (section) => section.required_passed === section.required_total,
+  );
+  const [nextIssue] = readiness.issues;
+  const rulesMet = t('partner.listingWizard.readiness.rulesMet', {
+    passed: readiness.requiredPassed,
+    total: readiness.requiredTotal,
+  });
 
   return (
-    <div className={styles.widget}>
-      <div className={styles.header}>
-        <span className={styles.label}>
-          {t('partner.listingWizard.completeness.title')}
+    <section
+      className={styles.widget}
+      aria-labelledby="listing-readiness-title"
+    >
+      <h3 id="listing-readiness-title" className={styles.title}>
+        {t('partner.listingWizard.readiness.title')}
+      </h3>
+
+      <p className={styles.status}>
+        <ReadinessStatusIcon isComplete={readiness.isReady} />
+        <span>
+          {readiness.isReady
+            ? t('partner.listingWizard.readiness.ready')
+            : t('partner.listingWizard.readiness.remaining', {
+                count: readiness.issues.length,
+              })}
         </span>
-        <span className={styles.percent}>{`${percent}%`}</span>
-      </div>
-      <div
-        className={styles.track}
-        role="progressbar"
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={t('partner.listingWizard.completeness.title')}
-      >
+      </p>
+
+      <div className={styles.meterRow}>
+        <span className={styles.meterLabel}>{rulesMet}</span>
         <div
-          className={[
-            styles.fill,
-            data.is_publish_ready
-              ? styles['fill--ready']
-              : styles['fill--pending'],
-          ].join(' ')}
-          style={{ width: `${percent}%` }}
-        />
+          className={styles.track}
+          role="progressbar"
+          aria-valuenow={readiness.percentComplete}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={rulesMet}
+          aria-label={t('partner.listingWizard.readiness.title')}
+        >
+          <div
+            className={[
+              styles.fill,
+              readiness.isReady
+                ? styles['fill--ready']
+                : styles['fill--pending'],
+            ].join(' ')}
+            style={{ transform: `scaleX(${readiness.percentComplete / 100})` }}
+          />
+        </div>
       </div>
 
-      {data.required_missing.length > 0 && (
-        <div className={styles.section}>
-          <span className={styles.sectionLabel}>
-            {t('partner.listingWizard.completeness.requiredTitle')}
-          </span>
-          <ul className={styles.list}>
-            {data.required_missing.map((code) => (
-              <li key={code} className={styles.requiredItem}>
-                {toFieldLabel(t, code)}
+      {nextIssue && (
+        <div className={styles.next}>
+          <p className={styles.nextLabel}>
+            {t('partner.listingWizard.readiness.nextAction')}
+          </p>
+          <p className={styles.nextText}>
+            {getReadinessIssueMessage(t, nextIssue)}
+          </p>
+          {isMenuReadinessItem(nextIssue) ? (
+            <ReadinessMenuLink href={menuHref} />
+          ) : (
+            <Button size="sm" onClick={() => onFixIssue(nextIssue)}>
+              {t('partner.listingWizard.readiness.fixIn', {
+                label: stepLabel(getReadinessStepId(nextIssue)),
+              })}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {(issueSteps.length > 0 || menuIssues.length > 0) && (
+        <ReadinessBlockingList
+          issueSteps={issueSteps}
+          issuesByStepId={readiness.issuesByStepId}
+          menuIssues={menuIssues}
+          menuHref={menuHref}
+          onFixIssue={onFixIssue}
+        />
+      )}
+
+      {completeSections.length > 0 && (
+        <div className={styles.group}>
+          <h4 className={styles.groupTitle}>
+            {t('partner.listingWizard.readiness.completeTitle')}
+          </h4>
+          <ul className={styles.completeList}>
+            {completeSections.map((section) => (
+              <li key={section.section} className={styles.completeItem}>
+                <ReadinessStatusIcon isComplete />
+                <span>{sectionLabel(section)}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      {data.recommended_missing.length > 0 && (
-        <div className={styles.section}>
-          <span className={styles.sectionLabel}>
-            {t('partner.listingWizard.completeness.recommendedTitle')}
-          </span>
-          <ul className={styles.list}>
-            {data.recommended_missing.map((code) => (
-              <li key={code} className={styles.recommendedItem}>
-                {toFieldLabel(t, code)}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {readiness.recommendations.length > 0 && (
+        <ReadinessRecommendationList
+          recommendations={readiness.recommendations}
+          stepLabel={stepLabel}
+          menuHref={menuHref}
+          onOpenStep={onOpenStep}
+        />
       )}
-
-      {data.is_publish_ready && data.recommended_missing.length === 0 && (
-        <p className={styles.allDone}>
-          {t('partner.listingWizard.completeness.allDone')}
-        </p>
-      )}
-    </div>
+    </section>
   );
 }
 
+const issueShape = PropTypes.shape({
+  field: PropTypes.string.isRequired,
+  issue: PropTypes.string.isRequired,
+  section: PropTypes.string,
+});
+
 ListingCompletenessWidget.propTypes = {
-  listingId: PropTypes.number.isRequired,
+  readiness: PropTypes.shape({
+    isLoaded: PropTypes.bool.isRequired,
+    isReady: PropTypes.bool.isRequired,
+    percentComplete: PropTypes.number.isRequired,
+    requiredTotal: PropTypes.number.isRequired,
+    requiredPassed: PropTypes.number.isRequired,
+    sections: PropTypes.arrayOf(
+      PropTypes.shape({
+        section: PropTypes.string.isRequired,
+        required_total: PropTypes.number.isRequired,
+        required_passed: PropTypes.number.isRequired,
+      }),
+    ).isRequired,
+    issues: PropTypes.arrayOf(issueShape).isRequired,
+    issuesByStepId: PropTypes.objectOf(PropTypes.arrayOf(issueShape))
+      .isRequired,
+    menuIssues: PropTypes.arrayOf(issueShape),
+    // eslint-disable-next-line react/forbid-prop-types -- shape validated by ReadinessRecommendationList
+    recommendations: PropTypes.array.isRequired,
+  }).isRequired,
+  steps: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      labelKey: PropTypes.string.isRequired,
+    }),
+  ).isRequired,
+  onFixIssue: PropTypes.func.isRequired,
+  onOpenStep: PropTypes.func.isRequired,
+  /** The restaurant menu page, where this workspace has one. */
+  menuHref: PropTypes.string,
 };

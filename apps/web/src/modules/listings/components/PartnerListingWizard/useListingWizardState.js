@@ -38,6 +38,17 @@
  * always resolves from the listing's own stored `category_ids[0]`
  * (`PartnerListingWizard.jsx`'s own fallback), which takes precedence
  * over this param by construction — see that component's own header.
+ *
+ * Phase A1 adds two transient URL params, both written only by readiness
+ * navigation:
+ * - `focus` — the readiness field path (`location.cityId`,
+ *   `policyValues.check_in_time`…) to focus once the step renders; the
+ *   wizard clears it after focusing (`clearFocusField`).
+ * - `returnTo=review` — the partner is fixing what blocks submission, so
+ *   each step lists its own remaining items with a way back
+ *   (`isFixingForReview`). Kept across Continue on purpose.
+ * Both are cleared with functional updates, so a clear that runs after
+ * another navigation never restores an older URL.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -46,6 +57,10 @@ import { SUPPORTED_LOCALES } from '../../../../translations/i18n.js';
 import { DEFAULT_CONTENT_LOCALE } from '../../utils/getLocalizedItems.js';
 import { DEFAULT_PUBLICATION_PERIOD_DAYS } from '../../constants/publicationPeriod.js';
 import { LEGACY_STEP_IDS, WIZARD_STEPS } from './wizardSteps.js';
+
+const FOCUS_PARAM = 'focus';
+const RETURN_PARAM = 'returnTo';
+const RETURN_TO_REVIEW = 'review';
 
 export function useListingWizardState() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -104,14 +119,56 @@ export function useListingWizardState() {
     (step) => step.id === currentStepId,
   );
 
+  const focusField = searchParams.get(FOCUS_PARAM);
+  const isFixingForReview = searchParams.get(RETURN_PARAM) === RETURN_TO_REVIEW;
+
+  /**
+   * @param {string} stepId
+   * @param {object} [options]
+   * @param {boolean} [options.replace]
+   * @param {string} [options.focus] a readiness field to focus on arrival
+   * @param {boolean} [options.returnToReview] true to enter, false to leave
+   *   "fixing for review" mode; omitted keeps it as it is.
+   */
   const goToStep = useCallback(
-    (stepId, { replace = false } = {}) => {
+    (stepId, { replace = false, focus, returnToReview } = {}) => {
       const next = new URLSearchParams(searchParams);
       next.set('step', stepId);
+      if (focus) next.set(FOCUS_PARAM, focus);
+      else next.delete(FOCUS_PARAM);
+      if (returnToReview === true) next.set(RETURN_PARAM, RETURN_TO_REVIEW);
+      if (returnToReview === false) next.delete(RETURN_PARAM);
       setSearchParams(next, { replace });
     },
     [searchParams, setSearchParams],
   );
+
+  /** Focus a readiness field on the current step (no history entry). */
+  const requestFocus = useCallback(
+    (field) => {
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.set(FOCUS_PARAM, field);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const clearFocusField = useCallback(() => {
+    setSearchParams(
+      (previous) => {
+        if (!previous.has(FOCUS_PARAM)) return previous;
+        const next = new URLSearchParams(previous);
+        next.delete(FOCUS_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const setListingId = useCallback(
     (id) => {
@@ -175,6 +232,10 @@ export function useListingWizardState() {
     authoringLocale,
     setAuthoringLocale,
     completedStepIds,
+    focusField,
+    isFixingForReview,
+    requestFocus,
+    clearFocusField,
     goToStep,
     goToNextStep,
     goToPreviousStep,
