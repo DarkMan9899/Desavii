@@ -1,7 +1,18 @@
-import { describe, test, expect, afterEach, vi } from 'vitest';
+import { describe, test, expect, afterEach, beforeAll, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ListingGallery from './ListingGallery.jsx';
+
+// The lightbox is `React.lazy(() => import('./GalleryLightbox.jsx'))`. Its
+// first, cold transform goes through the one module transformer every test
+// file in the run shares, so when another file is transforming a large
+// graph at the same moment (tests/unit/App.test.jsx warming HomePage), it
+// can take longer than the lightbox test's `findByRole` wait. Warming it
+// once here keeps that test about the gallery, not about the transformer —
+// the same approach App.test.jsx takes for its own lazy route.
+beforeAll(async () => {
+  await import('./GalleryLightbox.jsx');
+});
 
 const photo = (id, extra = {}) => ({
   id,

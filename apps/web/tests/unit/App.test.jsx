@@ -23,9 +23,17 @@ import App from '../../src/app/App.jsx';
 // an already-bundled route chunk far faster) — it is purely this test
 // file's own responsibility to make its assertions deterministic
 // regardless of what else the test runner is doing concurrently.
+//
+// The warm-up is itself that cold transform of HomePage's whole module
+// graph, so it gets its own budget: it commonly takes 5–9 s here and was
+// seen to overrun Vitest's 10 s default hook timeout (the whole file then
+// reports as skipped) even with only one other test file in the run. It
+// asserts nothing; every test below keeps its own timeouts.
+const HOME_CHUNK_WARM_UP_TIMEOUT_MS = 30_000;
+
 beforeAll(async () => {
   await import('../../src/pages/HomePage.jsx');
-});
+}, HOME_CHUNK_WARM_UP_TIMEOUT_MS);
 
 describe('App bootstrap (FRONTEND_ARCHITECTURE.md §3-4)', () => {
   test('renders the placeholder page under the default locale redirect', async () => {

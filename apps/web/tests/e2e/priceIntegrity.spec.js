@@ -36,10 +36,29 @@ const BOOK_CTA_PATTERN =
 const SUBMIT_LABEL = 'Confirm booking request';
 const RUN_SALT_DAYS = Date.now() % 120;
 
+// The guide walk's one departure unit is shared with inventory.spec.js
+// (bookings and phone reservations on days 155–344, one of them taking its
+// final place) and inventoryAccessibility.spec.js (a day in 175–194 sold out
+// entirely). A run where the USD test's salted day landed on one of those
+// was refused with 409, so that test books on days no other spec writes:
+// 350–364, still inside a year.
+const GUIDE_OWN_DAYS_START = 350;
+const GUIDE_OWN_DAYS_SPAN = 15;
+
 function futureISO(daysFromNow) {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
   d.setDate(d.getDate() + daysFromNow + RUN_SALT_DAYS);
+  return d.toISOString().slice(0, 10);
+}
+
+/** A day on the guide walk that no other spec reserves places on. */
+function guideOwnDayISO() {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(
+    d.getDate() + GUIDE_OWN_DAYS_START + (Date.now() % GUIDE_OWN_DAYS_SPAN),
+  );
   return d.toISOString().slice(0, 10);
 }
 
@@ -290,7 +309,7 @@ test.describe('Step L6.2H4 — booking price integrity', () => {
   test('a USD-priced date is quoted and booked in USD, never relabelled as AMD', async ({
     page,
   }) => {
-    const iso = futureISO(175);
+    const iso = guideOwnDayISO();
     const vendorToken = await apiToken(VENDOR);
     const customerToken = await apiToken(CUSTOMER);
     const guide = await listingBySlug(SLUGS.guide);
