@@ -81,6 +81,8 @@ import { useCreateBookingMutation } from '../../mutations/useCreateBookingMutati
 import { useReleaseBookingHoldMutation } from '../../mutations/useReleaseBookingHoldMutation.js';
 import { useCheckoutQuote } from '../../hooks/useCheckoutQuote.js';
 import useCheckoutPreorder from '../../hooks/useCheckoutPreorder.js';
+import useCheckoutExtras from '../../hooks/useCheckoutExtras.js';
+import { formatExtraLineDetail } from '../../../listings/utils/listingCatalog.js';
 import MenuPreorderSummary from '../MenuPreorderSummary/MenuPreorderSummary.jsx';
 import { toAcceptedQuoteFields } from '../../utils/bookingQuote.js';
 import PriceInCurrency from '../../../../components/Money/PriceInCurrency.jsx';
@@ -136,6 +138,22 @@ export default function BookingCheckoutPageContent() {
     acceptChangedPreorder,
     removePreorder,
   } = useCheckoutPreorder(holdState);
+  // Phase B5: a non-restaurant listing's optional extras, handled the same way.
+  const {
+    selection: extras,
+    changedSelection: changedExtras,
+    removedTitles: removedExtraTitles,
+    payloadFields: extrasFields,
+    handleError: handleExtrasError,
+    acceptChanged: acceptChangedExtras,
+    remove: removeExtras,
+  } = useCheckoutExtras(holdState);
+  const extrasNoticeRef = useRef(null);
+  useEffect(() => {
+    if (changedExtras || removedExtraTitles.length > 0) {
+      extrasNoticeRef.current?.focus();
+    }
+  }, [changedExtras, removedExtraTitles]);
   const priceChangedRef = useRef(null);
   const preorderNoticeRef = useRef(null);
   // Step L6.2H4: a changed price moves focus to its warning, so keyboard
@@ -278,8 +296,12 @@ export default function BookingCheckoutPageContent() {
             ...toAcceptedQuoteFields(acceptedQuote),
             // §5: dish ids, quantities and the subtotal the guest saw.
             ...preorderFields,
+            // Phase B5: extra ids, quantities and the estimate the guest saw.
+            ...extrasFields,
           },
         ],
+        // Phase B5: the language the extras were read in (their snapshot).
+        locale,
         guestContactSnapshot: {
           fullName: values.fullName,
           email: values.email,
@@ -306,6 +328,7 @@ export default function BookingCheckoutPageContent() {
       // into the same wall.
       if (handleBookingError(err)) return;
       if (handlePreorderError(err)) return;
+      if (handleExtrasError(err)) return;
       if (err?.code === 'HOLD_EXPIRED') {
         setBookingConflict(true);
       } else {
@@ -328,7 +351,19 @@ export default function BookingCheckoutPageContent() {
     .padStart(2, '0');
   const isBlocked = bookingConflict || isExpired;
   const canSubmit =
-    !isBlocked && Boolean(acceptedQuote) && !changedQuote && !changedPreorder;
+    !isBlocked &&
+    Boolean(acceptedQuote) &&
+    !changedQuote &&
+    !changedPreorder &&
+    !changedExtras;
+  const toExtrasSummaryLines = (lines) =>
+    lines.map((line) => ({
+      key: line.catalogItemId,
+      title: line.title,
+      quantity: line.quantity,
+      lineTotalAmount: line.lineTotalAmount,
+      detail: formatExtraLineDetail(t, line),
+    }));
   const toSummaryLines = (lines) =>
     lines.map((line) => ({
       key: line.menuItemId,
@@ -465,6 +500,49 @@ export default function BookingCheckoutPageContent() {
                   {t('bookings.checkout.menuPreorder.dishesRemoved', {
                     count: removedTitles.length,
                     dishes: removedTitles.join(', '),
+                  })}
+                </Alert>
+              )}
+            </div>
+          )}
+          {!isBlocked && (changedExtras || removedExtraTitles.length > 0) && (
+            <div
+              ref={extrasNoticeRef}
+              tabIndex={-1}
+              className={styles.priceChanged}
+            >
+              {changedExtras ? (
+                <Alert
+                  variant="warning"
+                  title={t('bookings.checkout.extras.priceChangedTitle')}
+                >
+                  <Stack gap="3">
+                    <p>{t('bookings.checkout.extras.priceChangedBody')}</p>
+                    <MenuPreorderSummary
+                      lines={toExtrasSummaryLines(changedExtras.lines)}
+                      subtotalAmount={changedExtras.subtotalAmount}
+                      currency={changedExtras.currency}
+                      locale={locale}
+                      heading={t('bookings.extras.heading')}
+                      subtotalLabel={t('bookings.extras.subtotal')}
+                      headingLevel={3}
+                      payNote={t('bookings.extras.payAtVenue')}
+                    />
+                    <div className={styles.preorderActions}>
+                      <Button variant="primary" onClick={acceptChangedExtras}>
+                        {t('bookings.checkout.extras.acceptNewPrices')}
+                      </Button>
+                      <Button variant="ghost" onClick={removeExtras}>
+                        {t('bookings.checkout.extras.withoutExtras')}
+                      </Button>
+                    </div>
+                  </Stack>
+                </Alert>
+              ) : (
+                <Alert variant="warning">
+                  {t('bookings.checkout.extras.removed', {
+                    count: removedExtraTitles.length,
+                    items: removedExtraTitles.join(', '),
                   })}
                 </Alert>
               )}
@@ -748,6 +826,25 @@ export default function BookingCheckoutPageContent() {
                   {!changedPreorder && (
                     <Button variant="ghost" size="sm" onClick={removePreorder}>
                       {t('bookings.checkout.menuPreorder.remove')}
+                    </Button>
+                  )}
+                </Stack>
+              )}
+              {extras?.subtotalAmount && (
+                <Stack gap="2">
+                  <MenuPreorderSummary
+                    lines={toExtrasSummaryLines(extras.lines)}
+                    subtotalAmount={extras.subtotalAmount}
+                    currency={extras.currency}
+                    locale={locale}
+                    heading={t('bookings.extras.heading')}
+                    subtotalLabel={t('bookings.extras.subtotal')}
+                    headingLevel={3}
+                    payNote={t('bookings.extras.payAtVenue')}
+                  />
+                  {!changedExtras && (
+                    <Button variant="ghost" size="sm" onClick={removeExtras}>
+                      {t('bookings.checkout.extras.remove')}
                     </Button>
                   )}
                 </Stack>

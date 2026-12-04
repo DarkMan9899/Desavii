@@ -44,7 +44,12 @@ async function login(email, password) {
   return res.body.data.access_token;
 }
 
-async function createRestaurantBooking() {
+/**
+ * A published restaurant reservation. With `withPreorder` (Phase B5
+ * closure) the restaurant has a one-dish menu and the reservation carries a
+ * 2 × 12 000 AMD pre-order, paid at the restaurant.
+ */
+async function createRestaurantBooking({ withPreorder = false } = {}) {
   const listingRes = await request(app)
     .post('/api/v1/listings')
     .set('Authorization', `Bearer ${vendor}`)
@@ -75,6 +80,27 @@ async function createRestaurantBooking() {
     .post('/api/v1/availability/units')
     .set('Authorization', `Bearer ${vendor}`)
     .send({ listingId, bookableUnitType: 'RESTAURANT_TABLE', capacity: 5 });
+  let dishId = null;
+  if (withPreorder) {
+    const menu = await request(app)
+      .post(`/api/v1/listings/${listingId}/menu`)
+      .set('Authorization', `Bearer ${vendor}`)
+      .send({ name: 'Dinner' });
+    const section = await request(app)
+      .post(`/api/v1/listings/menu/${menu.body.data.id}/sections`)
+      .set('Authorization', `Bearer ${vendor}`)
+      .send({ title: 'Grill' });
+    const dish = await request(app)
+      .post(`/api/v1/listings/menu/sections/${section.body.data.id}/items`)
+      .set('Authorization', `Bearer ${vendor}`)
+      .send({
+        title: 'Khorovats',
+        priceAmount: 12000,
+        priceCurrencyCode: 'AMD',
+      });
+    expect(dish.status).toBe(201);
+    dishId = dish.body.data.id;
+  }
   await request(app)
     .post(`/api/v1/listings/${listingId}/publish`)
     .set('Authorization', `Bearer ${admin}`)
@@ -103,6 +129,13 @@ async function createRestaurantBooking() {
         quotedItem(rememberHoldQuotes(held).body.data.items[0].hold_ids, {
           guests: [],
           guestCount: 4,
+          ...(withPreorder
+            ? {
+                menuSelections: [{ menuItemId: dishId, quantity: 2 }],
+                expectedMenuSubtotalAmount: '24000.00',
+                expectedMenuCurrency: 'AMD',
+              }
+            : {}),
         }),
       ],
       guestContactSnapshot: {
@@ -201,6 +234,44 @@ describe('POST /payments — a restaurant reservation never takes payment', () =
       .set('Authorization', `Bearer ${customer}`);
     expect(after.body.data.payment_status).toBe('NOT_REQUIRED_ON_PLATFORM');
     expect(after.body.data.status).toBe('PENDING_VENDOR');
+  });
+
+  // Phase B5 closure: a dish pre-order never turns a reservation into
+  // something payable online — even on the payment-enabled path.
+  test('a reservation with a dish pre-order is refused the same way: no payment, no transaction, no payment notification', async () => {
+    const booking = await createRestaurantBooking({ withPreorder: true });
+    expect(booking.items[0].menu_preorder.subtotal_amount).toBe('24000.00');
+    expect(booking.items[0].menu_preorder.payment).toBe('PAY_AT_VENUE');
+    expect(booking.total_amount).toBe('0.00');
+    expect(booking.payment_required).toBe(false);
+
+    const res = await request(app)
+      .post('/api/v1/payments')
+      .set('Authorization', `Bearer ${customer}`)
+      .send({ bookingId: booking.id, simulateScenario: 'SUCCESS' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('PAYMENT_NOT_REQUIRED');
+    expect(await countFor('payments', booking.id)).toBe(0);
+    expect(await countFor('payment_transactions', booking.id)).toBe(0);
+
+    const confirmed = await request(app)
+      .post(`/api/v1/bookings/${booking.id}/confirm`)
+      .set('Authorization', `Bearer ${vendor}`);
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.data.payment_status).toBe('NOT_REQUIRED_ON_PLATFORM');
+    expect(confirmed.body.data.items[0].menu_preorder.payment).toBe(
+      'PAY_AT_VENUE',
+    );
+    expect(await countFor('payments', booking.id)).toBe(0);
+
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM notifications n
+       JOIN notification_categories c ON c.id = n.category_id
+       WHERE c.code = 'PAYMENT'
+         AND JSON_EXTRACT(n.payload, '$.bookingId') = ?`,
+      [booking.id],
+    );
+    expect(total).toBe(0);
   });
 
   test('the Partner can still confirm it, with no payment involved', async () => {

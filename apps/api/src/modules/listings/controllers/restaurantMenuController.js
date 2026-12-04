@@ -10,6 +10,11 @@ import {
   toMenuSectionResponse,
   toMenuItemResponse,
 } from '../dto/restaurantMenuDto.js';
+import { setPrivateNoStore, setPrivateRevalidate } from './cacheHeaders.js';
+
+function ok(res, data) {
+  res.status(200).json({ success: true, data, meta: null, error: null });
+}
 
 export function createRestaurantMenuController(restaurantMenuService) {
   return {
@@ -21,12 +26,50 @@ export function createRestaurantMenuController(restaurantMenuService) {
           id,
           req.validated.query?.locale,
         );
-        res.status(200).json({
-          success: true,
-          data: menus.map(toMenuResponse),
-          meta: null,
-          error: null,
-        });
+        setPrivateRevalidate(res);
+        ok(res, menus.map(toMenuResponse));
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    /** Phase B5: the Partner editor's full tree (hidden content included). */
+    async listForManagement(req, res, next) {
+      try {
+        const { id } = req.validated.params;
+        const menus = await restaurantMenuService.getMenusForManagement(
+          req.principal,
+          id,
+          req.validated.query?.locale,
+        );
+        setPrivateNoStore(res);
+        ok(res, menus.map(toMenuResponse));
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async reorderSections(req, res, next) {
+      try {
+        await restaurantMenuService.reorderSections(
+          req.principal,
+          req.validated.params.menuId,
+          req.validated.body.orderedIds,
+        );
+        res.status(204).send();
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async reorderItems(req, res, next) {
+      try {
+        await restaurantMenuService.reorderItems(
+          req.principal,
+          req.validated.params.sectionId,
+          req.validated.body.orderedIds,
+        );
+        res.status(204).send();
       } catch (err) {
         next(err);
       }

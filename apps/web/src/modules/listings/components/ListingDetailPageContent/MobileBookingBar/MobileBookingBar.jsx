@@ -63,6 +63,7 @@ export default function MobileBookingBar({
   bookingRules = null,
   categorySlug = null,
   menus = [],
+  catalogSections = [],
   weeklyHours = null,
 }) {
   const { t } = useTranslation();
@@ -136,6 +137,7 @@ export default function MobileBookingBar({
           bookingRules={bookingRules}
           categorySlug={categorySlug}
           menus={menus}
+          catalogSections={catalogSections}
           weeklyHours={weeklyHours}
           presentation="sheet"
         />
@@ -173,5 +175,8 @@ MobileBookingBar.propTypes = {
     advance_booking_max_days: PropTypes.number,
   }),
   menus: menusShape,
+  // Phase B5: the public catalog's sections, for optional extras.
+  // eslint-disable-next-line react/forbid-prop-types
+  catalogSections: PropTypes.arrayOf(PropTypes.object),
   weeklyHours: weeklyHoursShape,
 };

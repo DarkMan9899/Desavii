@@ -16,10 +16,20 @@
 
 import { Money } from './money.js';
 
-/** Distinct dishes in one pre-order. */
+/**
+ * Distinct dishes in one pre-order — a technical bound on request size and
+ * on the one `IN (...)` price query, not a statement about appetite.
+ */
 export const MAX_PREORDER_LINES = 30;
-/** Portions of one dish. A larger order is a conversation with the venue. */
-export const MAX_PREORDER_QUANTITY = 20;
+/**
+ * Portions of one dish — a TECHNICAL abuse ceiling only (storage is
+ * SMALLINT; the subtotal must fit the 2-decimal amount contract), never a
+ * business limit. Phase B5: it was 20, which blocked a legitimate party of
+ * 40 from pre-ordering one dish each; 500 covers a banquet. What a venue
+ * can actually serve is the venue's decision: every pre-order is a request
+ * subject to partner confirmation.
+ */
+export const MAX_PREORDER_QUANTITY = 500;
 
 /** How a pre-order is paid. Only one rule exists today. */
 export const PREORDER_PAYMENT = Object.freeze({ PAY_AT_VENUE: 'PAY_AT_VENUE' });

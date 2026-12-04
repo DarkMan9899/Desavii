@@ -203,13 +203,16 @@ export default function PartnerListingWizard({
   }
 
   const submissionState = getSubmissionState(listing);
-  // A restaurant's menu page lives in the partner and manager workspaces
-  // (`/:locale/{partner|manager}/listings/:id/menu`); the admin editor has
-  // none, so its menu items show without a link.
+  // A restaurant's menu page — and, Phase B5, every other listing's catalog
+  // page — lives in the partner and manager workspaces
+  // (`/:locale/{partner|manager}/listings/:id/{menu|catalog}`); the admin
+  // editor has neither, so those items show without a link.
   const workspace = pathname.split('/')[2];
+  const offeringsPage =
+    listing?.listing_type === 'RESTAURANT' ? 'menu' : 'catalog';
   const menuHref =
     wizard.listingId && MENU_WORKSPACES.includes(workspace)
-      ? `/${locale}/${workspace}/listings/${wizard.listingId}/menu`
+      ? `/${locale}/${workspace}/listings/${wizard.listingId}/${offeringsPage}`
       : null;
   const attentionCandidates = getAttentionStepIds(
     wizard.steps,

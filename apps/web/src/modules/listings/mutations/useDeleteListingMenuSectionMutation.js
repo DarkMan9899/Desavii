@@ -14,9 +14,9 @@ export function useDeleteListingMenuSectionMutation() {
 
   return useMutation({
     mutationFn: ({ sectionId }) => deleteListingMenuSection(sectionId),
-    onSuccess: (_response, { listingId, locale }) => {
+    onSuccess: (_response, { listingId }) => {
       queryClient.invalidateQueries({
-        queryKey: listingKeys.menu(listingId, locale),
+        queryKey: listingKeys.menus(listingId),
       });
     },
   });

@@ -128,6 +128,11 @@ const SECTIONS = Object.freeze({
   // Listing Detail redesign — the company offering the listing (its public
   // profile only), after the place itself.
   PARTNER: 'partner',
+  // Phase B5 — a non-restaurant listing's own catalog, one page section per
+  // kind of offering (only present when it has visible items).
+  DINING: 'dining',
+  SERVICES: 'services',
+  PACKAGES: 'packages',
 });
 
 // Listing Detail redesign: every order reads the guests' reviews before the
@@ -144,6 +149,9 @@ const BASE_ORDER = [
   SECTIONS.ROOMS,
   SECTIONS.ITINERARY,
   SECTIONS.INCLUDED,
+  SECTIONS.DINING,
+  SECTIONS.SERVICES,
+  SECTIONS.PACKAGES,
   SECTIONS.MEETING,
   SECTIONS.GUEST_NOTES,
   SECTIONS.ATTRIBUTES,
@@ -166,6 +174,10 @@ const BASE_ORDER = [
 const ACCOMMODATION_ORDER = [
   SECTIONS.ABOUT,
   SECTIONS.ROOMS,
+  // Phase B5: what the house serves and offers, right after the rooms.
+  SECTIONS.DINING,
+  SECTIONS.SERVICES,
+  SECTIONS.PACKAGES,
   SECTIONS.AMENITIES,
   SECTIONS.POLICIES,
   SECTIONS.INCLUDED,
@@ -185,6 +197,10 @@ const EXPERIENCE_ORDER = [
   SECTIONS.ABOUT,
   SECTIONS.ITINERARY,
   SECTIONS.INCLUDED,
+  // Phase B5: meal choices and add-ons follow what is already included.
+  SECTIONS.DINING,
+  SECTIONS.SERVICES,
+  SECTIONS.PACKAGES,
   SECTIONS.MEETING,
   SECTIONS.ATTRIBUTES,
   SECTIONS.GUEST_NOTES,
@@ -202,6 +218,9 @@ const TRANSPORT_ORDER = [
   SECTIONS.ABOUT,
   SECTIONS.ATTRIBUTES,
   SECTIONS.INCLUDED,
+  // Phase B5: optional equipment and services after what is included.
+  SECTIONS.SERVICES,
+  SECTIONS.PACKAGES,
   SECTIONS.AMENITIES,
   SECTIONS.POLICIES,
   SECTIONS.GUEST_NOTES,
@@ -292,6 +311,10 @@ const SECTION_ORDER_BY_GROUP = Object.freeze({
     SECTIONS.INCLUDED,
     SECTIONS.GUEST_NOTES,
     SECTIONS.OPENING_HOURS,
+    // Phase B5: food on site and visit add-ons with the practical info.
+    SECTIONS.DINING,
+    SECTIONS.SERVICES,
+    SECTIONS.PACKAGES,
     SECTIONS.AMENITIES,
     SECTIONS.POLICIES,
     SECTIONS.AVAILABILITY,
@@ -313,6 +336,10 @@ const SECTION_ORDER_BY_GROUP = Object.freeze({
   [CATEGORY_VISUAL_KEYS.ENTERTAINMENT_VENUES]: [
     SECTIONS.ABOUT,
     SECTIONS.AVAILABILITY,
+    // Phase B5: the venue's food & drinks and packages after the sessions.
+    SECTIONS.DINING,
+    SECTIONS.SERVICES,
+    SECTIONS.PACKAGES,
     SECTIONS.ATTRIBUTES,
     SECTIONS.ITINERARY,
     SECTIONS.INCLUDED,

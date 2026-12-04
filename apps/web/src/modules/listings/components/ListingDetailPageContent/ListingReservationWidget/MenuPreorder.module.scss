@@ -45,6 +45,14 @@
   border-top: 1px solid tokens.$color-gray-200;
 }
 
+// An extra requested once: its checkbox (with its full label) sits under
+// the name and price instead of squeezing them into a narrow column.
+.dishToggle {
+  flex-direction: column;
+  align-items: stretch;
+  gap: tokens.$space-2;
+}
+
 .dishText {
   display: flex;
   flex-direction: column;

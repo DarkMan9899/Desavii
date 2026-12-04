@@ -999,4 +999,135 @@ describe('Engagement Analytics foundation (Step A1)', () => {
       await verifyConnection.end();
     }
   });
+
+  // Phase B5: 0058 is purely additive — five new tables, CHECKs on the
+  // catalog's price rules — and its down.sql removes exactly those tables,
+  // leaving the restaurant menu (0045) and its pre-order snapshots (0057)
+  // untouched; re-applying restores it.
+  test('migration 0058 adds the listing catalog and extras snapshots, enforces its price rules, and its down.sql removes only those tables', async () => {
+    const NEW_TABLES = [
+      'listing_catalog_sections',
+      'listing_catalog_section_translations',
+      'listing_catalog_items',
+      'listing_catalog_item_translations',
+      'booking_item_catalog_selections',
+    ];
+    const KEPT_TABLES = [
+      'restaurant_menus',
+      'restaurant_menu_sections',
+      'restaurant_menu_items',
+      'booking_item_menu_selections',
+      'booking_items',
+    ];
+    const tablesIn = async (connection) => {
+      const [rows] = await connection.query(
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = ?`,
+        [MIGRATION_CHECK_DATABASE],
+      );
+      return new Set(rows.map((row) => row.table_name ?? row.TABLE_NAME));
+    };
+
+    const connection = await openConnection();
+    try {
+      const before = await tablesIn(connection);
+      NEW_TABLES.forEach((name) => expect(before.has(name)).toBe(true));
+      const itemColumns = await getColumns(connection, 'listing_catalog_items');
+      const byName = Object.fromEntries(itemColumns.map((c) => [c.name, c]));
+      expect(byName.price_amount.nullable).toBe(true);
+      expect(byName.pricing_basis.nullable).toBe(false);
+      expect(
+        await getForeignKeyCount(connection, 'booking_item_catalog_selections'),
+      ).toBe(3);
+      const [checks] = await connection.query(
+        `SELECT constraint_name FROM information_schema.table_constraints
+         WHERE table_schema = ? AND table_name = 'listing_catalog_items'
+           AND constraint_type = 'CHECK'`,
+        [MIGRATION_CHECK_DATABASE],
+      );
+      expect(
+        checks.map((row) => row.constraint_name ?? row.CONSTRAINT_NAME),
+      ).toEqual(
+        expect.arrayContaining([
+          'chk_listing_catalog_items_preorder_priced',
+          'chk_listing_catalog_items_price_currency',
+          'chk_listing_catalog_items_max_quantity',
+        ]),
+      );
+
+      const downSql = readFileSync(
+        path.join(MIGRATIONS_DIR, '0058_listing_catalog.down.sql'),
+        'utf8',
+      );
+      await expect(connection.query(downSql)).resolves.not.toThrow();
+      const after = await tablesIn(connection);
+      NEW_TABLES.forEach((name) => expect(after.has(name)).toBe(false));
+      KEPT_TABLES.forEach((name) => expect(after.has(name)).toBe(true));
+      await connection.query(
+        `DELETE FROM schema_migrations WHERE version = '0058'`,
+      );
+    } finally {
+      await connection.end();
+    }
+    await up(undefined, { databaseName: MIGRATION_CHECK_DATABASE });
+    const verify = await openConnection();
+    try {
+      const restored = await tablesIn(verify);
+      NEW_TABLES.forEach((name) => expect(restored.has(name)).toBe(true));
+    } finally {
+      await verify.end();
+    }
+  });
+
+  // Phase B5 closure: 0059 adds one column — a menu's pre-order switch,
+  // on by default so every existing menu keeps today's behaviour — and its
+  // down.sql drops only that column; re-applying restores it.
+  test('migration 0059 adds the per-menu pre-order switch (default on) and its down.sql removes only that column', async () => {
+    const connection = await openConnection();
+    try {
+      const before = Object.fromEntries(
+        (await getColumns(connection, 'restaurant_menus')).map((c) => [
+          c.name,
+          c,
+        ]),
+      );
+      expect(before.accepts_preorders.nullable).toBe(false);
+      const [[columnDefault]] = await connection.query(
+        `SELECT column_default FROM information_schema.columns
+         WHERE table_schema = ? AND table_name = 'restaurant_menus'
+           AND column_name = 'accepts_preorders'`,
+        [MIGRATION_CHECK_DATABASE],
+      );
+      expect(
+        String(columnDefault.column_default ?? columnDefault.COLUMN_DEFAULT),
+      ).toBe('1');
+
+      const downSql = readFileSync(
+        path.join(MIGRATIONS_DIR, '0059_restaurant_menu_preorders.down.sql'),
+        'utf8',
+      );
+      await expect(connection.query(downSql)).resolves.not.toThrow();
+      const after = (await getColumns(connection, 'restaurant_menus')).map(
+        (c) => c.name,
+      );
+      expect(after).not.toContain('accepts_preorders');
+      expect(after).toEqual(
+        expect.arrayContaining(['id', 'listing_id', 'is_active', 'sort_order']),
+      );
+      await connection.query(
+        `DELETE FROM schema_migrations WHERE version = '0059'`,
+      );
+    } finally {
+      await connection.end();
+    }
+    await up(undefined, { databaseName: MIGRATION_CHECK_DATABASE });
+    const verify = await openConnection();
+    try {
+      const restored = (await getColumns(verify, 'restaurant_menus')).map(
+        (c) => c.name,
+      );
+      expect(restored).toContain('accepts_preorders');
+    } finally {
+      await verify.end();
+    }
+  });
 });

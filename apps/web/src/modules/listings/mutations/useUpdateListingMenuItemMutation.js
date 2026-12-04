@@ -14,9 +14,9 @@ export function useUpdateListingMenuItemMutation() {
 
   return useMutation({
     mutationFn: ({ itemId, ...body }) => updateListingMenuItem(itemId, body),
-    onSuccess: (_response, { listingId, locale }) => {
+    onSuccess: (_response, { listingId }) => {
       queryClient.invalidateQueries({
-        queryKey: listingKeys.menu(listingId, locale),
+        queryKey: listingKeys.menus(listingId),
       });
     },
   });

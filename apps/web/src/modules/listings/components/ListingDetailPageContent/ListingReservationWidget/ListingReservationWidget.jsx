@@ -143,6 +143,13 @@ import QuantityStepper from './QuantityStepper.jsx';
 import VehicleRentalFields from './VehicleRentalFields.jsx';
 import RestaurantReservationFields from './RestaurantReservationFields.jsx';
 import MenuPreorderPicker from './MenuPreorderPicker.jsx';
+import ExtrasPicker from './ExtrasPicker.jsx';
+import OptionalExtrasField from './OptionalExtrasField.jsx';
+import useBookingExtras from '../../../hooks/useBookingExtras.js';
+import {
+  resolveExtrasContext,
+  resolveMultiplier,
+} from '../../../utils/listingCatalog.js';
 import ReservationSummary from './ReservationSummary.jsx';
 import { menusShape, weeklyHoursShape } from './reservationPropShapes.js';
 import useSelectTexts from '../../../../../hooks/useSelectTexts.js';
@@ -187,6 +194,7 @@ export default function ListingReservationWidget({
   // A restaurant's published menus (page locale) and weekly opening hours:
   // the pre-order's dishes and the reservation times offered.
   menus = [],
+  catalogSections = [],
   weeklyHours = null,
   // `panel` (desktop sidebar) opens the menu in a dialog; `sheet` (the
   // mobile booking sheet) shows it as an in-place step instead.
@@ -329,6 +337,41 @@ export default function ListingReservationWidget({
   // them — never inferred from the hotel or category.
   const canBookHourly = isAccommodationListing && isHourlyRoom(selectedUnit);
   const isHourlyMode = canBookHourly && bookingMode === BOOKING_MODES.HOURLY;
+
+  // Phase B5: a non-restaurant listing's optional extras, estimated against
+  // the booking being prepared (people, nights, rental days); chosen in the
+  // same step/dialog a restaurant uses for its dishes.
+  const extrasContext = useMemo(
+    () =>
+      resolveExtrasContext({
+        flow,
+        isHourly: isHourlyMode,
+        dateRange,
+        quantity,
+        guestCount: flowConfig.guests ? guestCount : null,
+      }),
+    [flow, isHourlyMode, dateRange, quantity, guestCount, flowConfig.guests],
+  );
+  const bookingExtras = useBookingExtras(
+    isRestaurantListing ? [] : catalogSections,
+    extrasContext,
+  );
+  const hasDatesChosen = Boolean(dateRange.start && dateRange.end);
+  const hasPendingExtras =
+    !hasDatesChosen &&
+    (catalogSections ?? []).some((section) =>
+      section.items.some(
+        (item) =>
+          item.is_preorderable &&
+          item.is_available &&
+          resolveMultiplier(item.pricing_basis, extrasContext) === null,
+      ),
+    );
+  const showsExtras =
+    !isRestaurantListing && (bookingExtras.hasRequestable || hasPendingExtras);
+  const extrasAreValid =
+    !bookingExtras.hasSelection ||
+    Boolean(bookingExtras.selection.subtotalAmount);
   const {
     data: hourlyAvailability,
     isPending: isHourlySlotsPending,
@@ -711,12 +754,14 @@ export default function ListingReservationWidget({
     !isZeroNightStay &&
     !stayRuleIssue &&
     (!isRestaurantListing || Boolean(reservationTime)) &&
-    (!isPreorderChosen || Boolean(menuPreorder.preorder.subtotalAmount));
+    (!isPreorderChosen || Boolean(menuPreorder.preorder.subtotalAmount)) &&
+    extrasAreValid;
   const canSubmitHourly =
     Boolean(effectiveUnitId) &&
     Boolean(hourlyDate) &&
     hourlyHours !== null &&
-    hourlyRemaining !== 0;
+    hourlyRemaining !== 0 &&
+    extrasAreValid;
   const canSubmit = isHourlyMode ? canSubmitHourly : canSubmitNightly;
 
   function handleChangeBookingMode(nextMode) {
@@ -926,6 +971,9 @@ export default function ListingReservationWidget({
           // §5: the dishes and the subtotal the guest saw. Checkout sends
           // only ids and quantities; the server re-prices every dish.
           menuPreorder: isPreorderChosen ? menuPreorder.preorder : null,
+          // Phase B5: the extras and the estimate the guest saw; checkout
+          // sends only ids and quantities and the server re-prices them.
+          extras: bookingExtras.hasSelection ? bookingExtras.selection : null,
         },
       });
     } catch (err) {
@@ -1321,7 +1369,14 @@ export default function ListingReservationWidget({
     }),
   );
 
-  const menuPicker = (
+  // One optional-selection step per listing: a restaurant's dishes, or
+  // (Phase B5) every other listing's extras.
+  const optionalTitle = t(
+    isRestaurantListing
+      ? 'pages.listingDetail.reservation.preorder.title'
+      : 'pages.listingDetail.reservation.extras.title',
+  );
+  const optionalPicker = isRestaurantListing ? (
     <MenuPreorderPicker
       sections={menuPreorder.sections}
       quantities={menuPreorder.quantities}
@@ -1331,6 +1386,18 @@ export default function ListingReservationWidget({
       onClear={menuPreorder.clear}
       onDone={() => closeMenu()}
       headingLevel={presentation === 'sheet' ? 4 : 3}
+    />
+  ) : (
+    <ExtrasPicker
+      sections={bookingExtras.sections}
+      quantities={bookingExtras.quantities}
+      selection={bookingExtras.selection}
+      locale={locale}
+      onChangeQuantity={bookingExtras.setQuantity}
+      onClear={bookingExtras.clear}
+      onDone={() => closeMenu()}
+      headingLevel={presentation === 'sheet' ? 4 : 3}
+      needsBookingDetails={hasPendingExtras}
     />
   );
 
@@ -1350,9 +1417,9 @@ export default function ListingReservationWidget({
             tabIndex={-1}
             className={styles.stepTitle}
           >
-            {t('pages.listingDetail.reservation.preorder.title')}
+            {optionalTitle}
           </h3>
-          {menuPicker}
+          {optionalPicker}
         </Stack>
       </Section>
     );
@@ -1406,6 +1473,21 @@ export default function ListingReservationWidget({
           />
         )}
 
+        {showsExtras && (
+          <div
+            ref={preorderBlockRef}
+            tabIndex={-1}
+            className={styles.focusTarget}
+          >
+            <OptionalExtrasField
+              extras={bookingExtras}
+              needsBookingDetails={hasPendingExtras}
+              onOpen={() => setIsMenuOpen(true)}
+              priceLocale={locale}
+            />
+          </div>
+        )}
+
         <ReservationSummary
           rows={summaryRows}
           estimatedTotal={estimatedTotal}
@@ -1441,17 +1523,18 @@ export default function ListingReservationWidget({
         </Stack>
       </Stack>
 
-      {presentation === 'panel' && isRestaurantListing && (
-        <Modal
-          isOpen={isMenuOpen}
-          onClose={() => closeMenu()}
-          title={t('pages.listingDetail.reservation.preorder.title')}
-          closeLabel={t('common.close')}
-          size="md"
-        >
-          {menuPicker}
-        </Modal>
-      )}
+      {presentation === 'panel' &&
+        (isRestaurantListing || bookingExtras.hasRequestable) && (
+          <Modal
+            isOpen={isMenuOpen}
+            onClose={() => closeMenu()}
+            title={optionalTitle}
+            closeLabel={t('common.close')}
+            size="md"
+          >
+            {optionalPicker}
+          </Modal>
+        )}
     </Section>
   );
 }
@@ -1478,6 +1561,9 @@ ListingReservationWidget.propTypes = {
   listingType: PropTypes.string,
   categorySlug: PropTypes.string,
   menus: menusShape,
+  // Phase B5: the public catalog's sections (`GET /listings/:id/catalog`).
+  // eslint-disable-next-line react/forbid-prop-types
+  catalogSections: PropTypes.arrayOf(PropTypes.object),
   weeklyHours: weeklyHoursShape,
   presentation: PropTypes.oneOf(['panel', 'sheet']),
   bookingRules: PropTypes.shape({

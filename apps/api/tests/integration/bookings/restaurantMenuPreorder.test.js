@@ -25,6 +25,7 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { addIsoDays, businessNow } from '../helpers/isoDates.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { MAX_PREORDER_QUANTITY } from '../../../src/core/domain/restaurantPreorder.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -427,6 +428,139 @@ describe('the menu changed while the customer was booking', () => {
   });
 });
 
+// Phase B5 closure: a restaurant can publish a menu for browsing only. The
+// menu stays public; its dishes simply cannot be pre-ordered, and table
+// reservations are untouched.
+describe('a menu published for browsing only', () => {
+  const setPreorders = (menuId, acceptsPreorders, token = vendor) =>
+    as(token, request(app).patch(`/api/v1/listings/menu/${menuId}`)).send({
+      acceptsPreorders,
+    });
+
+  test('stays public with every dish, while its dishes cannot be pre-ordered and the table is still reserved', async () => {
+    const { listingId, unitId, menuId, items } = await createRestaurant();
+    const off = await setPreorders(menuId, false);
+    expect(off.status).toBe(200);
+    expect(off.body.data.accepts_preorders).toBe(false);
+
+    const publicMenu = await request(app).get(
+      `/api/v1/listings/${listingId}/menu`,
+    );
+    expect(publicMenu.status).toBe(200);
+    expect(publicMenu.body.data).toHaveLength(1);
+    expect(publicMenu.body.data[0].accepts_preorders).toBe(false);
+    expect(
+      publicMenu.body.data[0].sections.flatMap((section) =>
+        section.items.map((item) => item.id),
+      ),
+    ).toEqual(
+      expect.arrayContaining([items.khorovats, items.dolma, items.gata]),
+    );
+
+    const holdIds = await heldTable(unitId);
+    const refused = await book(
+      holdIds,
+      preorder([{ menuItemId: items.khorovats, quantity: 2 }], '24000.00'),
+    );
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.details).toEqual([
+      expect.objectContaining({
+        issue: 'MENU_ITEM_UNAVAILABLE',
+        menuItemId: items.khorovats,
+      }),
+    ]);
+    const tableOnly = await book(holdIds);
+    expect(tableOnly.status).toBe(201);
+    expect(tableOnly.body.data.items[0].menu_preorder).toBeNull();
+    expect(tableOnly.body.data.total_amount).toBe('0.00');
+  });
+
+  test('only a pre-order-accepting menu can be ordered from when both kinds are published', async () => {
+    const { listingId, unitId, items } = await createRestaurant();
+    const wine = await as(
+      vendor,
+      request(app).post(`/api/v1/listings/${listingId}/menu`),
+    ).send({ name: 'Wine list', acceptsPreorders: false });
+    expect(wine.status).toBe(201);
+    expect(wine.body.data.accepts_preorders).toBe(false);
+    const section = await as(
+      vendor,
+      request(app).post(`/api/v1/listings/menu/${wine.body.data.id}/sections`),
+    ).send({ title: 'Red' });
+    const areni = await addItem(section.body.data.id, 'Areni Noir', 9000);
+
+    const holdIds = await heldTable(unitId);
+    const refused = await book(
+      holdIds,
+      preorder(
+        [
+          { menuItemId: items.gata, quantity: 1 },
+          { menuItemId: areni, quantity: 1 },
+        ],
+        '10500.00',
+      ),
+    );
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.details).toEqual([
+      expect.objectContaining({
+        issue: 'MENU_ITEM_UNAVAILABLE',
+        menuItemId: areni,
+      }),
+    ]);
+    const accepted = await book(
+      holdIds,
+      preorder([{ menuItemId: items.gata, quantity: 1 }], '1500.00'),
+    );
+    expect(accepted.status).toBe(201);
+    expect(accepted.body.data.items[0].menu_preorder.subtotal_amount).toBe(
+      '1500.00',
+    );
+  });
+
+  test('turning pre-orders back on makes the same dishes orderable again', async () => {
+    const { unitId, menuId, items } = await createRestaurant();
+    await setPreorders(menuId, false);
+    const on = await setPreorders(menuId, true);
+    expect(on.status).toBe(200);
+    expect(on.body.data.accepts_preorders).toBe(true);
+    const res = await book(
+      await heldTable(unitId),
+      preorder([{ menuItemId: items.gata, quantity: 2 }], '3000.00'),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  test('a new menu accepts pre-orders unless the restaurant says otherwise', async () => {
+    const { listingId } = await createRestaurant();
+    const res = await as(
+      vendor,
+      request(app).post(`/api/v1/listings/${listingId}/menu`),
+    ).send({ name: 'Lunch' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.accepts_preorders).toBe(true);
+  });
+
+  test('only the restaurant may change it, and only to a true/false value', async () => {
+    const { menuId } = await createRestaurant();
+    expect((await setPreorders(menuId, false, otherOwner)).status).toBe(403);
+    expect((await setPreorders(menuId, false, customer)).status).toBe(403);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/listings/menu/${menuId}`)
+          .send({ acceptsPreorders: false })
+      ).status,
+    ).toBe(401);
+    const invalid = await setPreorders(menuId, 'no');
+    expect(invalid.status).toBe(422);
+    const [[row]] = await pool.query(
+      'SELECT accepts_preorders FROM restaurant_menus WHERE id = ?',
+      [menuId],
+    );
+    expect(row.accepts_preorders).toBe(1);
+  });
+});
+
 describe('abuse is refused, and the held table survives it', () => {
   test("another restaurant's dish cannot be paired with this table", async () => {
     const mine = await createRestaurant();
@@ -447,7 +581,8 @@ describe('abuse is refused, and the held table survives it', () => {
   test.each([
     ['zero portions', [{ quantity: 0 }]],
     ['negative portions', [{ quantity: -2 }]],
-    ['more portions than allowed', [{ quantity: 21 }]],
+    // Phase B5: the technical ceiling (500), one past it.
+    ['more portions than allowed', [{ quantity: MAX_PREORDER_QUANTITY + 1 }]],
     ['a huge quantity', [{ quantity: 2 ** 40 }]],
     ['a fractional quantity', [{ quantity: 1.5 }]],
     ['a malformed dish id', [{ menuItemId: "1' OR '1'='1" }]],

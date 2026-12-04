@@ -24,6 +24,8 @@ export default function createBookingsContainer({
   exchangeRateService,
   // Restaurant menu pre-order: the Listings module's public menu Service.
   restaurantMenuService,
+  // Phase B5: the Listings module's public catalog Service (optional extras).
+  listingCatalogService,
   permissionResolver,
   auditLogger,
   eventBus,
@@ -36,6 +38,7 @@ export default function createBookingsContainer({
     partnerService,
     exchangeRateService,
     restaurantMenuService,
+    listingCatalogService,
     permissionResolver,
     auditLogger,
     eventBus,

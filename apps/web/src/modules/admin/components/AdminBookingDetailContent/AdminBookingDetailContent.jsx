@@ -60,6 +60,7 @@ import {
   BookingTotal,
   resolvePartySize,
   BookingItemMenuPreorder,
+  BookingItemExtras,
 } from '../../../bookings/index.js';
 import { formatTimeRange } from '../../../../utils/formatTimeRange.js';
 import { BookingPaymentSection } from '../../../payments/index.js';
@@ -452,6 +453,11 @@ export default function AdminBookingDetailContent() {
                     <BookingItemMenuPreorder
                       bookingType={booking.booking_type}
                       item={item}
+                      locale={locale}
+                    />
+                    <BookingItemExtras
+                      item={item}
+                      bookingStatus={booking.status}
                       locale={locale}
                     />
                     {nights !== null && (

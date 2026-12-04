@@ -291,6 +291,11 @@ export default function PartnerListingsList({
                 onManageMenu={() =>
                   navigate(`/${locale}/${basePath}/listings/${listing.id}/menu`)
                 }
+                onManageCatalog={() =>
+                  navigate(
+                    `/${locale}/${basePath}/listings/${listing.id}/catalog`,
+                  )
+                }
                 onManageOpeningHours={() =>
                   navigate(
                     `/${locale}/${basePath}/listings/${listing.id}/opening-hours`,

@@ -42,6 +42,9 @@ export const READINESS_SECTIONS = Object.freeze({
   BOOKING: 'booking',
   // A restaurant's menu is managed on its own page, not a wizard step.
   MENU: 'menu',
+  // Phase B5: a listing's catalog (food & drinks, services, packages) is
+  // also managed on its own page.
+  CATALOG: 'catalog',
   POLICIES: 'policies',
   CONTENT: 'content',
   SUBMISSION: 'submission',
@@ -66,6 +69,9 @@ export const READINESS_ISSUES = Object.freeze({
   // Phase A1 (owner decision): a paid service needs a standing price.
   UNIT_PRICE_REQUIRED: 'UNIT_PRICE_REQUIRED',
   MENU_ITEM_PRICE_INVALID: 'MENU_ITEM_PRICE_INVALID',
+  // Phase B5: an item offered for pre-order in the listing catalog needs
+  // a usable price (the catalog itself stays optional).
+  EXTRA_PRICE_INVALID: 'EXTRA_PRICE_INVALID',
 });
 
 /**
@@ -150,6 +156,7 @@ function evaluateRules(listing, context) {
     hasBookableUnit,
     units,
     menuDishes,
+    catalogOfferings,
     publicationPeriodDays,
     checkPublicationPeriod,
   } = context;
@@ -285,6 +292,17 @@ function evaluateRules(listing, context) {
       { count: menuDishes.invalid },
     );
   }
+  // Phase B5: every visible catalog item offered for pre-order must carry a
+  // usable price; display-only items and the catalog itself stay optional.
+  if (catalogOfferings && catalogOfferings.preorderable > 0) {
+    add(
+      catalogOfferings.invalid === 0,
+      READINESS_ISSUES.EXTRA_PRICE_INVALID,
+      'catalog.items',
+      READINESS_SECTIONS.CATALOG,
+      { count: catalogOfferings.invalid },
+    );
+  }
 
   // Step L6.2H1: a stored pricing model must be one the category still
   // offers. Only applicable when a price is set at all.
@@ -396,6 +414,9 @@ function evaluateRecommendations(listing, { menuDishes, units } = {}) {
  *   the listing's active bookable units, for the unit and price rules.
  * @param {{orderable: number, invalid: number}|null} [context.menuDishes]
  *   a restaurant's pre-orderable dishes and how many carry an invalid price.
+ * @param {{preorderable: number, invalid: number}|null} [context.catalogOfferings]
+ *   Phase B5: the catalog's pre-orderable items and how many carry an
+ *   invalid price.
  * @param {number} [context.publicationPeriodDays]
  * @param {boolean} [context.checkPublicationPeriod] true when evaluating an
  *   actual submission/publish request (which carries the period); false
@@ -420,6 +441,7 @@ export function evaluateListingReadiness(listing, context) {
       : Boolean(context.hasBookableUnit),
     units: context.units ?? null,
     menuDishes: context.menuDishes ?? null,
+    catalogOfferings: context.catalogOfferings ?? null,
     publicationPeriodDays: context.publicationPeriodDays,
     checkPublicationPeriod: Boolean(context.checkPublicationPeriod),
   });

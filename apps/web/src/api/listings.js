@@ -354,6 +354,95 @@ export function deleteListingMenuItem(itemId) {
     .then((response) => response.data);
 }
 
+/**
+ * Phase B5: `GET /listings/:id/menu/manage` — the Partner editor's full
+ * tree, hidden menus and dishes included (owner-or-`listing.update`).
+ */
+export function getListingMenuForManagement(id, { locale } = {}) {
+  return apiClient
+    .get(`/listings/${id}/menu/manage`, { params: { locale } })
+    .then((response) => response.data);
+}
+
+/** Phase B5: `PUT /listings/menu/:menuId/sections/order` — every section, once. */
+export function reorderListingMenuSections(menuId, orderedIds) {
+  return apiClient
+    .put(`/listings/menu/${menuId}/sections/order`, { orderedIds })
+    .then((response) => response.data);
+}
+
+/** Phase B5: `PUT /listings/menu/sections/:sectionId/items/order` — every dish, once. */
+export function reorderListingMenuItems(sectionId, orderedIds) {
+  return apiClient
+    .put(`/listings/menu/sections/${sectionId}/items/order`, { orderedIds })
+    .then((response) => response.data);
+}
+
+// --- Phase B5: a non-restaurant listing's catalog (food & drinks, services
+// & equipment, packages) ---
+
+/** `GET /listings/:id/catalog` — public, visible offerings only, one language. */
+export function getListingCatalog(id, { locale } = {}) {
+  return apiClient
+    .get(`/listings/${id}/catalog`, { params: { locale } })
+    .then((response) => response.data);
+}
+
+/** `GET /listings/:id/catalog/manage` — the Partner editor's full catalog. */
+export function getListingCatalogForManagement(id) {
+  return apiClient
+    .get(`/listings/${id}/catalog/manage`)
+    .then((response) => response.data);
+}
+
+export function createListingCatalogSection(id, body) {
+  return apiClient
+    .post(`/listings/${id}/catalog/sections`, body)
+    .then((response) => response.data);
+}
+
+export function updateListingCatalogSection(sectionId, body) {
+  return apiClient
+    .patch(`/listings/catalog/sections/${sectionId}`, body)
+    .then((response) => response.data);
+}
+
+export function deleteListingCatalogSection(sectionId) {
+  return apiClient
+    .delete(`/listings/catalog/sections/${sectionId}`)
+    .then((response) => response.data);
+}
+
+export function reorderListingCatalogSections(id, orderedIds) {
+  return apiClient
+    .put(`/listings/${id}/catalog/sections/order`, { orderedIds })
+    .then((response) => response.data);
+}
+
+export function createListingCatalogItem(sectionId, body) {
+  return apiClient
+    .post(`/listings/catalog/sections/${sectionId}/items`, body)
+    .then((response) => response.data);
+}
+
+export function updateListingCatalogItem(itemId, body) {
+  return apiClient
+    .patch(`/listings/catalog/items/${itemId}`, body)
+    .then((response) => response.data);
+}
+
+export function deleteListingCatalogItem(itemId) {
+  return apiClient
+    .delete(`/listings/catalog/items/${itemId}`)
+    .then((response) => response.data);
+}
+
+export function reorderListingCatalogItems(sectionId, orderedIds) {
+  return apiClient
+    .put(`/listings/catalog/sections/${sectionId}/items/order`, { orderedIds })
+    .then((response) => response.data);
+}
+
 /** `GET /listings/:id/opening-hours` — public, no auth required. Pass 6 (Restaurant vertical). */
 export function getListingOpeningHours(id) {
   return apiClient

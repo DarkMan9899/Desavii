@@ -44,6 +44,7 @@ export default function PartnerListingRowActions({
   onEdit,
   onManageRooms,
   onManageMenu,
+  onManageCatalog,
   onManageOpeningHours,
   onPublish,
   onUnpublish,
@@ -77,6 +78,10 @@ export default function PartnerListingRowActions({
   const canManageMenu =
     resolvePresentationGroup(listing.listing_type) ===
     PRESENTATION_GROUPS.DINING;
+  // Phase B5: every other category keeps its offerings (food & drinks,
+  // services & equipment, packages) in its own catalog; a restaurant's
+  // offerings are its menu.
+  const canManageCatalog = !canManageMenu;
   // Pass 10 (Attraction vertical completion) — real, concrete
   // "EXISTS but PARTNER CANNOT AUTHOR" gap found during this pass's own
   // audit: `listing_opening_hours` (migration 0046) and its editor page
@@ -153,6 +158,16 @@ export default function PartnerListingRowActions({
               onClick={() => runAndClose(onManageMenu)}
             >
               {t('partner.listings.actions.manageMenu')}
+            </button>
+          )}
+          {canManageCatalog && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => runAndClose(onManageCatalog)}
+            >
+              {t('partner.listings.actions.manageCatalog')}
             </button>
           )}
           {canManageOpeningHours && (
@@ -234,6 +249,7 @@ PartnerListingRowActions.propTypes = {
   onEdit: PropTypes.func.isRequired,
   onManageRooms: PropTypes.func.isRequired,
   onManageMenu: PropTypes.func.isRequired,
+  onManageCatalog: PropTypes.func.isRequired,
   onManageOpeningHours: PropTypes.func.isRequired,
   onPublish: PropTypes.func.isRequired,
   onUnpublish: PropTypes.func.isRequired,

@@ -12,6 +12,7 @@ import {
   describeIssue,
   getReadinessFieldLabel,
   getReadinessIssueMessage,
+  getOffPageGroupLabelKey,
 } from '../../utils/publishReadiness.js';
 import ReadinessMenuLink from './ReadinessMenuLink.jsx';
 import ReadinessStatusIcon from './ReadinessStatusIcon.jsx';
@@ -85,7 +86,7 @@ export default function ReadinessBlockingList({
         ))}
         {menuIssues.length > 0 && (
           <li className={styles.sectionItem}>
-            <GroupName label={t('partner.listingWizard.readiness.menuGroup')} />
+            <GroupName label={t(getOffPageGroupLabelKey(menuIssues[0]))} />
             <ul className={styles.issueList}>
               {menuIssues.map((issue) => (
                 <li key={issue.field} className={styles.issue}>

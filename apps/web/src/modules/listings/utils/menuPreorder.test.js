@@ -46,6 +46,23 @@ describe('resolveOrderableSections', () => {
     expect(sections[0].items.map((item) => item.id)).toEqual([1, 2]);
   });
 
+  test('a menu published for browsing only is never offered for pre-order', () => {
+    const menus = [
+      { ...MENUS[0], accepts_preorders: false },
+      {
+        id: 3,
+        is_active: true,
+        accepts_preorders: true,
+        sections: [{ id: 30, title: 'Desserts', items: [dish(5, '1500.00')] }],
+      },
+    ];
+    const sections = resolveOrderableSections(menus);
+    expect(sections.map((section) => section.title)).toEqual(['Desserts']);
+    expect(
+      resolveOrderableSections([{ ...MENUS[0], accepts_preorders: false }]),
+    ).toEqual([]);
+  });
+
   test('no menu at all is no sections', () => {
     expect(resolveOrderableSections(undefined)).toEqual([]);
     expect(resolveOrderableSections([])).toEqual([]);

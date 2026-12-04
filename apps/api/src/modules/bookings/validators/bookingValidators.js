@@ -16,6 +16,10 @@ import {
   MAX_PREORDER_LINES,
   MAX_PREORDER_QUANTITY,
 } from '../../../core/domain/restaurantPreorder.js';
+import {
+  MAX_CATALOG_QUANTITY,
+  MAX_CATALOG_SELECTION_LINES,
+} from '../../../core/domain/listingCatalog.js';
 
 // Structural only; whether it is a configured currency is checked against
 // `currencies` in `BookingService#createBooking` (UNKNOWN_CURRENCY).
@@ -28,6 +32,15 @@ const idParams = z.object({ id: z.coerce.number().int().positive() });
 const guestSchema = z.object({
   fullName: z.string().trim().min(1).max(255),
   documentNumber: z.string().trim().max(100).optional(),
+});
+
+// Phase B5 optional extras: catalog item ids and quantities only — title,
+// pricing basis, multiplier and price come from the listing's catalog and
+// the held booking item server-side. The per-item business limit is the
+// partner's own `max_quantity_per_booking`; this is the technical ceiling.
+const extraSelectionSchema = z.object({
+  catalogItemId: z.coerce.number().int().positive(),
+  quantity: z.coerce.number().int().min(1).max(MAX_CATALOG_QUANTITY),
 });
 
 // Restaurant menu pre-order: dish ids and portions only — every title and
@@ -98,6 +111,31 @@ const bookingItemInputSchema = z
         message: 'expectedMenuCurrency must be a 3-letter currency code.',
       })
       .optional(),
+    extraSelections: z
+      .array(extraSelectionSchema)
+      .min(1)
+      .max(MAX_CATALOG_SELECTION_LINES)
+      .refine(
+        (lines) =>
+          new Set(lines.map((line) => line.catalogItemId)).size ===
+          lines.length,
+        { message: 'extraSelections must not repeat a catalogItemId.' },
+      )
+      .optional(),
+    // The extras subtotal the customer saw — refused if a price changed since.
+    expectedExtrasSubtotalAmount: z
+      .string()
+      .regex(EXPECTED_AMOUNT_PATTERN, {
+        message:
+          'expectedExtrasSubtotalAmount must be a decimal string with exactly two decimals.',
+      })
+      .optional(),
+    expectedExtrasCurrency: z
+      .string()
+      .regex(CURRENCY_CODE_PATTERN, {
+        message: 'expectedExtrasCurrency must be a 3-letter currency code.',
+      })
+      .optional(),
   })
   .refine(
     (item) =>
@@ -107,6 +145,16 @@ const bookingItemInputSchema = z
     {
       message: 'A menu pre-order needs the subtotal the customer confirmed.',
       path: ['expectedMenuSubtotalAmount'],
+    },
+  )
+  .refine(
+    (item) =>
+      !item.extraSelections ||
+      (item.expectedExtrasSubtotalAmount !== undefined &&
+        item.expectedExtrasCurrency !== undefined),
+    {
+      message: 'Optional extras need the subtotal the customer confirmed.',
+      path: ['expectedExtrasSubtotalAmount'],
     },
   );
 
@@ -128,6 +176,9 @@ export const createBookingSchema = z.object({
     // trusted). A fixed enum, never an arbitrary ISO code; omitted means
     // "book in AMD," the same as before this pass existed.
     displayCurrencyCode: z.enum(['AMD', 'USD', 'RUB']).optional(),
+    // Phase B5: the language the customer read the optional extras in —
+    // the snapshot's titles are stored in it (else the catalog's fallback).
+    locale: z.enum(['en', 'hy', 'ru']).optional(),
   }),
 });
 

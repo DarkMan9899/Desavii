@@ -12,9 +12,9 @@ export function useCreateListingMenuSectionMutation() {
 
   return useMutation({
     mutationFn: ({ menuId, ...body }) => createListingMenuSection(menuId, body),
-    onSuccess: (_response, { listingId, locale }) => {
+    onSuccess: (_response, { listingId }) => {
       queryClient.invalidateQueries({
-        queryKey: listingKeys.menu(listingId, locale),
+        queryKey: listingKeys.menus(listingId),
       });
     },
   });

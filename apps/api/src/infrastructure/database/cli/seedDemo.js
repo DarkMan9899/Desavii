@@ -32,6 +32,8 @@ const { default: seedDemoSprintJCatalog } =
   await import('../seeds/demo/seedDemoSprintJCatalog.js');
 const { default: seedDemoListingInformationDepth } =
   await import('../seeds/demo/seedDemoListingInformationDepth.js');
+const { default: seedDemoListingCatalogs } =
+  await import('../seeds/demo/seedDemoListingCatalogs.js');
 const { default: backfillListingCoordinatesFromCity } =
   await import('../seeds/demo/backfillListingCoordinatesFromCity.js');
 const { closeMysqlPool, getMysqlPool } = await import('../mysqlPool.js');
@@ -98,6 +100,14 @@ async function main() {
   );
 
   log.info(
+    'db:seed:demo — Phase B5 listing catalogs (food & drinks, services, packages)',
+  );
+  const catalogSummary = await withTransaction(
+    (connection) => seedDemoListingCatalogs(connection),
+    { pool },
+  );
+
+  log.info(
     'db:seed:demo — backfilling listing coordinates from their city centroid',
   );
   const coordinateSummary = await withTransaction(
@@ -111,6 +121,7 @@ async function main() {
       inventorySummary,
       sprintJSummary,
       informationDepthSummary,
+      catalogSummary,
       coordinateSummary,
     },
     'db:seed:demo complete',

@@ -41,6 +41,7 @@ import BookingStatusBadge from '../BookingStatusBadge/BookingStatusBadge.jsx';
 import BookingTotal from '../BookingTotal/BookingTotal.jsx';
 import { resolvePartySize } from '../../utils/restaurantReservation.js';
 import BookingItemMenuPreorder from '../BookingItemMenuPreorder/BookingItemMenuPreorder.jsx';
+import BookingItemExtras from '../BookingItemExtras/BookingItemExtras.jsx';
 import {
   resolveDeparturePeopleKey,
   resolveDeparturePeopleCount,
@@ -368,6 +369,11 @@ export default function BookingDetailPageContent() {
                     <BookingItemMenuPreorder
                       bookingType={booking.booking_type}
                       item={item}
+                      locale={locale}
+                    />
+                    <BookingItemExtras
+                      item={item}
+                      bookingStatus={booking.status}
                       locale={locale}
                     />
                     {nights !== null && (

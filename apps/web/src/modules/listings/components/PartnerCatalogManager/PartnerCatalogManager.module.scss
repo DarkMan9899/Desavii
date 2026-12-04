@@ -1,0 +1,97 @@
+// PartnerCatalogManager — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.intro,
+.hint {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-3;
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+  color: tokens.$color-navy;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: tokens.$font-size-body-large;
+  color: tokens.$color-gray-900;
+  overflow-wrap: anywhere;
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemRow {
+  display: flex;
+  gap: tokens.$space-3;
+  padding-block: tokens.$space-3;
+  border-top: 1px solid tokens.$color-gray-200;
+}
+
+.itemEditor {
+  padding: tokens.$space-3 0;
+  border-top: 1px solid tokens.$color-gray-200;
+}
+
+.thumb {
+  flex-shrink: 0;
+  width: tokens.$space-16;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: tokens.$radius-sm;
+  object-fit: cover;
+}
+
+.itemMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: tokens.$space-2;
+  min-width: 0;
+}
+
+.itemLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+}
+
+.itemName {
+  overflow-wrap: anywhere;
+}
+
+.languageGroup {
+  min-width: 0;
+  margin: 0;
+  padding: tokens.$space-3;
+  border: 1px solid tokens.$color-gray-200;
+  border-radius: tokens.$radius-md;
+}
+
+.legend {
+  padding: 0 tokens.$space-1;
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  color: tokens.$color-navy;
+}

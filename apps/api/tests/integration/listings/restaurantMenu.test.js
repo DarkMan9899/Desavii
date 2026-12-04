@@ -213,13 +213,22 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
     menuId = res.body.data.id;
   });
 
-  test('the public GET returns the menu tree with no auth required', async () => {
+  // Phase B5: the public read never shows an empty shell — a menu without
+  // a single visible dish is not published to visitors; the owner's
+  // management read still shows it.
+  test('the public GET needs no auth and hides a menu that has no dish yet; the editor sees it', async () => {
     const res = await request(app).get(
       `/api/v1/listings/${restaurantListingId}/menu?locale=en`,
     );
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
-    expect(res.body.data[0].name).toBe('Dinner Menu');
+    expect(res.body.data).toEqual([]);
+
+    const managed = await request(app)
+      .get(`/api/v1/listings/${restaurantListingId}/menu/manage?locale=en`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(managed.status).toBe(200);
+    expect(managed.body.data).toHaveLength(1);
+    expect(managed.body.data[0].name).toBe('Dinner Menu');
   });
 
   test('the owner can add a section to the menu', async () => {
@@ -339,5 +348,147 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
       .send({ isActive: false });
     expect(res.status).toBe(200);
     expect(res.body.data.is_active).toBe(false);
+  });
+});
+
+/**
+ * Phase B5 (S1) — the restaurant menu closure: the audited defects, fixed.
+ */
+describe('Phase B5 — restaurant menu closure', () => {
+  let b5SectionId;
+  let visibleId;
+  let hiddenId;
+  let ownMediaId;
+
+  beforeAll(async () => {
+    const menu = await request(app)
+      .post(`/api/v1/listings/${restaurantListingId}/menu`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ name: 'B5 Lunch', description: 'Noon to four' });
+    const section = await request(app)
+      .post(`/api/v1/listings/menu/${menu.body.data.id}/sections`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ title: 'B5 Mains' });
+    b5SectionId = section.body.data.id;
+    const media = await request(app)
+      .post(`/api/v1/listings/${restaurantListingId}/media`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .set('Content-Type', 'image/png')
+      .send(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      );
+    ownMediaId = media.body.data.id;
+    const add = (title, extra = {}) =>
+      request(app)
+        .post(`/api/v1/listings/menu/sections/${b5SectionId}/items`)
+        .set('Authorization', `Bearer ${vendor.accessToken}`)
+        .send({ title, priceAmount: 5000, priceCurrencyCode: 'AMD', ...extra });
+    visibleId = (await add('Visible dish', { mediaId: ownMediaId })).body.data
+      .id;
+    hiddenId = (await add('Hidden dish')).body.data.id;
+    await request(app)
+      .patch(`/api/v1/listings/menu/items/${hiddenId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ isActive: false });
+  });
+
+  test('a hidden dish never leaves the server for the public (anonymous read)', async () => {
+    const res = await request(app).get(
+      `/api/v1/listings/${restaurantListingId}/menu?locale=en`,
+    );
+    const ids = res.body.data.flatMap((menu) =>
+      menu.sections.flatMap((section) => section.items.map((i) => i.id)),
+    );
+    expect(ids).toContain(visibleId);
+    expect(ids).not.toContain(hiddenId);
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+  });
+
+  test('the management read is owner-only, includes hidden dishes and is never cached', async () => {
+    const anonymous = await request(app).get(
+      `/api/v1/listings/${restaurantListingId}/menu/manage`,
+    );
+    expect(anonymous.status).toBe(401);
+    const rival = await request(app)
+      .get(`/api/v1/listings/${restaurantListingId}/menu/manage`)
+      .set('Authorization', `Bearer ${otherVendor.accessToken}`);
+    expect(rival.status).toBe(403);
+    const owner = await request(app)
+      .get(`/api/v1/listings/${restaurantListingId}/menu/manage?locale=en`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(owner.headers['cache-control']).toBe('private, no-store');
+    const ids = owner.body.data.flatMap((menu) =>
+      menu.sections.flatMap((section) => section.items.map((i) => i.id)),
+    );
+    expect(ids).toEqual(expect.arrayContaining([visibleId, hiddenId]));
+  });
+
+  test('a dish photo is the listing’s own and is served with the dish', async () => {
+    const res = await request(app).get(
+      `/api/v1/listings/${restaurantListingId}/menu?locale=en`,
+    );
+    const dish = res.body.data
+      .flatMap((menu) => menu.sections.flatMap((section) => section.items))
+      .find((i) => i.id === visibleId);
+    expect(dish.media_id).toBe(ownMediaId);
+    expect(dish.media_url).toEqual(expect.any(String));
+  });
+
+  test('another listing’s photo is refused (cross-listing / cross-tenant reference)', async () => {
+    const [[foreign]] = await pool.query(
+      `SELECT id FROM media WHERE mediable_type = 'listing' AND mediable_id <> ?
+         AND deleted_at IS NULL ORDER BY id LIMIT 1`,
+      [restaurantListingId],
+    );
+    const res = await request(app)
+      .patch(`/api/v1/listings/menu/items/${visibleId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ mediaId: foreign.id });
+    expect(res.status).toBe(422);
+    expect(res.body.error.details.map((d) => d.issue)).toContain(
+      'MEDIA_NOT_OWNED',
+    );
+  });
+
+  test('a description and a photo can be cleared (null), not silently kept', async () => {
+    const res = await request(app)
+      .patch(`/api/v1/listings/menu/items/${visibleId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ description: null, mediaId: null });
+    expect(res.status).toBe(200);
+    expect(res.body.data.description).toBeNull();
+    expect(res.body.data.media_id).toBeNull();
+    expect(res.body.data.media_url).toBeNull();
+  });
+
+  test('dishes reorder atomically; a partial order is refused', async () => {
+    const mismatch = await request(app)
+      .put(`/api/v1/listings/menu/sections/${b5SectionId}/items/order`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ orderedIds: [visibleId] });
+    expect(mismatch.status).toBe(422);
+    const ok = await request(app)
+      .put(`/api/v1/listings/menu/sections/${b5SectionId}/items/order`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({ orderedIds: [hiddenId, visibleId] });
+    expect(ok.status).toBe(204);
+    const owner = await request(app)
+      .get(`/api/v1/listings/${restaurantListingId}/menu/manage?locale=en`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    const b5Section = owner.body.data
+      .flatMap((menu) => menu.sections)
+      .find((sec) => sec.id === b5SectionId);
+    expect(b5Section.items.map((i) => i.id)).toEqual([hiddenId, visibleId]);
+  });
+
+  test('a rival owner cannot reorder another partner’s menu', async () => {
+    const res = await request(app)
+      .put(`/api/v1/listings/menu/sections/${b5SectionId}/items/order`)
+      .set('Authorization', `Bearer ${otherVendor.accessToken}`)
+      .send({ orderedIds: [visibleId, hiddenId] });
+    expect(res.status).toBe(403);
   });
 });

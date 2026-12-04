@@ -3,13 +3,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import PartnerMenuManager from './PartnerMenuManager.jsx';
-import { useListingMenuQuery } from '../../queries/useListingMenuQuery.js';
+import { useListingMenuManagementQuery } from '../../queries/useListingMenuManagementQuery.js';
 import { useCreateListingMenuMutation } from '../../mutations/useCreateListingMenuMutation.js';
 import { useUpdateListingMenuMutation } from '../../mutations/useUpdateListingMenuMutation.js';
 import { useDeleteListingMenuMutation } from '../../mutations/useDeleteListingMenuMutation.js';
 
-vi.mock('../../queries/useListingMenuQuery.js', () => ({
-  useListingMenuQuery: vi.fn(),
+vi.mock('../../queries/useListingMenuManagementQuery.js', () => ({
+  useListingMenuManagementQuery: vi.fn(),
 }));
 vi.mock('../../mutations/useCreateListingMenuMutation.js', () => ({
   useCreateListingMenuMutation: vi.fn(),
@@ -19,6 +19,19 @@ vi.mock('../../mutations/useUpdateListingMenuMutation.js', () => ({
 }));
 vi.mock('../../mutations/useDeleteListingMenuMutation.js', () => ({
   useDeleteListingMenuMutation: vi.fn(),
+}));
+// Phase B5: the dish-photo picker reads the listing's own photos.
+vi.mock('../../queries/useListingQuery.js', () => ({
+  useListingQuery: () => ({ data: { media: [] }, isPending: false }),
+}));
+// Phase B5: section/dish reordering (inert here).
+vi.mock('../../mutations/useReorderListingMenuMutation.js', () => ({
+  useReorderListingMenuMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 // MenuPanel (rendered for every real menu) owns its own section/item
 // mutations — inert here since these tests exercise the menu level only;
@@ -83,7 +96,7 @@ const EN_MENU = {
 };
 
 function mockMenusByLocale(byLocale) {
-  useListingMenuQuery.mockImplementation((_listingId, locale) => ({
+  useListingMenuManagementQuery.mockImplementation((_listingId, locale) => ({
     data: byLocale[locale] ?? [],
     isPending: false,
     isError: false,
@@ -162,9 +175,55 @@ describe('PartnerMenuManager (Pass 6, Restaurant vertical, owner issue #13)', ()
         languageCode: 'en',
         name: 'Lunch Menu',
         description: undefined,
+        acceptsPreorders: true,
       },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
+  });
+
+  test('a menu can be published for browsing only: switching pre-orders off sends acceptsPreorders false', async () => {
+    const user = userEvent.setup();
+    mockMenusByLocale({ en: [], hy: [], ru: [] });
+    renderManager('en');
+
+    await user.click(screen.getByRole('button', { name: 'Ավելացնել մենյու' }));
+    await user.type(
+      screen.getByLabelText('Մենյուի անվանում', { exact: false }),
+      'Wine list',
+    );
+    const preorders = screen.getByRole('switch', {
+      name: /նախապես պատվիրել այս մենյուի ուտեստները/,
+    });
+    expect(preorders).toBeChecked();
+    await user.click(preorders);
+    expect(preorders).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Ավելացնել մենյու' }));
+
+    expect(createMenuMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Wine list', acceptsPreorders: false }),
+      expect.any(Object),
+    );
+  });
+
+  test('a hidden menu says it is hidden, and a browsing-only menu says it takes no pre-orders', () => {
+    mockMenusByLocale({
+      en: [
+        { ...EN_MENU, is_active: false },
+        { ...EN_MENU, id: 6, name: 'Wine list', accepts_preorders: false },
+      ],
+      hy: [],
+      ru: [],
+    });
+    renderManager('en');
+
+    expect(screen.getByText('Թաքցված է հաճախորդներից')).toBeInTheDocument();
+    expect(
+      screen.getByText('Միայն դիտելու համար — առանց նախապատվերի'),
+    ).toBeInTheDocument();
+    // Never the opposite of the truth on a hidden menu.
+    expect(
+      screen.queryByText('Ակտիվ — տեսանելի հաճախորդներին'),
+    ).not.toBeInTheDocument();
   });
 
   test('an existing menu renders its real name/description and delegates sections/items to MenuPanel', () => {

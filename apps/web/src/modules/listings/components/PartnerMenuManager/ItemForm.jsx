@@ -3,10 +3,11 @@
  * currency/dietary markers, plus an edit-only active toggle (same
  * "isActive doesn't exist yet at creation" rule `MenuForm.jsx` already
  * follows — `createItemSchema` has no `isActive` field, only
- * `updateItemSchema` does). Deliberately no photo upload here yet — a
- * real per-item image is optional in the schema (`media_id` nullable)
- * and out of this pass's scope; adding it later is additive, not a
- * breaking change to this form's shape.
+ * `updateItemSchema` does).
+ *
+ * Phase B5: a dish photo is chosen from the listing's own photos
+ * (`ListingMediaPicker`); when editing, an emptied description and "No
+ * photo" are sent as `null`, which the API now clears.
  */
 
 import { useState } from 'react';
@@ -23,6 +24,7 @@ import { Button } from '@desavii/ui/components/primitives';
 import { Stack, Inline } from '@desavii/ui/components/layout';
 import { CURRENCY_CODES } from '../../constants/currencies.js';
 import { DIETARY_MARKERS } from '../../constants/dietaryMarkers.js';
+import ListingMediaPicker from '../OfferingManagement/ListingMediaPicker.jsx';
 import {
   MENU_ITEM_TITLE_MAX_LENGTH,
   MENU_ITEM_DESCRIPTION_MAX_LENGTH,
@@ -30,6 +32,7 @@ import {
 import ApiErrorAlert from '../../../../components/ApiErrorAlert/ApiErrorAlert.jsx';
 import apiErrorPropType from '../../../../components/ApiErrorAlert/apiErrorPropType.js';
 import useApiFieldErrors from '../../../../hooks/useApiFieldErrors.js';
+import { validatePriceAmount } from '../../utils/priceAmountValidation.js';
 
 const INLINE_API_PATHS = [
   'title',
@@ -38,60 +41,8 @@ const INLINE_API_PATHS = [
   'priceCurrencyCode',
 ];
 
-// Step L4.1 (brief §8, §12-13) — mirrors the backend's own
-// `decimalMoneyAmountSchema` (apps/api/src/validation/decimalMoneyAmount.js,
-// the exact schema `restaurantMenuValidators.js`'s `priceAmount` already
-// uses): nonnegative (zero allowed — unlike `BookableUnitForm`'s
-// `basePriceAmount`, which requires strictly positive), the real
-// `DECIMAL(12,2)` ceiling, at-most-2-decimal-places. `priceAmount` is
-// REQUIRED on `createItemSchema` (no `.optional()`), so a blank value is
-// its own distinct error, not silently treated as "not yet filled in."
-const PRICE_STRING_PATTERN = /^-?\d*\.?\d*$/;
-const PRICE_MAX = 9999999999.99;
-
-function validatePriceAmount(rawValue, t) {
-  const trimmed = String(rawValue ?? '').trim();
-  if (trimmed === '') {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountRequired'),
-    };
-  }
-  if (!PRICE_STRING_PATTERN.test(trimmed)) {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountInvalid'),
-    };
-  }
-  const numeric = Number(trimmed);
-  if (!Number.isFinite(numeric)) {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountInvalid'),
-    };
-  }
-  if (numeric < 0) {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountNegative'),
-    };
-  }
-  if (numeric > PRICE_MAX) {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountTooLarge'),
-    };
-  }
-  if (Math.abs(Math.round(numeric * 100) - numeric * 100) >= 1e-6) {
-    return {
-      value: undefined,
-      error: t('partner.listingMenu.priceAmountPrecision'),
-    };
-  }
-  return { value: numeric, error: undefined };
-}
-
 export default function ItemForm({
+  listingId,
   initialValues = {},
   isEditing = false,
   isSubmitting = false,
@@ -116,6 +67,7 @@ export default function ItemForm({
     initialValues.dietaryMarkers ?? [],
   );
   const [isActive, setIsActive] = useState(initialValues.isActive ?? true);
+  const [mediaId, setMediaId] = useState(initialValues.mediaId ?? null);
   // Step L4.1 (brief §8, §15-16, §22-23) — the price field's own
   // client-side validation error, shown immediately next to the field.
   const [priceError, setPriceError] = useState(undefined);
@@ -136,12 +88,17 @@ export default function ItemForm({
     setPriceError(priceValidationError);
     if (priceValidationError) return;
 
+    const trimmedDescription = description.trim();
+    // Editing: an emptied description / "No photo" clears (null); creating:
+    // nothing is sent for an empty field.
+    const emptyValue = isEditing ? null : undefined;
     onSubmit({
       title: title.trim(),
-      description: description.trim() === '' ? undefined : description.trim(),
+      description: trimmedDescription === '' ? emptyValue : trimmedDescription,
       priceAmount: parsedPrice,
       priceCurrencyCode,
       dietaryMarkers,
+      mediaId: mediaId ?? emptyValue,
       ...(isEditing ? { isActive } : {}),
     });
   }
@@ -210,6 +167,11 @@ export default function ItemForm({
           ))}
         </Inline>
       </Stack>
+      <ListingMediaPicker
+        listingId={listingId}
+        value={mediaId}
+        onChange={setMediaId}
+      />
       {isEditing && (
         <Switch
           checked={isActive}
@@ -245,12 +207,14 @@ export default function ItemForm({
 }
 
 ItemForm.propTypes = {
+  listingId: PropTypes.number.isRequired,
   initialValues: PropTypes.shape({
     title: PropTypes.string,
     description: PropTypes.string,
     priceAmount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
     priceCurrencyCode: PropTypes.string,
     dietaryMarkers: PropTypes.arrayOf(PropTypes.string),
+    mediaId: PropTypes.number,
     isActive: PropTypes.bool,
   }),
   isEditing: PropTypes.bool,

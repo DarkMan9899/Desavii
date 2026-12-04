@@ -6,6 +6,7 @@ import { isBookingPaymentRequired } from '../../../core/domain/bookingPaymentReq
 import { resolveBookingMode } from '../../../core/domain/hourlyStay.js';
 import { Money } from '../../../core/domain/money.js';
 import { PREORDER_PAYMENT } from '../../../core/domain/restaurantPreorder.js';
+import { CATALOG_SETTLEMENT } from '../../../core/domain/listingCatalog.js';
 
 /**
  * Restaurant menu pre-order (docs/BOOKING_WIDGET_REBUILD.md §5): the
@@ -41,6 +42,40 @@ function toMenuPreorderResponse(lines = []) {
     subtotal_amount: subtotal.toDecimalString(),
     currency: currencyCode,
     payment: PREORDER_PAYMENT.PAY_AT_VENUE,
+  };
+}
+
+/**
+ * Phase B5: the booking-time snapshot of every optional extra requested
+ * with this item — exactly as accepted (title, basis, multiplier, line
+ * total), never re-read from today's catalog. Requested, settled at the
+ * venue and subject to partner confirmation: never part of the booking
+ * total, never a payment. `null` when the item has none.
+ */
+function toExtrasResponse(lines = []) {
+  if (lines.length === 0) return null;
+  const { currencyCode } = lines[0];
+  const subtotal = lines.reduce(
+    (sum, line) =>
+      sum.add(Money.fromDecimalString(line.lineTotalAmount, currencyCode)),
+    Money.zero(currencyCode),
+  );
+  return {
+    lines: lines.map((line) => ({
+      catalog_item_id: line.catalogItemId,
+      offering_type: line.offeringType,
+      title: line.title,
+      section_title: line.sectionTitle,
+      language_code: line.languageCode,
+      pricing_basis: line.pricingBasis,
+      quantity: line.quantity,
+      multiplier: line.multiplier,
+      unit_price_amount: line.unitPriceAmount,
+      line_total_amount: line.lineTotalAmount,
+    })),
+    subtotal_amount: subtotal.toDecimalString(),
+    currency: currencyCode,
+    payment: CATALOG_SETTLEMENT.PAY_AT_VENUE,
   };
 }
 
@@ -91,6 +126,7 @@ function toBookingItemResponse(item) {
       document_number: guest.documentNumber,
     })),
     menu_preorder: toMenuPreorderResponse(item.menuSelections),
+    extras: toExtrasResponse(item.catalogSelections),
   };
 }
 

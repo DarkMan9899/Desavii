@@ -1243,6 +1243,41 @@ A moderator's `APPROVED` decision (`PATCH /listings/admin/:id/moderation-status`
 
 `GET /listings/:id` in its management shape (owner, assigned manager, staff) and `GET /listings/:id/completeness` respond with `Cache-Control: private, no-store` and `Vary: Authorization`.
 
+### 38.4 Implemented contract — menus and the listing catalog (Phase B5)
+
+Restaurant menu (existing routes, Phase B5 changes):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/listings/{id}/menu?locale=` | Public; **active menus and active dishes only**, empty sections/menus dropped; items carry `media_url`/`media_thumbnail_url` (the listing's own photos only); `Cache-Control: private, no-cache` |
+| GET | `/listings/{id}/menu/manage?locale=` | Owner / assigned Manager / `listing.update`; everything incl. hidden; `private, no-store` |
+| PUT | `/listings/menu/{menuId}/sections/order` | `{ orderedIds }` — every section of the menu once (`422 REORDER_MISMATCH`) |
+| PUT | `/listings/menu/sections/{sectionId}/items/order` | `{ orderedIds }` — every dish of the section once |
+| PATCH | `/listings/menu/items/{itemId}` | `description: null` / `mediaId: null` now clear; `mediaId` must be this listing's photo (`422 MEDIA_NOT_OWNED`) |
+| POST / PATCH | `/listings/{id}/menu`, `/listings/menu/{menuId}` | Optional `acceptsPreorders` (boolean, default `true`; migration 0059). `false` publishes the menu for browsing only: it stays in the public read, every menu object carries `accepts_preorders`, and `POST /bookings` refuses its dishes with `422 MENU_ITEM_UNAVAILABLE`. A table reservation without a pre-order is unaffected |
+
+Listing catalog (non-restaurant listings; migration 0058):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/listings/{id}/catalog?locale=` | Public (published, or the owner's preview); `{ settlement: "PAY_AT_VENUE", sections: [{ id, offering_type, title, title_language_code, items: [{ id, title, description, content_language_code, price_amount (null = display-only), price_currency_code, pricing_basis, is_preorderable, max_quantity_per_booking, is_available, media_url, media_thumbnail_url, dietary_markers }] }] }`; visible content only, no empty section; `private, no-cache` |
+| GET | `/listings/{id}/catalog/manage` | Owner / assigned Manager / `listing.update`; `{ listing_type, offering_types, pricing_bases, sections }` with every translation; `private, no-store` |
+| POST | `/listings/{id}/catalog/sections` | `{ offeringType: FOOD_BEVERAGE\|SERVICE\|PACKAGE, isActive?, translations: { en?, hy?, ru?: { title } } }` |
+| PATCH / DELETE | `/listings/catalog/sections/{sectionId}` | `translations` entries upsert, `null` removes (one must remain); delete only when empty (`409 SECTION_HAS_ITEMS`) |
+| PUT | `/listings/{id}/catalog/sections/order` | `{ orderedIds }` |
+| POST | `/listings/catalog/sections/{sectionId}/items` | `{ translations: { lang: { title, description? } }, priceAmount?, priceCurrencyCode?, pricingBasis?, isPreorderable?, maxQuantityPerBooking? (1–500), mediaId?, dietaryMarkers?, isActive?, isAvailable? }` |
+| PATCH / DELETE | `/listings/catalog/items/{itemId}` | `undefined` keeps, `null` clears; hard delete keeps booking snapshots |
+| PUT | `/listings/catalog/sections/{sectionId}/items/order` | `{ orderedIds }` |
+
+Every write: authorization as above, the Phase A1 under-review lock
+(`409 LISTING_UNDER_REVIEW`), and `422` issues `CATALOG_NOT_SUPPORTED`
+(restaurant), `OFFERING_TYPE_NOT_ALLOWED`, `PRICING_BASIS_NOT_ALLOWED`,
+`EXTRA_PRICE_REQUIRED` (pre-orderable without a price; 0 is free),
+`DIETARY_MARKERS_NOT_APPLICABLE` (non-food), `MEDIA_NOT_OWNED`,
+`TRANSLATION_REQUIRED`, `CURRENCY_REQUIRED`, `UNKNOWN_CURRENCY`. Readiness
+(§38.3) adds `EXTRA_PRICE_INVALID` (section `catalog`) for a visible
+pre-orderable item with an unusable price; the catalog itself is optional.
+
 ## 39. Properties
 
 Base path: `/api/v1/properties`. A convenience, read-only aggregation over
@@ -1593,7 +1628,7 @@ paid at the restaurant and never charged on the platform:
 
 | Field | Rule (`422` when broken) |
 |---|---|
-| `items[].menuSelections` | optional; 1–30 lines of `{ menuItemId: positive int, quantity: int 1–20 }`, no dish twice |
+| `items[].menuSelections` | optional; 1–30 lines of `{ menuItemId: positive int, quantity: int 1–500 }`, no dish twice (Phase B5: 500 is a technical ceiling; the restaurant confirms what it can serve) |
 | `items[].expectedMenuSubtotalAmount` | required with `menuSelections`; the two-decimal string the customer saw |
 | `items[].expectedMenuCurrency` | required with `menuSelections`; 3-letter code |
 
@@ -1618,6 +1653,42 @@ The booking's total is unchanged (a free reservation stays `0.00`,
 is deleted), title, section_title, language_code, quantity,
 unit_price_amount, line_total_amount }], subtotal_amount, currency,
 payment: "PAY_AT_VENUE" }` — an immutable snapshot taken at booking time.
+
+**Optional extras (Phase B5, docs/MENU_SERVICE_CATALOG_EXCELLENCE.md):** an
+item of any non-restaurant listing may request items of the listing's own
+catalog (§38.4), settled at the venue and subject to the partner's
+confirmation — never charged on the platform:
+
+| Field | Rule (`422` when broken) |
+|---|---|
+| `items[].extraSelections` | optional; 1–30 lines of `{ catalogItemId: positive int, quantity: int 1–500 }`, no item twice |
+| `items[].expectedExtrasSubtotalAmount` | required with `extraSelections`; the two-decimal string the customer saw |
+| `items[].expectedExtrasCurrency` | required with `extraSelections`; 3-letter code |
+| `locale` (top level) | optional `en`/`hy`/`ru`; the language the snapshot titles are stored in |
+
+Each line is priced on the server: `unit price × quantity × multiplier`, the
+multiplier being 1 (per item / per booking), the people (per person — a
+departure's held seats), the checkout-exclusive nights (per night), people ×
+nights, or the inclusive calendar rental days (per day). Per booking / per
+person / per person per night fix the quantity at 1.
+
+- `422 EXTRAS_NOT_SUPPORTED` — a restaurant table (its dishes are its pre-order).
+- `422 EXTRA_UNAVAILABLE` (`catalogItemId` per detail) — display-only,
+  hidden, paused, unpriced or another listing's item.
+- `422 EXTRA_QUANTITY_INVALID` — above the partner's per-booking limit, or
+  more than 1 on a fixed basis.
+- `422 EXTRA_NOT_APPLICABLE` / `EXTRA_GUEST_COUNT_REQUIRED` — the basis does
+  not apply to this booking, or a per-person basis without `guestCount`.
+- `422 EXTRA_CURRENCY_MISMATCH` — items in different currencies.
+- `409 EXTRAS_PRICE_CHANGED` — `details` is `{ lines: [{ catalog_item_id,
+  title, pricing_basis, quantity, multiplier, unit_price_amount,
+  line_total_amount, currency }], subtotal_amount, currency }`; holds stay.
+
+The booking total is unchanged. Every booking item response gains `extras` —
+`null`, or `{ lines: [{ catalog_item_id (null once deleted), offering_type,
+title, section_title, language_code, pricing_basis, quantity, multiplier,
+unit_price_amount, line_total_amount }], subtotal_amount, currency,
+payment: "PAY_AT_VENUE" }` — an immutable booking-time snapshot.
 
 **One hold, one winner (Step L6.2H4):** booking conversion, customer release
 (`DELETE /booking-holds`) and the expiry sweep each row-lock the hold rows

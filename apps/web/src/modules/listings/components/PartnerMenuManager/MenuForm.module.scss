@@ -1,0 +1,11 @@
+// MenuForm — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+// The pre-order switch's explanation, under the switch.
+.hint {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+}

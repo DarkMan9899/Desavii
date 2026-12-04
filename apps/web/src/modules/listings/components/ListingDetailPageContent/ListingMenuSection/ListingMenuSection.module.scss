@@ -1,4 +1,5 @@
-// ListingMenuSection — tokens only, consumed from @desavii/ui.
+// ListingMenuSection — tokens only, consumed from @desavii/ui. The sections
+// and dishes themselves use the shared OfferingCatalog styles (Phase B5).
 
 @use 'tokens' as tokens;
 
@@ -6,6 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: tokens.$space-4;
+  min-width: 0;
 }
 
 .menuHeader {
@@ -15,6 +17,7 @@
 }
 
 .menuName {
+  margin: 0;
   font-family: tokens.$font-display;
   font-size: tokens.$font-size-h4;
   line-height: tokens.$line-height-h4;
@@ -23,71 +26,7 @@
 }
 
 .menuDescription {
-  font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: tokens.$space-3;
-}
-
-.sectionTitle {
-  font-size: tokens.$font-size-micro;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  // The strong gold: small text on white needs 4.5:1 (WCAG AA); the plain
-  // gold reads 2.4:1.
-  color: tokens.$color-gold-strong;
-}
-
-.itemList {
-  display: flex;
-  flex-direction: column;
-  gap: tokens.$space-4;
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item {
-  padding-block-end: tokens.$space-4;
-  border-bottom: 1px solid tokens.$color-gray-200;
-
-  &:last-child {
-    padding-block-end: 0;
-    border-bottom: none;
-  }
-}
-
-.itemHeader {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: tokens.$space-3;
-}
-
-.itemTitle {
-  font-weight: 600;
-  color: tokens.$color-gray-900;
-}
-
-.itemPrice {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.itemDescription {
-  margin-block-start: tokens.$space-1;
   font-size: tokens.$font-size-small;
   color: tokens.$color-gray-600;
-}
-
-.itemMarkers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: tokens.$space-1;
-  margin-block-start: tokens.$space-2;
 }

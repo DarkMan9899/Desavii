@@ -55,9 +55,19 @@ export function getReadinessStepId(issue) {
   );
 }
 
-/** A readiness item managed on the restaurant's own menu page. */
+/**
+ * A readiness item managed on its own page rather than a wizard step: a
+ * restaurant's menu, or (Phase B5) any other listing's catalog.
+ */
 export function isMenuReadinessItem(item) {
-  return item.section === 'menu';
+  return item.section === 'menu' || item.section === 'catalog';
+}
+
+/** The group name of such an item: the restaurant's menu, or the catalog. */
+export function getOffPageGroupLabelKey(item) {
+  return item?.section === 'catalog'
+    ? 'partner.listingWizard.readiness.catalogGroup'
+    : 'partner.listingWizard.readiness.menuGroup';
 }
 
 /**

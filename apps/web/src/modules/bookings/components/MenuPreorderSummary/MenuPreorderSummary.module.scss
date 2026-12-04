@@ -73,3 +73,9 @@
   line-height: tokens.$line-height-small;
   color: tokens.$color-success-strong;
 }
+
+// Phase B5: how an extra's amount was counted ("× 3 nights").
+.lineDetail {
+  font-size: tokens.$font-size-micro;
+  color: tokens.$color-gray-600;
+}

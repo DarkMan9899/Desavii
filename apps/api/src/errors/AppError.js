@@ -106,6 +106,19 @@ export class MenuPriceChangedError extends AppError {
   }
 }
 
+/**
+ * Phase B5: the optional extras' prices changed since the customer saw
+ * them — the current lines ride along so they can be accepted explicitly.
+ */
+export class ExtrasPriceChangedError extends AppError {
+  constructor(
+    details,
+    message = 'The prices of your optional selections changed while you were booking.',
+  ) {
+    super(message, { code: 'EXTRAS_PRICE_CHANGED', httpStatus: 409, details });
+  }
+}
+
 export class LockedError extends AppError {
   constructor(
     message = 'This account is temporarily locked. Please try again later.',

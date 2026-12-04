@@ -40,6 +40,7 @@ import { isoDateSchema } from '../../../validation/isoDate.js';
 import { isValidListingStatusTransition } from '../../../core/domain/listingStatusTransitions.js';
 import { resolveModerationDecision } from '../../../core/domain/listingModerationDecisions.js';
 import { deriveListingTypeCodeFromCategorySlug } from '../../../core/domain/categoryListingTypeMapping.js';
+import { getCatalogApplicability } from '../../../core/domain/listingCatalog.js';
 import { acceptsGuestNotes } from '../../../core/domain/listingGuestNotes.js';
 import {
   hasAttributeValue,
@@ -228,6 +229,8 @@ export class ListingService {
 
   #restaurantMenuRepository;
 
+  #listingCatalogRepository;
+
   /**
    * Not wired until `routes/v1.js` calls `setBookableUnitReader` once both
    * this container and Availability's exist, since `AvailabilityService`
@@ -243,6 +246,8 @@ export class ListingService {
     listingRepository,
     listingMetadataRepository,
     restaurantMenuRepository = null,
+    // Phase B5: the catalog's pre-order price counts, for readiness only.
+    listingCatalogRepository = null,
     storageProvider,
     auditLogger,
     permissionResolver,
@@ -251,6 +256,7 @@ export class ListingService {
     this.#listingRepository = listingRepository;
     this.#listingMetadataRepository = listingMetadataRepository;
     this.#restaurantMenuRepository = restaurantMenuRepository;
+    this.#listingCatalogRepository = listingCatalogRepository;
     this.#storageProvider = storageProvider;
     this.#auditLogger = auditLogger;
     this.#permissionResolver = permissionResolver;
@@ -1988,6 +1994,14 @@ export class ListingService {
             connection,
           )
         : null;
+    const catalogOfferings =
+      getCatalogApplicability(listing.listingTypeCode) &&
+      this.#listingCatalogRepository
+        ? await this.#listingCatalogRepository.countPreorderablePrices(
+            listing.id,
+            connection,
+          )
+        : null;
     return evaluateListingReadiness(listing, {
       attributeDefinitions: metadata.attributes,
       policyDefinitions: metadata.policies,
@@ -1995,6 +2009,7 @@ export class ListingService {
       // Unwired unit reader (a unit-test environment): skip the unit rule.
       hasBookableUnit: units === null ? true : undefined,
       menuDishes,
+      catalogOfferings,
       publicationPeriodDays,
       checkPublicationPeriod,
     });

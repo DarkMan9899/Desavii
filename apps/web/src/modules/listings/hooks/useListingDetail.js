@@ -7,7 +7,7 @@
  * for a visitor), its category metadata, the category list (shared cache),
  * its bookable units (shared with the rooms section and the reservation
  * panel — one request), its opening hours and, for a restaurant only, its
- * menu. Nothing else is fetched here; sections that need more (reviews,
+ * menu; for every other listing, its catalog (Phase B5). Nothing else is fetched here; sections that need more (reviews,
  * availability, related listings) fetch their own data when they render.
  *
  * Truthfulness: the rating and the top features use the exact rules every
@@ -24,6 +24,8 @@ import { useListingCategoriesQuery } from '../queries/useListingCategoriesQuery.
 import { useListingBookableUnitsQuery } from '../queries/useListingBookableUnitsQuery.js';
 import { useListingMenuQuery } from '../queries/useListingMenuQuery.js';
 import { useListingOpeningHoursQuery } from '../queries/useListingOpeningHoursQuery.js';
+import { useListingCatalogQuery } from '../queries/useListingCatalogQuery.js';
+import { groupCatalogSections } from '../utils/listingCatalog.js';
 import getLocalizedTranslation from '../utils/getLocalizedTranslation.js';
 import getLocalizedItems from '../utils/getLocalizedItems.js';
 import { resolveInitialReservationState } from '../utils/reservationSearchContext.js';
@@ -57,6 +59,13 @@ export default function useListingDetail(idOrSlug, locale) {
     locale,
   );
   const { data: weeklyHours } = useListingOpeningHoursQuery(listing?.id);
+  // Phase B5: a restaurant's offerings are its menu; every other listing
+  // may publish a catalog (food & drinks, services, packages).
+  const { data: catalog } = useListingCatalogQuery(
+    listing && listing.listing_type !== 'RESTAURANT' ? listing.id : undefined,
+    locale,
+  );
+  const catalogSections = catalog?.sections ?? [];
 
   // The ONE room selection and stay range the rooms section, the
   // reservation panel and the mobile bar render against — seeded from the
@@ -121,6 +130,7 @@ export default function useListingDetail(idOrSlug, locale) {
     description,
     units,
     menus,
+    catalogGroups: groupCatalogSections(catalogSections),
     weeklyHours,
     factGroups,
     rules,
@@ -142,6 +152,8 @@ export default function useListingDetail(idOrSlug, locale) {
     categoryVisualKey,
     metadata,
     menus: menus ?? [],
+    catalogSections,
+    catalogGroups: groupCatalogSections(catalogSections),
     weeklyHours: weeklyHours ?? [],
     keyFacts,
     factGroups,

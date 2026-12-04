@@ -23,6 +23,7 @@ import {
   getReadinessIssueMessage,
   getReadinessStepId,
   isMenuReadinessItem,
+  getOffPageGroupLabelKey,
 } from '../../utils/publishReadiness.js';
 import ReadinessBlockingList from './ReadinessBlockingList.jsx';
 import ReadinessMenuLink from './ReadinessMenuLink.jsx';
@@ -47,7 +48,7 @@ export default function ListingCompletenessWidget({
     t(steps.find((step) => step.id === stepId)?.labelKey ?? '');
   const sectionLabel = (item) =>
     isMenuReadinessItem(item)
-      ? t('partner.listingWizard.readiness.menuGroup')
+      ? t(getOffPageGroupLabelKey(item))
       : stepLabel(getReadinessStepId(item));
   const issueSteps = steps.filter(
     (step) => readiness.issuesByStepId[step.id]?.length,

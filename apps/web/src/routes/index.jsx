@@ -124,6 +124,9 @@ const PartnerListingRoomsPage = lazy(
 const PartnerListingMenuPage = lazy(
   () => import('../pages/partner/PartnerListingMenuPage.jsx'),
 );
+const PartnerListingCatalogPage = lazy(
+  () => import('../pages/partner/PartnerListingCatalogPage.jsx'),
+);
 const PartnerListingOpeningHoursPage = lazy(
   () => import('../pages/partner/PartnerListingOpeningHoursPage.jsx'),
 );
@@ -183,6 +186,9 @@ const ManagerListingRoomsPage = lazy(
 );
 const ManagerListingMenuPage = lazy(
   () => import('../pages/manager/ManagerListingMenuPage.jsx'),
+);
+const ManagerListingCatalogPage = lazy(
+  () => import('../pages/manager/ManagerListingCatalogPage.jsx'),
 );
 const ManagerListingOpeningHoursPage = lazy(
   () => import('../pages/manager/ManagerListingOpeningHoursPage.jsx'),
@@ -575,6 +581,10 @@ export default function AppRoutes() {
                 element={<PartnerListingMenuPage />}
               />
               <Route
+                path="partner/listings/:id/catalog"
+                element={<PartnerListingCatalogPage />}
+              />
+              <Route
                 path="partner/listings/:id/opening-hours"
                 element={<PartnerListingOpeningHoursPage />}
               />
@@ -665,6 +675,10 @@ export default function AppRoutes() {
               <Route
                 path="manager/listings/:id/menu"
                 element={<ManagerListingMenuPage />}
+              />
+              <Route
+                path="manager/listings/:id/catalog"
+                element={<ManagerListingCatalogPage />}
               />
               <Route
                 path="manager/listings/:id/opening-hours"

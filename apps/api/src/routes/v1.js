@@ -170,6 +170,7 @@ export default function createV1Router({
     // (brief §30 — a client-supplied FX rate is never trusted).
     exchangeRateService: fxContainer.exchangeRateService,
     restaurantMenuService: listingsContainer.restaurantMenuService,
+    listingCatalogService: listingsContainer.listingCatalogService,
     permissionResolver,
     auditLogger,
     eventBus,
@@ -312,6 +313,7 @@ export default function createV1Router({
     createListingRoutes({
       listingController: listingsContainer.listingController,
       restaurantMenuController: listingsContainer.restaurantMenuController,
+      listingCatalogController: listingsContainer.listingCatalogController,
       openingHoursController: listingsContainer.openingHoursController,
       guards,
     }),

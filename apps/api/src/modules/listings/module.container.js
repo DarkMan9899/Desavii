@@ -18,6 +18,9 @@ import { OpeningHoursService } from './services/openingHoursService.js';
 import { createListingController } from './controllers/listingController.js';
 import { createRestaurantMenuController } from './controllers/restaurantMenuController.js';
 import { createOpeningHoursController } from './controllers/openingHoursController.js';
+import { MySqlListingCatalogRepository } from './repositories/mysqlListingCatalogRepository.js';
+import { ListingCatalogService } from './services/listingCatalogService.js';
+import { createListingCatalogController } from './controllers/listingCatalogController.js';
 import { createStorageProvider } from '../../infrastructure/storage/createStorageProvider.js';
 
 export default function createListingsContainer({
@@ -30,11 +33,13 @@ export default function createListingsContainer({
   const restaurantMenuRepository = new MySqlRestaurantMenuRepository();
   const openingHoursRepository = new MySqlOpeningHoursRepository();
   const storageProvider = createStorageProvider();
+  const listingCatalogRepository = new MySqlListingCatalogRepository();
 
   const listingService = new ListingService({
     listingRepository,
     listingMetadataRepository,
     restaurantMenuRepository,
+    listingCatalogRepository,
     storageProvider,
     auditLogger,
     permissionResolver,
@@ -49,6 +54,14 @@ export default function createListingsContainer({
     listingService,
     permissionResolver,
   });
+  const listingCatalogService = new ListingCatalogService({
+    listingCatalogRepository,
+    listingRepository,
+    listingService,
+  });
+  const listingCatalogController = createListingCatalogController(
+    listingCatalogService,
+  );
   const openingHoursService = new OpeningHoursService({
     openingHoursRepository,
     listingRepository,
@@ -77,5 +90,8 @@ export default function createListingsContainer({
     listingController,
     restaurantMenuController,
     openingHoursController,
+    listingCatalogRepository,
+    listingCatalogService,
+    listingCatalogController,
   };
 }

@@ -24,8 +24,29 @@ import { isPartnerOwner } from '../../../infrastructure/database/repositories/pa
 import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { resolveLocaleIds } from '../../../infrastructure/database/repositories/languageRepository.js';
+import { withTransaction } from '../../../infrastructure/database/transaction.js';
 
 const MANAGER_ALLOWED_PERMISSION_KEYS = new Set(['listing.update']);
+
+/** Phase B5: `undefined` keeps a stored value, `null` clears it. */
+function keepOrClear(value, current) {
+  return value === undefined ? current : value;
+}
+
+/** A reorder must name exactly the current ids, each once. */
+function assertSameIds(existing, ordered) {
+  const unique = new Set(ordered);
+  const matches =
+    unique.size === ordered.length &&
+    ordered.length === existing.length &&
+    existing.every((id) => unique.has(id));
+  if (!matches) {
+    throw new ValidationError(
+      'The new order must list every current entry exactly once.',
+      [{ field: 'ordered_ids', issue: 'REORDER_MISMATCH' }],
+    );
+  }
+}
 
 export class RestaurantMenuService {
   #restaurantMenuRepository;
@@ -103,6 +124,20 @@ export class RestaurantMenuService {
     return item;
   }
 
+  /**
+   * Phase B5: a dish photo must be one of this restaurant listing's own
+   * photos — never another listing's or another partner's media.
+   */
+  async #assertListingMedia(mediaId, listingId) {
+    if (mediaId === null || mediaId === undefined) return;
+    const media = await this.#listingRepository.findMediaById(mediaId);
+    if (!media || Number(media.mediableId) !== Number(listingId)) {
+      throw new ValidationError("Choose one of this listing's own photos.", [
+        { field: 'media_id', issue: 'MEDIA_NOT_OWNED' },
+      ]);
+    }
+  }
+
   async #resolveCurrencyOrThrow(currencyCode) {
     const currency = await findCurrencyByCode(currencyCode);
     if (!currency) {
@@ -142,12 +177,61 @@ export class RestaurantMenuService {
     return new Map(items.map((item) => [item.id, item]));
   }
 
+  /**
+   * Phase B5: the PUBLIC read returns active menus and active dishes only
+   * (never a hidden dish or its price), with empty sections dropped. The
+   * Partner editor reads `getMenusForManagement` instead.
+   */
   async getMenusForListing(principal, listingId, localeCode) {
     await this.#listingService.getListing(principal, listingId);
     const { localeId } = await resolveLocaleIds(localeCode);
     return this.#restaurantMenuRepository.listMenuTreeForListing(
       listingId,
       localeId,
+      { visibleOnly: true },
+    );
+  }
+
+  /** Phase B5: the full tree (hidden menus/dishes included), owner-gated. */
+  async getMenusForManagement(principal, listingId, localeCode) {
+    const listing = await this.#getListingOrThrow(listingId);
+    await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    const { localeId } = await resolveLocaleIds(localeCode);
+    return this.#restaurantMenuRepository.listMenuTreeForListing(
+      listingId,
+      localeId,
+      { visibleOnly: false },
+    );
+  }
+
+  /** Phase B5: a menu's sections in a new order, atomically. */
+  async reorderSections(principal, menuId, orderedIds) {
+    const menu = await this.#getMenuOrThrow(menuId);
+    const listing = await this.#getListingOrThrow(menu.listingId);
+    await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
+    assertSameIds(
+      await this.#restaurantMenuRepository.listSectionIdsForMenu(menuId),
+      orderedIds,
+    );
+    await withTransaction((connection) =>
+      this.#restaurantMenuRepository.reorderSections(orderedIds, connection),
+    );
+  }
+
+  /** Phase B5: a section's dishes in a new order, atomically. */
+  async reorderItems(principal, sectionId, orderedIds) {
+    const section = await this.#getSectionOrThrow(sectionId);
+    const menu = await this.#getMenuOrThrow(section.menuId);
+    const listing = await this.#getListingOrThrow(menu.listingId);
+    await this.#assertOwnerOrPermission(principal, listing.partnerId);
+    this.#listingService.assertNotUnderReview(listing);
+    assertSameIds(
+      await this.#restaurantMenuRepository.listItemIdsForSection(sectionId),
+      orderedIds,
+    );
+    await withTransaction((connection) =>
+      this.#restaurantMenuRepository.reorderItems(orderedIds, connection),
     );
   }
 
@@ -166,6 +250,9 @@ export class RestaurantMenuService {
       languageId: localeId,
       name: input.name,
       description: input.description,
+      // Phase B5 closure: a new menu accepts pre-orders unless the
+      // restaurant publishes it for browsing only.
+      acceptsPreorders: input.acceptsPreorders ?? true,
       sortOrder: input.sortOrder ?? 0,
       userId: principal.userId,
     });
@@ -178,8 +265,9 @@ export class RestaurantMenuService {
     this.#listingService.assertNotUnderReview(listing);
     return this.#restaurantMenuRepository.updateMenu(menuId, {
       name: input.name ?? menu.name,
-      description: input.description ?? menu.description,
+      description: keepOrClear(input.description, menu.description),
       isActive: input.isActive ?? menu.isActive,
+      acceptsPreorders: input.acceptsPreorders ?? menu.acceptsPreorders,
       sortOrder: input.sortOrder ?? menu.sortOrder,
       userId: principal.userId,
     });
@@ -250,6 +338,7 @@ export class RestaurantMenuService {
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
     this.#listingService.assertNotUnderReview(listing);
+    await this.#assertListingMedia(input.mediaId, listing.id);
     const currency = await this.#resolveCurrencyOrThrow(
       input.priceCurrencyCode,
     );
@@ -273,15 +362,16 @@ export class RestaurantMenuService {
     const listing = await this.#getListingOrThrow(menu.listingId);
     await this.#assertOwnerOrPermission(principal, listing.partnerId);
     this.#listingService.assertNotUnderReview(listing);
+    await this.#assertListingMedia(input.mediaId, listing.id);
     const currency = input.priceCurrencyCode
       ? await this.#resolveCurrencyOrThrow(input.priceCurrencyCode)
       : null;
     return this.#restaurantMenuRepository.updateItem(itemId, {
       title: input.title ?? item.title,
-      description: input.description ?? item.description,
+      description: keepOrClear(input.description, item.description),
       priceAmount: input.priceAmount ?? item.priceAmount,
       priceCurrencyId: currency ? currency.id : item.priceCurrencyId,
-      mediaId: input.mediaId ?? item.mediaId,
+      mediaId: keepOrClear(input.mediaId, item.mediaId),
       dietaryMarkers: input.dietaryMarkers ?? item.dietaryMarkers,
       isActive: input.isActive ?? item.isActive,
       sortOrder: input.sortOrder ?? item.sortOrder,

@@ -108,12 +108,22 @@ const listingKeys = {
   ],
   // Pass 3 remediation (Restaurant vertical): the public+Partner-authoring
   // menu tree read, one language at a time.
-  menu: (listingId, locale) => [
-    ...listingKeys.details(),
-    listingId,
-    'menu',
+  menu: (listingId, locale) => [...listingKeys.menus(listingId), { locale }],
+  // Phase B5: every menu read of one listing (public and management) — the
+  // prefix every menu mutation invalidates, so both refresh together.
+  menus: (listingId) => [...listingKeys.details(), listingId, 'menu'],
+  menuManage: (listingId, locale) => [
+    ...listingKeys.menus(listingId),
+    'manage',
     { locale },
   ],
+  // Phase B5: the listing catalog — public (per locale) and management.
+  catalogs: (listingId) => [...listingKeys.details(), listingId, 'catalog'],
+  catalog: (listingId, locale) => [
+    ...listingKeys.catalogs(listingId),
+    { locale },
+  ],
+  catalogManage: (listingId) => [...listingKeys.catalogs(listingId), 'manage'],
   // Pass 6 (Restaurant vertical): the public+Partner-authoring weekly
   // opening-hours read — no locale segment, unlike `menu` above, since the
   // wire shape (day_of_week/opens_at/closes_at) has no language content.

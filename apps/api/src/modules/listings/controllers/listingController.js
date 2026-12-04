@@ -31,15 +31,7 @@ import {
 // #getModerationHistory`). No second DTO for the same row shape.
 import { toAuditLogResponse } from '../../admin/dto/auditLogDto.js';
 
-/**
- * Phase A1 — a per-user response (management data, readiness) that no
- * shared cache (Cloudflare, Nginx, a corporate proxy) may store or serve to
- * anyone else: `private, no-store`, varying on the credential.
- */
-function setPrivateNoStore(res) {
-  res.set('Cache-Control', 'private, no-store');
-  res.vary('Authorization');
-}
+import { setPrivateNoStore } from './cacheHeaders.js';
 
 export function createListingController(
   listingService,

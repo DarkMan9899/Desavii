@@ -23,6 +23,7 @@ function toMenuDomain(row) {
     name: row.name,
     description: row.description,
     isActive: Boolean(row.is_active),
+    acceptsPreorders: Boolean(row.accepts_preorders),
     sortOrder: row.sort_order,
   };
 }
@@ -46,11 +47,29 @@ function toItemDomain(row) {
     priceCurrencyId: row.price_currency_id,
     priceCurrencyCode: row.price_currency_code,
     mediaId: row.media_id,
+    mediaUrl: row.media_url ?? null,
+    mediaThumbnailUrl: row.media_thumbnail_url ?? null,
     dietaryMarkers: row.dietary_markers ?? [],
     isActive: Boolean(row.is_active),
     sortOrder: row.sort_order,
   };
 }
+
+// Phase B5: a dish photo is only ever one of the restaurant listing's own,
+// non-deleted media — joined through the menu, so a stale or foreign
+// `media_id` can never surface another listing's image.
+const ITEM_SELECT = `
+  SELECT rmi.id, rmi.section_id, rmi.title, rmi.description,
+         rmi.price_amount, rmi.price_currency_id, cur.code AS price_currency_code,
+         rmi.media_id, m.url AS media_url, m.thumbnail_url AS media_thumbnail_url,
+         rmi.dietary_markers, rmi.is_active, rmi.sort_order
+  FROM restaurant_menu_items rmi
+  JOIN currencies cur ON cur.id = rmi.price_currency_id
+  JOIN restaurant_menu_sections rms ON rms.id = rmi.section_id
+  JOIN restaurant_menus rm ON rm.id = rms.menu_id
+  LEFT JOIN media m
+    ON m.id = rmi.media_id AND m.mediable_type = 'listing'
+    AND m.mediable_id = rm.listing_id AND m.deleted_at IS NULL`;
 
 export class MySqlRestaurantMenuRepository {
   #pool;
@@ -59,14 +78,26 @@ export class MySqlRestaurantMenuRepository {
     this.#pool = pool;
   }
 
-  /** Full menu tree (menus -> sections -> items) for a listing, one language. */
-  async listMenuTreeForListing(listingId, languageId, connection = this.#pool) {
+  /**
+   * Full menu tree (menus -> sections -> items) for a listing, one language.
+   * Phase B5: `visibleOnly` (the public read) returns active menus and
+   * active dishes only — a dish the partner hid never leaves the server for
+   * the public. The management read passes `false` and sees everything.
+   */
+  async listMenuTreeForListing(
+    listingId,
+    languageId,
+    { visibleOnly = false } = {},
+    connection = this.#pool,
+  ) {
     const [menuRows] = await connection.query(
       `SELECT rm.id, rm.listing_id, rm.language_id, lang.code AS language_code,
-              rm.name, rm.description, rm.is_active, rm.sort_order
+              rm.name, rm.description, rm.is_active, rm.accepts_preorders,
+              rm.sort_order
        FROM restaurant_menus rm
        JOIN languages lang ON lang.id = rm.language_id
        WHERE rm.listing_id = ? AND rm.language_id = ?
+         ${visibleOnly ? 'AND rm.is_active = 1' : ''}
        ORDER BY rm.sort_order ASC, rm.id ASC`,
       [listingId, languageId],
     );
@@ -85,19 +116,15 @@ export class MySqlRestaurantMenuRepository {
     let items = [];
     if (sectionIds.length > 0) {
       const [itemRows] = await connection.query(
-        `SELECT rmi.id, rmi.section_id, rmi.title, rmi.description,
-                rmi.price_amount, rmi.price_currency_id, cur.code AS price_currency_code,
-                rmi.media_id, rmi.dietary_markers, rmi.is_active, rmi.sort_order
-         FROM restaurant_menu_items rmi
-         JOIN currencies cur ON cur.id = rmi.price_currency_id
-         WHERE rmi.section_id IN (?)
+        `${ITEM_SELECT}
+         WHERE rmi.section_id IN (?) ${visibleOnly ? 'AND rmi.is_active = 1' : ''}
          ORDER BY rmi.sort_order ASC, rmi.id ASC`,
         [sectionIds],
       );
       items = itemRows.map(toItemDomain);
     }
 
-    return menus.map((menu) => ({
+    const tree = menus.map((menu) => ({
       ...menu,
       sections: sections
         .filter((section) => section.menuId === menu.id)
@@ -106,14 +133,60 @@ export class MySqlRestaurantMenuRepository {
           items: items.filter((item) => item.sectionId === section.id),
         })),
     }));
+    if (!visibleOnly) return tree;
+    // The public never sees an empty section or an empty menu.
+    return tree
+      .map((menu) => ({
+        ...menu,
+        sections: menu.sections.filter((section) => section.items.length > 0),
+      }))
+      .filter((menu) => menu.sections.length > 0);
+  }
+
+  async listSectionIdsForMenu(menuId, connection = this.#pool) {
+    const [rows] = await connection.query(
+      'SELECT id FROM restaurant_menu_sections WHERE menu_id = ?',
+      [menuId],
+    );
+    return rows.map((row) => Number(row.id));
+  }
+
+  async listItemIdsForSection(sectionId, connection = this.#pool) {
+    const [rows] = await connection.query(
+      'SELECT id FROM restaurant_menu_items WHERE section_id = ?',
+      [sectionId],
+    );
+    return rows.map((row) => Number(row.id));
+  }
+
+  /** Phase B5: rewrites `sort_order` to the given order (ids already verified). */
+  async reorderSections(orderedIds, connection = this.#pool) {
+    for (const [index, id] of orderedIds.entries()) {
+      // eslint-disable-next-line no-await-in-loop -- bounded list, inside the caller's transaction.
+      await connection.query(
+        'UPDATE restaurant_menu_sections SET sort_order = ? WHERE id = ?',
+        [index, id],
+      );
+    }
+  }
+
+  async reorderItems(orderedIds, connection = this.#pool) {
+    for (const [index, id] of orderedIds.entries()) {
+      // eslint-disable-next-line no-await-in-loop -- bounded list, inside the caller's transaction.
+      await connection.query(
+        'UPDATE restaurant_menu_items SET sort_order = ? WHERE id = ?',
+        [index, id],
+      );
+    }
   }
 
   /**
    * The restaurant's own orderable dishes among `itemIds`: an active item
-   * in an active menu of THIS listing. A dish of another restaurant, an
-   * inactive dish or menu, or a deleted one simply isn't returned — the
-   * caller reports every requested id it didn't get back. One query, read
-   * inside the booking transaction.
+   * in an active menu of THIS listing that accepts pre-orders. A dish of
+   * another restaurant, an inactive dish or menu, a display-only menu's
+   * dish, or a deleted one simply isn't returned — the caller reports every
+   * requested id it didn't get back. One query, read inside the booking
+   * transaction.
    */
   async findOrderableItems(listingId, itemIds, connection = this.#pool) {
     if (itemIds.length === 0) return [];
@@ -126,8 +199,8 @@ export class MySqlRestaurantMenuRepository {
        JOIN restaurant_menus rm ON rm.id = rms.menu_id
        JOIN languages lang ON lang.id = rm.language_id
        JOIN currencies cur ON cur.id = rmi.price_currency_id
-       WHERE rm.listing_id = ? AND rm.is_active = 1 AND rmi.is_active = 1
-         AND rmi.id IN (?)`,
+       WHERE rm.listing_id = ? AND rm.is_active = 1 AND rm.accepts_preorders = 1
+         AND rmi.is_active = 1 AND rmi.id IN (?)`,
       [listingId, itemIds],
     );
     return rows.map((row) => ({
@@ -142,7 +215,8 @@ export class MySqlRestaurantMenuRepository {
 
   /**
    * Phase A1 — a restaurant's pre-orderable dishes (active dishes of its
-   * active menus, the same set `findOrderableItems` serves) and how many
+   * active, pre-order-accepting menus, the same set `findOrderableItems`
+   * serves) and how many
    * carry a price a pre-order could not charge: negative, or with no
    * currency. Publication readiness reads only these two counts.
    */
@@ -155,7 +229,8 @@ export class MySqlRestaurantMenuRepository {
        JOIN restaurant_menu_sections rms ON rms.id = rmi.section_id
        JOIN restaurant_menus rm ON rm.id = rms.menu_id
        LEFT JOIN currencies cur ON cur.id = rmi.price_currency_id
-       WHERE rm.listing_id = ? AND rm.is_active = 1 AND rmi.is_active = 1`,
+       WHERE rm.listing_id = ? AND rm.is_active = 1 AND rm.accepts_preorders = 1
+         AND rmi.is_active = 1`,
       [listingId],
     );
     return { orderable: Number(row.orderable), invalid: Number(row.invalid) };
@@ -164,7 +239,8 @@ export class MySqlRestaurantMenuRepository {
   async findMenuById(menuId, connection = this.#pool) {
     const [rows] = await connection.query(
       `SELECT rm.id, rm.listing_id, rm.language_id, lang.code AS language_code,
-              rm.name, rm.description, rm.is_active, rm.sort_order
+              rm.name, rm.description, rm.is_active, rm.accepts_preorders,
+              rm.sort_order
        FROM restaurant_menus rm
        JOIN languages lang ON lang.id = rm.language_id
        WHERE rm.id = ? LIMIT 1`,
@@ -174,18 +250,28 @@ export class MySqlRestaurantMenuRepository {
   }
 
   async createMenu(
-    { listingId, languageId, name, description, sortOrder, userId },
+    {
+      listingId,
+      languageId,
+      name,
+      description,
+      acceptsPreorders,
+      sortOrder,
+      userId,
+    },
     connection = this.#pool,
   ) {
     const [result] = await connection.query(
       `INSERT INTO restaurant_menus
-         (listing_id, language_id, name, description, sort_order, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (listing_id, language_id, name, description, accepts_preorders,
+          sort_order, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         listingId,
         languageId,
         name,
         description ?? null,
+        acceptsPreorders ? 1 : 0,
         sortOrder,
         userId,
         userId,
@@ -196,14 +282,23 @@ export class MySqlRestaurantMenuRepository {
 
   async updateMenu(
     menuId,
-    { name, description, isActive, sortOrder, userId },
+    { name, description, isActive, acceptsPreorders, sortOrder, userId },
     connection = this.#pool,
   ) {
     await connection.query(
       `UPDATE restaurant_menus
-       SET name = ?, description = ?, is_active = ?, sort_order = ?, updated_by = ?
+       SET name = ?, description = ?, is_active = ?, accepts_preorders = ?,
+           sort_order = ?, updated_by = ?
        WHERE id = ?`,
-      [name, description ?? null, isActive ? 1 : 0, sortOrder, userId, menuId],
+      [
+        name,
+        description ?? null,
+        isActive ? 1 : 0,
+        acceptsPreorders ? 1 : 0,
+        sortOrder,
+        userId,
+        menuId,
+      ],
     );
     return this.findMenuById(menuId, connection);
   }
@@ -271,12 +366,7 @@ export class MySqlRestaurantMenuRepository {
 
   async findItemById(itemId, connection = this.#pool) {
     const [rows] = await connection.query(
-      `SELECT rmi.id, rmi.section_id, rmi.title, rmi.description,
-              rmi.price_amount, rmi.price_currency_id, cur.code AS price_currency_code,
-              rmi.media_id, rmi.dietary_markers, rmi.is_active, rmi.sort_order
-       FROM restaurant_menu_items rmi
-       JOIN currencies cur ON cur.id = rmi.price_currency_id
-       WHERE rmi.id = ? LIMIT 1`,
+      `${ITEM_SELECT} WHERE rmi.id = ? LIMIT 1`,
       [itemId],
     );
     return rows[0] ? toItemDomain(rows[0]) : null;

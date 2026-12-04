@@ -29,6 +29,19 @@ vi.mock('../../mutations/useUpdateListingMenuItemMutation.js', () => ({
 vi.mock('../../mutations/useDeleteListingMenuItemMutation.js', () => ({
   useDeleteListingMenuItemMutation: vi.fn(),
 }));
+// Phase B5: the dish-photo picker reads the listing's own photos.
+vi.mock('../../queries/useListingQuery.js', () => ({
+  useListingQuery: () => ({ data: { media: [] }, isPending: false }),
+}));
+// Phase B5: section/dish reordering (inert here).
+vi.mock('../../mutations/useReorderListingMenuMutation.js', () => ({
+  useReorderListingMenuMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+}));
 
 const MENU_WITH_ONE_SECTION = {
   id: 1,

@@ -182,6 +182,24 @@ const DOMAIN_ISSUE_KEYS = {
   // Phase A1: a paid unit's standing price, and a restaurant's dish prices.
   UNIT_PRICE_REQUIRED: 'UNIT_PRICE_REQUIRED',
   MENU_ITEM_PRICE_INVALID: 'MENU_ITEM_PRICE_INVALID',
+  // Phase B5: the listing catalog (Partner editor), its readiness rule and
+  // a booking's optional extras.
+  EXTRA_PRICE_INVALID: 'EXTRA_PRICE_INVALID',
+  EXTRA_PRICE_REQUIRED: 'extraPriceRequired',
+  PRICING_BASIS_NOT_ALLOWED: 'pricingBasisNotAllowed',
+  OFFERING_TYPE_NOT_ALLOWED: 'offeringTypeNotAllowed',
+  DIETARY_MARKERS_NOT_APPLICABLE: 'dietaryMarkersNotApplicable',
+  MEDIA_NOT_OWNED: 'mediaNotOwned',
+  CATALOG_NOT_SUPPORTED: 'catalogNotSupported',
+  TRANSLATION_REQUIRED: 'translationRequired',
+  CURRENCY_REQUIRED: 'currencyRequired',
+  REORDER_MISMATCH: 'reorderMismatch',
+  EXTRA_UNAVAILABLE: 'extraUnavailable',
+  EXTRA_QUANTITY_INVALID: 'extraQuantityInvalid',
+  EXTRA_NOT_APPLICABLE: 'extraNotApplicable',
+  EXTRA_GUEST_COUNT_REQUIRED: 'extraGuestCountRequired',
+  EXTRA_CURRENCY_MISMATCH: 'extraCurrencyMismatch',
+  EXTRAS_NOT_SUPPORTED: 'extrasNotSupported',
   PUBLICATION_PERIOD_REQUIRED: 'PUBLICATION_PERIOD_REQUIRED',
   INVALID_PUBLICATION_PERIOD: 'INVALID_PUBLICATION_PERIOD',
 };

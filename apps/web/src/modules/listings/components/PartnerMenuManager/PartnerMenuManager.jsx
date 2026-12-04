@@ -24,7 +24,7 @@ import { Card, Button, Badge } from '@desavii/ui/components/primitives';
 import { Stack, Inline } from '@desavii/ui/components/layout';
 import { Spinner, ErrorState } from '@desavii/ui/components/feedback-overlays';
 import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
-import { useListingMenuQuery } from '../../queries/useListingMenuQuery.js';
+import { useListingMenuManagementQuery } from '../../queries/useListingMenuManagementQuery.js';
 import { useCreateListingMenuMutation } from '../../mutations/useCreateListingMenuMutation.js';
 import { useUpdateListingMenuMutation } from '../../mutations/useUpdateListingMenuMutation.js';
 import { useDeleteListingMenuMutation } from '../../mutations/useDeleteListingMenuMutation.js';
@@ -37,7 +37,7 @@ import ApiErrorAlert from '../../../../components/ApiErrorAlert/ApiErrorAlert.js
 function LocaleMenuList({ listingId, locale }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const menusQuery = useListingMenuQuery(listingId, locale);
+  const menusQuery = useListingMenuManagementQuery(listingId, locale);
 
   const [editingMenuId, setEditingMenuId] = useState(null);
   const [isAddingMenu, setIsAddingMenu] = useState(false);
@@ -86,6 +86,7 @@ function LocaleMenuList({ listingId, locale }) {
                 name: menu.name,
                 description: menu.description ?? '',
                 isActive: menu.is_active,
+                acceptsPreorders: menu.accepts_preorders,
               }}
               isSubmitting={updateMenu.isPending}
               submitLabel={t('partner.listingMenu.saveMenu')}
@@ -113,7 +114,13 @@ function LocaleMenuList({ listingId, locale }) {
                     {!menu.is_active && (
                       <Badge
                         variant="warning"
-                        label={t('partner.listingMenu.activeLabel')}
+                        label={t('partner.listingMenu.hiddenBadge')}
+                      />
+                    )}
+                    {menu.accepts_preorders === false && (
+                      <Badge
+                        variant="neutral"
+                        label={t('partner.listingMenu.browseOnlyBadge')}
                       />
                     )}
                   </Inline>
@@ -198,9 +205,9 @@ export default function PartnerMenuManager({ listingId, defaultLocale }) {
   // list is fetched independently (React Query caches each separately),
   // never guessed from only the currently-active tab's data.
   const menuQueriesByLocale = {
-    hy: useListingMenuQuery(listingId, 'hy'),
-    ru: useListingMenuQuery(listingId, 'ru'),
-    en: useListingMenuQuery(listingId, 'en'),
+    hy: useListingMenuManagementQuery(listingId, 'hy'),
+    ru: useListingMenuManagementQuery(listingId, 'ru'),
+    en: useListingMenuManagementQuery(listingId, 'en'),
   };
   const completionByLocale = Object.fromEntries(
     SUPPORTED_LOCALES.map((code) => [

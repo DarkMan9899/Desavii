@@ -199,6 +199,8 @@ describe('BookingCheckoutPageContent (apps/web/src/modules/bookings)', () => {
       // 'en' locale's own default display currency (currencyPolicy.js) —
       // no explicit override was set in this test.
       displayCurrencyCode: 'USD',
+      // Phase B5: the page language (the snapshot language of any extras).
+      locale: 'en',
     });
     expect(mockNavigate).toHaveBeenCalledWith('/en/account/bookings/42');
     expect(

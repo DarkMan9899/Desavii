@@ -1,0 +1,235 @@
+// OfferingCatalog — the shared Listing Detail presentation of a restaurant
+// menu and a listing catalog (Phase B5). Tokens only, from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use '../detailLayout' as layout;
+
+.catalog {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-8;
+  min-width: 0;
+}
+
+.intro {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+}
+
+.note {
+  margin: 0;
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-micro;
+  color: tokens.$color-gray-600;
+}
+
+// Section links: one scrollable row, never a page-wide horizontal scroll.
+.nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.navList {
+  display: flex;
+  gap: tokens.$space-2;
+  margin: 0;
+  padding: 0 0 tokens.$space-1;
+  list-style: none;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: tokens.$button-height-sm;
+  padding: 0 tokens.$space-3;
+  border: 1px solid tokens.$color-gray-200;
+  border-radius: tokens.$radius-full;
+  font-size: tokens.$font-size-small;
+  color: tokens.$color-navy;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color tokens.$motion-micro tokens.$ease-out;
+
+  &:hover {
+    border-color: tokens.$color-royal-blue;
+  }
+
+  &:focus-visible {
+    outline: 2px solid tokens.$color-royal-blue;
+    outline-offset: 2px;
+  }
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-3;
+}
+
+.sectionTitle {
+  // A section-link jump lands the title just below the pinned page nav.
+  scroll-margin-top: layout.$sticky-sidebar-top;
+  margin: 0;
+  font-size: tokens.$font-size-micro;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  // The strong gold keeps small text at 4.5:1 on white (WCAG AA).
+  color: tokens.$color-gold-strong;
+}
+
+.itemList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: tokens.$space-3;
+  padding-block: tokens.$space-4;
+  border-bottom: 1px solid tokens.$color-gray-200;
+
+  &:first-child {
+    padding-block-start: 0;
+  }
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.itemUnavailable .itemTitle,
+.itemUnavailable .itemPrice {
+  color: tokens.$color-gray-600;
+}
+
+.itemImage {
+  flex-shrink: 0;
+  width: tokens.$space-16;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: tokens.$radius-md;
+  object-fit: cover;
+  background: tokens.$color-gray-100;
+
+  @media (min-width: tokens.$breakpoint-tablet) {
+    width: tokens.$space-24;
+  }
+}
+
+.itemBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  min-width: 0;
+}
+
+// Phone: the price sits under the title. Tablet and up: title, a quiet
+// dotted leader, then the price — the classic menu line.
+.itemHeader {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+
+  @media (min-width: tokens.$breakpoint-tablet) {
+    flex-direction: row;
+    align-items: baseline;
+    gap: tokens.$space-2;
+
+    &::after {
+      content: '';
+      order: 1;
+      flex: 1;
+      min-width: tokens.$space-4;
+      border-bottom: 1px dotted tokens.$color-gray-400;
+      transform: translateY(-0.25em);
+    }
+  }
+}
+
+.itemTitle {
+  font-weight: 600;
+  color: tokens.$color-gray-900;
+  overflow-wrap: anywhere;
+}
+
+.itemPrice {
+  order: 2;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: tokens.$color-navy;
+}
+
+.itemDescription {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+  overflow-wrap: anywhere;
+}
+
+.itemTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-1;
+  margin: tokens.$space-1 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag,
+.tagMuted,
+.tagRequest {
+  padding: 0 tokens.$space-2;
+  border-radius: tokens.$radius-full;
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-body;
+}
+
+.tag {
+  color: tokens.$color-gray-900;
+  background: tokens.$color-gray-100;
+}
+
+.tagMuted {
+  color: tokens.$color-gray-900;
+  background: tokens.$color-gray-200;
+}
+
+.tagRequest {
+  color: tokens.$color-navy;
+  border: 1px solid tokens.$color-gray-200;
+}
+
+.toggle {
+  align-self: flex-start;
+  min-height: tokens.$button-height-sm;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  color: tokens.$color-royal-blue;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  background: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid tokens.$color-royal-blue;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navLink {
+    transition: none;
+  }
+}

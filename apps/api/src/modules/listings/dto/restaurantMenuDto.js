@@ -13,6 +13,9 @@ export function toMenuItemResponse(item) {
     price_amount: item.priceAmount,
     price_currency_code: item.priceCurrencyCode,
     media_id: item.mediaId,
+    // Phase B5: the dish photo, resolved only from the listing's own media.
+    media_url: item.mediaUrl ?? null,
+    media_thumbnail_url: item.mediaThumbnailUrl ?? null,
     dietary_markers: item.dietaryMarkers ?? [],
     is_active: item.isActive,
     sort_order: item.sortOrder,
@@ -37,6 +40,9 @@ export function toMenuResponse(menu) {
     name: menu.name,
     description: menu.description,
     is_active: menu.isActive,
+    // Phase B5 closure: false = published for browsing only, no dish of it
+    // can be pre-ordered with a table reservation.
+    accepts_preorders: menu.acceptsPreorders,
     sort_order: menu.sortOrder,
     sections: (menu.sections ?? []).map(toMenuSectionResponse),
   };

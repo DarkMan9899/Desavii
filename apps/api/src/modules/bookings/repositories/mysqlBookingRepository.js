@@ -617,6 +617,75 @@ export class MySqlBookingRepository {
     }));
   }
 
+  // --- booking_item_catalog_selections (Phase B5 optional extras) ---
+
+  /** One insert for the item's selections: immutable booking-time snapshots. */
+  async createCatalogSelections(
+    bookingItemId,
+    { lines, currencyId },
+    connection = this.#pool,
+  ) {
+    if (lines.length === 0) return;
+    await connection.query(
+      `INSERT INTO booking_item_catalog_selections
+         (booking_item_id, catalog_item_id, offering_type_snapshot, item_title_snapshot,
+          section_title_snapshot, language_code_snapshot, pricing_basis_snapshot,
+          quantity, multiplier, unit_price_amount, line_total_amount, currency_id, sort_order)
+       VALUES ?`,
+      [
+        lines.map((line) => [
+          bookingItemId,
+          line.catalogItemId,
+          line.offeringType,
+          line.title,
+          line.sectionTitle,
+          line.languageCode,
+          line.pricingBasis,
+          line.quantity,
+          line.multiplier,
+          line.unitPrice.toDecimalString(),
+          line.lineTotal.toDecimalString(),
+          currencyId,
+          line.sortOrder,
+        ]),
+      ],
+    );
+  }
+
+  /** Every extras line of these booking items, in one query. */
+  async findCatalogSelectionsForBookingItems(
+    bookingItemIds,
+    connection = this.#pool,
+  ) {
+    if (bookingItemIds.length === 0) return [];
+    const [rows] = await connection.query(
+      `SELECT s.booking_item_id, s.catalog_item_id, s.offering_type_snapshot,
+              s.item_title_snapshot, s.section_title_snapshot, s.language_code_snapshot,
+              s.pricing_basis_snapshot, s.quantity, s.multiplier,
+              s.unit_price_amount, s.line_total_amount, cur.code AS currency_code
+       FROM booking_item_catalog_selections s
+       JOIN currencies cur ON cur.id = s.currency_id
+       WHERE s.booking_item_id IN (?)
+       ORDER BY s.booking_item_id ASC, s.sort_order ASC, s.id ASC`,
+      [bookingItemIds],
+    );
+    return rows.map((row) => ({
+      bookingItemId: Number(row.booking_item_id),
+      catalogItemId:
+        row.catalog_item_id === null ? null : Number(row.catalog_item_id),
+      offeringType: row.offering_type_snapshot,
+      title: row.item_title_snapshot,
+      sectionTitle: row.section_title_snapshot,
+      languageCode: row.language_code_snapshot,
+      pricingBasis: row.pricing_basis_snapshot,
+      quantity: Number(row.quantity),
+      multiplier: Number(row.multiplier),
+      unitPriceAmount: String(row.unit_price_amount),
+      lineTotalAmount: String(row.line_total_amount),
+      currencyCode: row.currency_code,
+    }));
+  }
+
   // --- booking_status_history ---
 
   async createStatusHistory(

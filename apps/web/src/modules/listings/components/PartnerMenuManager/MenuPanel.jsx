@@ -30,14 +30,31 @@ import { useDeleteListingMenuItemMutation } from '../../mutations/useDeleteListi
 import SectionForm from './SectionForm.jsx';
 import ApiErrorAlert from '../../../../components/ApiErrorAlert/ApiErrorAlert.jsx';
 import ItemForm from './ItemForm.jsx';
+import ReorderControls from '../OfferingManagement/ReorderControls.jsx';
+import { useReorderListingMenuMutation } from '../../mutations/useReorderListingMenuMutation.js';
+import { moveInOrder } from '../../utils/moveInOrder.js';
+import styles from './MenuPanel.module.scss';
 
-function ItemRow({ item, onEdit, onDelete }) {
+function ItemRow({ item, onEdit, onDelete, reorder = null }) {
   const { t, i18n } = useTranslation();
   return (
     <Card padding="sm">
       <Stack gap="1">
         <Inline justify="space-between" align="flex-start" gap="3">
-          <strong>{item.title}</strong>
+          <span className={styles.itemHeading}>
+            {item.media_url && (
+              <img
+                className={styles.thumb}
+                src={item.media_thumbnail_url ?? item.media_url}
+                alt=""
+                width={48}
+                height={36}
+                loading="lazy"
+                decoding="async"
+              />
+            )}
+            <strong>{item.title}</strong>
+          </span>
           <PriceTag
             locale={i18n.language}
             amount={item.price_amount}
@@ -62,16 +79,17 @@ function ItemRow({ item, onEdit, onDelete }) {
           <Badge
             variant="warning"
             size="sm"
-            label={t('partner.listingMenu.itemActiveLabel')}
+            label={t('partner.listingMenu.hiddenBadge')}
           />
         )}
-        <Inline gap="2">
+        <Inline gap="2" align="center" wrap>
           <Button variant="ghost" size="sm" onClick={onEdit}>
             {t('partner.listingMenu.editAction')}
           </Button>
           <Button variant="ghost" size="sm" onClick={onDelete}>
             {t('partner.listingMenu.deleteAction')}
           </Button>
+          {reorder}
         </Inline>
       </Stack>
     </Card>
@@ -83,6 +101,7 @@ ItemRow.propTypes = {
   item: PropTypes.object.isRequired,
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
+  reorder: PropTypes.node,
 };
 
 export default function MenuPanel({ menu, listingId, locale }) {
@@ -100,6 +119,18 @@ export default function MenuPanel({ menu, listingId, locale }) {
   const createItem = useCreateListingMenuItemMutation();
   const updateItem = useUpdateListingMenuItemMutation();
   const deleteItem = useDeleteListingMenuItemMutation();
+  const reorder = useReorderListingMenuMutation();
+
+  /** Phase B5: one atomic move of a section (in its menu) or a dish (in its section). */
+  function move(scope, parentId, rows, id, delta) {
+    const orderedIds = moveInOrder(
+      rows.map((row) => row.id),
+      id,
+      delta,
+    );
+    if (!orderedIds) return Promise.resolve();
+    return reorder.mutateAsync({ scope, parentId, orderedIds, listingId });
+  }
 
   async function handleDeleteSection(section) {
     const confirmed = await confirm({
@@ -155,9 +186,24 @@ export default function MenuPanel({ menu, listingId, locale }) {
         ) : (
           <Card key={section.id} padding="md">
             <Stack gap="3">
-              <Inline justify="space-between">
+              <Inline justify="space-between" wrap>
                 <strong>{section.title}</strong>
-                <Inline gap="2">
+                <Inline gap="2" align="center" wrap>
+                  <ReorderControls
+                    label={section.title}
+                    index={menu.sections.indexOf(section)}
+                    count={menu.sections.length}
+                    disabled={reorder.isPending}
+                    onMove={(delta) =>
+                      move(
+                        'sections',
+                        menu.id,
+                        menu.sections,
+                        section.id,
+                        delta,
+                      )
+                    }
+                  />
                   <Button
                     variant="ghost"
                     size="sm"
@@ -198,8 +244,10 @@ export default function MenuPanel({ menu, listingId, locale }) {
                           priceAmount: item.price_amount,
                           priceCurrencyCode: item.price_currency_code,
                           dietaryMarkers: item.dietary_markers,
+                          mediaId: item.media_id ?? null,
                           isActive: item.is_active,
                         }}
+                        listingId={listingId}
                         isSubmitting={updateItem.isPending}
                         submitLabel={t('partner.listingMenu.saveItem')}
                         onSubmit={(values) =>
@@ -220,6 +268,23 @@ export default function MenuPanel({ menu, listingId, locale }) {
                     <ItemRow
                       key={item.id}
                       item={item}
+                      reorder={
+                        <ReorderControls
+                          label={item.title}
+                          index={section.items.indexOf(item)}
+                          count={section.items.length}
+                          disabled={reorder.isPending}
+                          onMove={(delta) =>
+                            move(
+                              'items',
+                              section.id,
+                              section.items,
+                              item.id,
+                              delta,
+                            )
+                          }
+                        />
+                      }
                       onEdit={() => {
                         setAddingItemForSectionId(null);
                         setEditingItemId(item.id);
@@ -233,6 +298,7 @@ export default function MenuPanel({ menu, listingId, locale }) {
               {addingItemForSectionId === section.id ? (
                 <Card padding="sm">
                   <ItemForm
+                    listingId={listingId}
                     isSubmitting={createItem.isPending}
                     submitLabel={t('partner.listingMenu.addItem')}
                     onSubmit={(values) =>
@@ -266,6 +332,7 @@ export default function MenuPanel({ menu, listingId, locale }) {
         ),
       )}
 
+      {reorder.isError && <ApiErrorAlert error={reorder.error} />}
       {isAddingSection ? (
         <Card padding="md">
           <SectionForm

@@ -46,6 +46,7 @@ import {
   BookingTotal,
   resolvePartySize,
   BookingItemMenuPreorder,
+  BookingItemExtras,
 } from '../../../bookings/index.js';
 import { useCreateConversationMutation } from '../../../messaging/index.js';
 import { BookingPaymentSection } from '../../../payments/index.js';
@@ -388,6 +389,11 @@ export default function PartnerBookingDetailContent({
                     <BookingItemMenuPreorder
                       bookingType={booking.booking_type}
                       item={item}
+                      locale={locale}
+                    />
+                    <BookingItemExtras
+                      item={item}
+                      bookingStatus={booking.status}
                       locale={locale}
                     />
                     {nights !== null && (

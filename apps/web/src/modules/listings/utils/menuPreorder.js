@@ -12,30 +12,36 @@
  */
 
 export const MAX_PREORDER_LINES = 30;
-export const MAX_PREORDER_QUANTITY = 20;
+// Technical ceiling only (mirrors the API); the venue confirms what it can serve.
+export const MAX_PREORDER_QUANTITY = 500;
 
 const MINOR_UNITS = 100;
 
-function toMinor(amount) {
+/** A two-decimal amount in integer minor units (shared with the catalog extras). */
+export function toMinor(amount) {
   const [whole, fraction = ''] = String(amount).split('.');
   const sign = whole.startsWith('-') ? -1 : 1;
   const cents = Number(`${fraction}00`.slice(0, 2));
   return sign * (Math.abs(Number(whole)) * MINOR_UNITS + cents);
 }
 
-function toDecimal(minor) {
+/** Integer minor units back to a two-decimal string. */
+export function toDecimal(minor) {
   const whole = Math.trunc(minor / MINOR_UNITS);
   const cents = String(Math.abs(minor % MINOR_UNITS)).padStart(2, '0');
   return `${whole}.${cents}`;
 }
 
 /**
- * The sections a guest can order from: the active menus' sections, each
- * with its active dishes only; empty sections are dropped.
+ * The sections a guest can order from: the sections of the active menus
+ * that accept pre-orders, each with its active dishes only; empty sections
+ * are dropped. A menu the restaurant publishes for browsing only
+ * (`accepts_preorders: false`) is never offered here; the server refuses
+ * its dishes too.
  */
 export function resolveOrderableSections(menus = []) {
   return (menus ?? [])
-    .filter((menu) => menu.is_active)
+    .filter((menu) => menu.is_active && menu.accepts_preorders !== false)
     .flatMap((menu) => menu.sections ?? [])
     .map((section) => ({
       id: section.id,

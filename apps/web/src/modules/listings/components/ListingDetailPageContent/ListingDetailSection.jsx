@@ -23,6 +23,7 @@ import ListingPartnerSection from './ListingPartnerSection/ListingPartnerSection
 import ListingFaqSection from './ListingFaqSection/ListingFaqSection.jsx';
 import ListingMenuSection from './ListingMenuSection/ListingMenuSection.jsx';
 import ListingOpeningHoursSection from './ListingOpeningHoursSection/ListingOpeningHoursSection.jsx';
+import ListingCatalogSection from './ListingCatalogSection/ListingCatalogSection.jsx';
 
 export default function ListingDetailSection({ sectionId, model, locale }) {
   const { t } = useTranslation();
@@ -150,6 +151,17 @@ export default function ListingDetailSection({ sectionId, model, locale }) {
       return (
         <ListingMenuSection
           menus={model.menus}
+          locale={locale}
+          sectionId={sectionId}
+        />
+      );
+    case SECTION_IDS.DINING:
+    case SECTION_IDS.SERVICES:
+    case SECTION_IDS.PACKAGES:
+      return (
+        <ListingCatalogSection
+          sections={model.catalogGroups[sectionId]}
+          heading={t(headingKey(sectionId))}
           locale={locale}
           sectionId={sectionId}
         />

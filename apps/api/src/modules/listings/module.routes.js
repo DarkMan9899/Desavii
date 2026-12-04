@@ -45,7 +45,10 @@ import {
   createItemSchema,
   updateItemSchema,
   itemIdOnlySchema,
+  reorderSectionsSchema as reorderMenuSectionsSchema,
+  reorderItemsSchema as reorderMenuItemsSchema,
 } from './validators/restaurantMenuValidators.js';
+import * as catalogSchemas from './validators/listingCatalogValidators.js';
 import {
   getOpeningHoursSchema,
   replaceOpeningHoursSchema,
@@ -77,6 +80,7 @@ const rawListingVideoBody = express.raw({
 export default function createListingRoutes({
   listingController,
   restaurantMenuController,
+  listingCatalogController,
   openingHoursController,
   guards,
 }) {
@@ -352,6 +356,88 @@ export default function createListingRoutes({
     requireAuth,
     validate(itemIdOnlySchema),
     restaurantMenuController.deleteItem,
+  );
+  // Phase B5: the Partner editor's full menu tree and atomic reordering.
+  router.get(
+    '/:id/menu/manage',
+    requireAuth,
+    validate(listMenusSchema),
+    restaurantMenuController.listForManagement,
+  );
+  router.put(
+    '/menu/:menuId/sections/order',
+    requireAuth,
+    validate(reorderMenuSectionsSchema),
+    restaurantMenuController.reorderSections,
+  );
+  router.put(
+    '/menu/sections/:sectionId/items/order',
+    requireAuth,
+    validate(reorderMenuItemsSchema),
+    restaurantMenuController.reorderItems,
+  );
+
+  // --- Phase B5: a non-restaurant listing's catalog (food & drinks,
+  // services & equipment, packages). Public read with the listing's own
+  // visibility; owner-or-`listing.update` management and writes.
+  router.get(
+    '/:id/catalog',
+    validate(catalogSchemas.publicCatalogSchema),
+    listingCatalogController.listPublic,
+  );
+  router.get(
+    '/:id/catalog/manage',
+    requireAuth,
+    validate(catalogSchemas.manageCatalogSchema),
+    listingCatalogController.listManaged,
+  );
+  router.post(
+    '/:id/catalog/sections',
+    requireAuth,
+    validate(catalogSchemas.createSectionSchema),
+    listingCatalogController.createSection,
+  );
+  router.put(
+    '/:id/catalog/sections/order',
+    requireAuth,
+    validate(catalogSchemas.reorderSectionsSchema),
+    listingCatalogController.reorderSections,
+  );
+  router.patch(
+    '/catalog/sections/:sectionId',
+    requireAuth,
+    validate(catalogSchemas.updateSectionSchema),
+    listingCatalogController.updateSection,
+  );
+  router.delete(
+    '/catalog/sections/:sectionId',
+    requireAuth,
+    validate(catalogSchemas.sectionIdOnlySchema),
+    listingCatalogController.deleteSection,
+  );
+  router.post(
+    '/catalog/sections/:sectionId/items',
+    requireAuth,
+    validate(catalogSchemas.createItemSchema),
+    listingCatalogController.createItem,
+  );
+  router.put(
+    '/catalog/sections/:sectionId/items/order',
+    requireAuth,
+    validate(catalogSchemas.reorderItemsSchema),
+    listingCatalogController.reorderItems,
+  );
+  router.patch(
+    '/catalog/items/:itemId',
+    requireAuth,
+    validate(catalogSchemas.updateItemSchema),
+    listingCatalogController.updateItem,
+  );
+  router.delete(
+    '/catalog/items/:itemId',
+    requireAuth,
+    validate(catalogSchemas.itemIdOnlySchema),
+    listingCatalogController.deleteItem,
   );
 
   // --- Pass 6 (Restaurant vertical): weekly opening hours. Public read

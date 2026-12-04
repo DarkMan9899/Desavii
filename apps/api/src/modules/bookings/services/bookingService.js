@@ -39,7 +39,10 @@ import {
   NotFoundError,
   PriceChangedError,
   MenuPriceChangedError,
+  ExtrasPriceChangedError,
 } from '../../../errors/AppError.js';
+import { priceCatalogSelections } from '../../../core/domain/listingCatalog.js';
+import { summarizeOptionalSelections } from './optionalSelectionsSummary.js';
 import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
 import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
@@ -174,6 +177,8 @@ export class BookingService {
 
   #restaurantMenuService;
 
+  #listingCatalogService;
+
   constructor({
     bookingRepository,
     availabilityService,
@@ -187,10 +192,14 @@ export class BookingService {
     // (never a second Repository over its menu tables). Optional like
     // `partnerService`: only a booking that carries a pre-order needs it.
     restaurantMenuService = null,
+    // Phase B5: the Listings module's public catalog Service, for optional
+    // extras on non-restaurant bookings. Optional for the same reason.
+    listingCatalogService = null,
     permissionResolver,
     auditLogger,
     eventBus = createNoOpEventBus(),
   }) {
+    this.#listingCatalogService = listingCatalogService;
     this.#bookingRepository = bookingRepository;
     this.#availabilityService = availabilityService;
     this.#listingService = listingService;
@@ -294,7 +303,7 @@ export class BookingService {
    * quoted, so the accepted quote and the charge can only differ when a
    * price really changed.
    */
-  async #resolveItem(item, userId, connection, principal, now) {
+  async #resolveItem(item, userId, connection, principal, now, locale) {
     const holds = await this.#availabilityService.consumeHold(
       { holdIds: item.holdIds, userId },
       connection,
@@ -418,6 +427,19 @@ export class BookingService {
       isRestaurant,
       connection,
     );
+    const extras = await this.#resolveExtras(
+      item,
+      unit,
+      {
+        isRestaurant,
+        bookingMode,
+        dateFrom: firstHold.dateFrom,
+        dateTo: firstHold.dateTo,
+        heldQuantity: quantity,
+      },
+      locale,
+      connection,
+    );
 
     // Step L6.2H2B: a restaurant reservation is free — its PER_PERSON
     // listing price is average-spend metadata, so its listing (and price)
@@ -499,7 +521,75 @@ export class BookingService {
       // item keeps its current (unpersisted) guest-count semantics.
       guestCount: isRestaurant || isHourly ? (item.guestCount ?? null) : null,
       preorder,
+      extras,
     };
+  }
+
+  /**
+   * Phase B5 — optional extras from the listing's own catalog: prices the
+   * requested items server-side inside the booking transaction. Only item
+   * ids and quantities come from the client; title, basis, multiplier and
+   * price come from the catalog and the held booking item (people, nights,
+   * rental days). Refused, naming each item, when an item is display-only,
+   * hidden, unavailable, foreign, over its quantity limit or not applicable
+   * to this booking; refused with the current lines when the subtotal the
+   * customer accepted is no longer current. Any refusal rolls back, so the
+   * holds stay active. Never part of the booking's charged total.
+   */
+  async #resolveExtras(item, unit, context, locale, connection) {
+    if (!item.extraSelections) return null;
+    if (context.isRestaurant || !this.#listingCatalogService) {
+      throw new ValidationError(
+        'This booking cannot include optional extras.',
+        [{ field: 'items', issue: 'EXTRAS_NOT_SUPPORTED' }],
+      );
+    }
+    const orderable =
+      await this.#listingCatalogService.findOrderableItemsSystemInternal(
+        unit.listingId,
+        item.extraSelections.map((selection) => selection.catalogItemId),
+        locale,
+        connection,
+      );
+    const priced = priceCatalogSelections(item.extraSelections, orderable, {
+      bookableUnitTypeCode: unit.bookableUnitTypeCode,
+      bookingMode: context.bookingMode,
+      dateFrom: context.dateFrom,
+      dateTo: context.dateTo,
+      heldQuantity: context.heldQuantity,
+      guestCount: item.guestCount ?? null,
+    });
+    if (priced.issues.length > 0) {
+      throw new ValidationError(
+        'Some optional selections can no longer be requested.',
+        priced.issues.map(({ issue, catalogItemId }) => ({
+          field: 'items',
+          issue,
+          ...(catalogItemId ? { catalogItemId } : {}),
+        })),
+      );
+    }
+    const accepted = {
+      expectedTotalAmount: item.expectedExtrasSubtotalAmount,
+      expectedCurrency: item.expectedExtrasCurrency,
+    };
+    if (!isAcceptedQuoteCurrent(accepted, priced.subtotal)) {
+      throw new ExtrasPriceChangedError({
+        lines: priced.lines.map((line) => ({
+          catalog_item_id: line.catalogItemId,
+          title: line.title,
+          pricing_basis: line.pricingBasis,
+          quantity: line.quantity,
+          multiplier: line.multiplier,
+          unit_price_amount: line.unitPrice.toDecimalString(),
+          line_total_amount: line.lineTotal.toDecimalString(),
+          currency: line.unitPrice.currency,
+        })),
+        subtotal_amount: priced.subtotal.toDecimalString(),
+        currency: priced.subtotal.currency,
+      });
+    }
+    return priced;
   }
 
   /**
@@ -685,7 +775,7 @@ export class BookingService {
 
   async createBooking(
     principal,
-    { items, customerNotes, guestContactSnapshot, displayCurrencyCode },
+    { items, customerNotes, guestContactSnapshot, displayCurrencyCode, locale },
   ) {
     if (!principal) throw new AuthenticationError();
     await this.#assertKnownQuoteCurrencies(items);
@@ -703,6 +793,7 @@ export class BookingService {
           connection,
           principal,
           now,
+          locale,
         );
         resolvedItems.push(resolved);
       }
@@ -864,6 +955,19 @@ export class BookingService {
             connection,
           );
         }
+        if (resolved.extras) {
+          // eslint-disable-next-line no-await-in-loop -- one selection set per item, inside the booking transaction.
+          const extrasCurrency = await findCurrencyByCode(
+            resolved.extras.subtotal.currency,
+            connection,
+          );
+          // eslint-disable-next-line no-await-in-loop
+          await this.#bookingRepository.createCatalogSelections(
+            bookingItemId,
+            { lines: resolved.extras.lines, currencyId: extrasCurrency.id },
+            connection,
+          );
+        }
         // Step L6.3B: the hourly hold's timed rooms now belong to this item.
         if (resolved.bookingMode === BOOKING_MODES.HOURLY) {
           // eslint-disable-next-line no-await-in-loop
@@ -926,6 +1030,9 @@ export class BookingService {
           partnerId: booking.partnerId,
           customerUserId: booking.customerUserId,
           totalAmount: booking.totalAmount,
+          // Phase B5 (D4): what the venue was asked to prepare — titles,
+          // quantities and amounts only, never personal data.
+          optionalSelections: summarizeOptionalSelections(booking),
         },
       }),
     );
@@ -939,9 +1046,13 @@ export class BookingService {
       connection,
     );
     const itemIds = items.map((item) => item.id);
-    const [guests, menuSelections] = await Promise.all([
+    const [guests, menuSelections, catalogSelections] = await Promise.all([
       this.#bookingRepository.findGuestsForBookingItems(itemIds, connection),
       this.#bookingRepository.findMenuSelectionsForBookingItems(
+        itemIds,
+        connection,
+      ),
+      this.#bookingRepository.findCatalogSelectionsForBookingItems(
         itemIds,
         connection,
       ),
@@ -963,6 +1074,9 @@ export class BookingService {
         ...item,
         guests: guests.filter((guest) => guest.bookingItemId === item.id),
         menuSelections: menuSelections.filter(
+          (line) => line.bookingItemId === item.id,
+        ),
+        catalogSelections: catalogSelections.filter(
           (line) => line.bookingItemId === item.id,
         ),
       })),
@@ -1201,6 +1315,11 @@ export class BookingService {
           bookingReference: booking.bookingReference,
           partnerId: booking.partnerId,
           customerUserId: booking.customerUserId,
+          // Phase B5 (D4): the confirmation email repeats the requested
+          // selections; other transitions carry none.
+          ...(eventType === EVENT_TYPES.BOOKING_CONFIRMED
+            ? { optionalSelections: summarizeOptionalSelections(booking) }
+            : {}),
         },
       }),
     );

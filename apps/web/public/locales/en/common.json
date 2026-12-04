@@ -463,6 +463,15 @@
         "remove": "Remove pre-order",
         "dishesRemoved_one": "{{dishes}} is no longer available and was removed from your pre-order. Your table is still held — confirm again.",
         "dishesRemoved_other": "These dishes are no longer available and were removed from your pre-order: {{dishes}}. Your table is still held — confirm again."
+      },
+      "extras": {
+        "priceChangedTitle": "Extra prices changed",
+        "priceChangedBody": "The partner changed prices while you were booking. Review the current prices to continue, or book without the extras.",
+        "acceptNewPrices": "Accept current prices",
+        "withoutExtras": "Book without extras",
+        "removed_one": "This extra is no longer available and was removed: {{items}}.",
+        "removed_other": "These extras are no longer available and were removed: {{items}}.",
+        "remove": "Remove extras"
       }
     },
     "unitLabels": {
@@ -502,6 +511,16 @@
       "reservationType": "Reservation",
       "tableOnly": "Table only",
       "withPreorder": "Table with dish pre-order"
+    },
+    "extras": {
+      "heading": "Optional extras",
+      "subtotal": "Extras subtotal",
+      "payAtVenue": "Requested with your booking: paid at the venue, subject to the partner’s confirmation. Nothing is charged online.",
+      "status": {
+        "pending": "Requested — waiting for the partner’s confirmation. Paid at the venue; nothing is charged online.",
+        "confirmed": "The partner confirmed this booking. Settle these extras at the venue.",
+        "notProvided": "Not provided — this booking was not confirmed or was cancelled. Nothing to pay."
+      }
     }
   },
   "payments": {
@@ -903,7 +922,24 @@
       "reservationOutsideOpeningHours": "The restaurant isn't open at that time. Choose one of its reservation times.",
       "UNIT_PRICE_REQUIRED": "Set a price for this unit, or one default price for the whole listing.",
       "MENU_ITEM_PRICE_INVALID_one": "{{count}} dish on your menu has a price that can’t be charged. Correct it, or hide the dish.",
-      "MENU_ITEM_PRICE_INVALID_other": "{{count}} dishes on your menu have a price that can’t be charged. Correct them, or hide the dishes."
+      "MENU_ITEM_PRICE_INVALID_other": "{{count}} dishes on your menu have a price that can’t be charged. Correct them, or hide the dishes.",
+      "EXTRA_PRICE_INVALID_one": "{{count}} item offered for pre-order has a price that can’t be used. Fix it or make it display only.",
+      "EXTRA_PRICE_INVALID_other": "{{count}} items offered for pre-order have prices that can’t be used. Fix them or make them display only.",
+      "extraPriceRequired": "An item guests can request needs a price (0 for free).",
+      "pricingBasisNotAllowed": "This pricing doesn’t apply to this kind of listing.",
+      "offeringTypeNotAllowed": "This kind of offering doesn’t apply to this listing.",
+      "dietaryMarkersNotApplicable": "Food information applies to food and drinks only.",
+      "mediaNotOwned": "Choose one of this listing’s own photos.",
+      "catalogNotSupported": "This listing keeps its offerings elsewhere (a restaurant uses its menu).",
+      "translationRequired": "Give it a name in at least one language.",
+      "currencyRequired": "Choose a currency for this price.",
+      "reorderMismatch": "The list changed meanwhile. Reload and try again.",
+      "extraUnavailable": "This extra can no longer be requested.",
+      "extraQuantityInvalid": "This quantity is more than the partner allows for one booking.",
+      "extraNotApplicable": "This extra doesn’t apply to this booking.",
+      "extraGuestCountRequired": "Choose the number of guests to request this extra.",
+      "extraCurrencyMismatch": "These extras use different currencies and can’t be requested together.",
+      "extrasNotSupported": "This booking can’t include optional extras."
     },
     "codes": {
       "PARTNER_NOT_VERIFIED": "Your company must be verified before it can create listings.",
@@ -920,7 +956,8 @@
       "PRICE_CHANGED": "The price changed while you were booking. Review the new total before booking.",
       "ALREADY_RELEASED": "This block has already been removed.",
       "ALREADY_CANCELLED": "This reservation has already been cancelled.",
-      "INVALID_STATUS_TRANSITION": "This can't be done in the listing's current status. Refresh to see its latest status."
+      "INVALID_STATUS_TRANSITION": "This can't be done in the listing's current status. Refresh to see its latest status.",
+      "EXTRAS_PRICE_CHANGED": "The prices of your extras changed. Review them to continue."
     }
   },
   "auth": {
@@ -1758,7 +1795,8 @@
         "manageMenu": "Manage menu",
         "manageOpeningHours": "Manage opening hours",
         "more": "More actions",
-        "submitForReview": "Submit for review"
+        "submitForReview": "Submit for review",
+        "manageCatalog": "Menu & services"
       },
       "publishSuccess": "Your listing has been published.",
       "publishError": "This listing isn't ready to publish yet.",
@@ -2688,7 +2726,9 @@
         "showFieldLabel": "Show the field: {{issue}}",
         "backToReview": "Back to final check",
         "menuGroup": "Menu",
-        "openMenu": "Open menu"
+        "openMenu": "Open menu",
+        "openCatalog": "Open menu & services",
+        "catalogGroup": "Menu & services"
       },
       "submissionStatus": {
         "underReview": {
@@ -2724,6 +2764,10 @@
       "namePlaceholder": "e.g. Dinner Menu",
       "descriptionLabel": "Description (optional)",
       "activeLabel": "Active — visible to customers",
+      "hiddenBadge": "Hidden from customers",
+      "acceptsPreordersLabel": "Guests can pre-order dishes from this menu when reserving a table",
+      "acceptsPreordersHint": "Turn off to publish this menu for browsing only. Table reservations are not affected.",
+      "browseOnlyBadge": "Browsing only — no pre-orders",
       "saveMenu": "Save menu",
       "editAction": "Edit",
       "deleteAction": "Delete",
@@ -2779,6 +2823,67 @@
       "saveAction": "Save opening hours",
       "saveSuccess": "Opening hours updated.",
       "saveError": "We couldn't save your opening hours. Please try again."
+    },
+    "offerings": {
+      "moveUp": "Move {{label}} up",
+      "moveDown": "Move {{label}} down",
+      "reorderGroup": "Order of {{label}}",
+      "photoLabel": "Photo",
+      "photoNone": "This listing has no photos yet — add them in the Photos step.",
+      "noPhoto": "No photo",
+      "photoOption": "Listing photo {{number}}"
+    },
+    "catalog": {
+      "loading": "Loading the catalog…",
+      "errorTitle": "The catalog couldn’t be loaded",
+      "heading": "Menu & services — {{title}}",
+      "intro": "Everything here is optional. Guests can browse it on your listing; items you offer for pre-order can be requested with a booking, are paid at your venue and are always confirmed by you.",
+      "notApplicable": "This kind of listing keeps its offerings elsewhere — a restaurant uses its menu.",
+      "noSections": "No sections yet.",
+      "noItems": "No items in this section yet.",
+      "addSection": "Add section",
+      "addItem": "Add item",
+      "sectionTitleIn": "Section title ({{language}})",
+      "translationHint": "Write it in at least one language. A language you leave empty shows another language’s text, marked as such.",
+      "sectionVisible": "Show this section to guests",
+      "itemTitle": "Name",
+      "itemDescription": "Description",
+      "price": "Price",
+      "priceHelp": "Leave empty to show it without a price. Enter 0 for a free item.",
+      "pricingBasis": "Price applies",
+      "bases": {
+        "PER_ITEM": "Per item",
+        "PER_BOOKING": "Per booking",
+        "PER_PERSON": "Per person",
+        "PER_NIGHT": "Per night",
+        "PER_PERSON_PER_NIGHT": "Per person per night",
+        "PER_DAY": "Per day (rental days)"
+      },
+      "preorderable": "Guests can request it with a booking",
+      "preorderableHelp": "Shown in the booking panel. A request, not a guarantee: it is paid at your venue and confirmed by you with the booking.",
+      "displayOnlyHelp": "Display only: guests see it on your listing but cannot request it online.",
+      "maxQuantity": "Most per booking",
+      "maxQuantityHelp": "Your own limit (for example, the child seats you have). Up to 500.",
+      "dietaryHelp": "Mark only what you can stand behind. Guests are told this is your declaration.",
+      "itemVisible": "Show this item to guests",
+      "itemAvailable": "Available now (turn off to pause it)",
+      "hidden": "Hidden",
+      "paused": "Paused",
+      "requestableTag_one": "Requestable · up to {{count}}",
+      "requestableTag_other": "Requestable · up to {{count}}",
+      "requestableFixedTag": "Requestable",
+      "displayOnlyTag": "Display only",
+      "missingLanguage": "No {{language}}",
+      "deleteSectionTitle": "Delete this section?",
+      "deleteSectionDescription": "A section can be deleted once it has no items. Past bookings keep what was requested.",
+      "deleteItemTitle": "Delete “{{title}}”?",
+      "deleteItemDescription": "It disappears from your listing. Past bookings keep what was requested, at the price accepted then.",
+      "offeringTypes": {
+        "FOOD_BEVERAGE": "Food & drinks",
+        "SERVICE": "Services & equipment",
+        "SERVICE_VEHICLE": "Extras & equipment",
+        "PACKAGE": "Packages"
+      }
     }
   },
   "admin": {
@@ -4261,6 +4366,7 @@
       },
       "menu": {
         "heading": "Menu",
+        "browseOnly": "This menu is for browsing. Dishes are ordered at the restaurant.",
         "dietaryMarkers": {
           "vegetarian": "Vegetarian",
           "vegan": "Vegan",
@@ -4418,7 +4524,7 @@
         },
         "preorder": {
           "title": "Pre-order dishes",
-          "intro": "Prices are the restaurant's current menu prices. Up to {{max}} of each dish.",
+          "intro": "Prices follow the restaurant’s current menu. The restaurant confirms your pre-order with the reservation.",
           "dishCount_one": "{{count}} dish selected",
           "dishCount_other": "{{count}} dishes selected",
           "lineLimit": "You can pre-order up to {{max}} different dishes.",
@@ -4426,6 +4532,24 @@
           "clear": "Clear",
           "done": "Done",
           "back": "Back to reservation"
+        },
+        "extras": {
+          "title": "Optional extras",
+          "heading": "Optional extras",
+          "intro": "Optional. Prices follow the partner’s current catalog; requested items are confirmed by the partner and paid at the venue.",
+          "chosen": "Your extras",
+          "empty": "No extras added — the booking works without them.",
+          "needsDetails": "Choose your dates and party to see every extra.",
+          "choose": "Add extras",
+          "edit": "Change extras",
+          "add": "Add {{title}}",
+          "count_one": "{{count}} extra chosen",
+          "count_other": "{{count}} extras chosen",
+          "lineEstimate": "{{basis}} × {{multiplier}} for this booking",
+          "lineDetail": "({{basis}} × {{multiplier}})",
+          "mixedCurrency": "These extras use different currencies and can’t be requested together. Remove one of them.",
+          "payAtVenue": "Requested with your booking: paid at the venue, subject to the partner’s confirmation. Nothing is charged online.",
+          "clear": "Clear"
         }
       },
       "rooms": {
@@ -4589,6 +4713,33 @@
         "description": "Only you and the Desavii team can see this page. Guests will see it once the listing is approved and published.",
         "statusLabel": "Status:",
         "bookingDisabled": "Booking opens once this listing is published."
+      },
+      "catalog": {
+        "headingDining": "Food & drinks",
+        "headingDiningHotel": "Dining",
+        "headingMeals": "Meals",
+        "headingMealsTour": "Meal options",
+        "headingServices": "Services & extras",
+        "headingAddOns": "Add-ons",
+        "headingEquipment": "Extras & equipment",
+        "headingVisitExtras": "Visit extras",
+        "headingPackages": "Packages",
+        "basis": {
+          "PER_BOOKING": "per booking",
+          "PER_PERSON": "per person",
+          "PER_NIGHT": "per night",
+          "PER_PERSON_PER_NIGHT": "per person / night",
+          "PER_DAY": "per day"
+        },
+        "free": "Free",
+        "unavailable": "Currently unavailable",
+        "requestable": "Can be requested when booking",
+        "itemDetails": "Details",
+        "showAll": "Show all {{count}} in {{section}}",
+        "showFewer": "Show fewer",
+        "sectionNav": "{{heading}}: sections",
+        "requestNote": "Items marked “Can be requested when booking” can be added in the booking panel. They are paid at the venue and confirmed by the partner — nothing is charged online.",
+        "dietaryDeclared": "Food information is declared by the venue. Please confirm allergies and dietary needs directly with the venue."
       }
     }
   },

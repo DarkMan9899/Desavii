@@ -228,6 +228,31 @@ describe('ListingReservationWidget — restaurant table and pre-order', () => {
     expect(state.menuPreorder).toBeNull();
   });
 
+  test('a menu published for browsing only: no pre-order choice, and the table is still reserved', async () => {
+    const user = userEvent.setup();
+    renderWidget({
+      weeklyHours: HOURS,
+      menus: MENUS.map((menu) => ({ ...menu, accepts_preorders: false })),
+    });
+
+    expect(screen.queryByText('Միայն սեղան')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('radio', {
+        name: 'Սեղան և ճաշատեսակների նախապատվեր',
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'pick dates' }));
+    await chooseTime(user, '12:30');
+    await user.click(screen.getByRole('button', { name: CTA_TABLE }));
+
+    expect(mutateAsync).toHaveBeenCalledWith([
+      expect.objectContaining({ bookableUnitId: 5, startTime: '12:30' }),
+    ]);
+    const { state } = mockNavigate.mock.calls[0][1];
+    expect(state.menuPreorder).toBeNull();
+  });
+
   test('pre-order (desktop): dishes in a dialog, inactive ones hidden, handed to checkout with the subtotal', async () => {
     const user = userEvent.setup();
     renderWidget({ weeklyHours: HOURS, menus: MENUS });

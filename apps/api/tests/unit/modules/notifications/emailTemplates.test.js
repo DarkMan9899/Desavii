@@ -1,5 +1,8 @@
 import { describe, test, expect } from '@jest/globals';
-import { renderEmail } from '../../../../src/modules/notifications/channels/emailTemplates.js';
+import {
+  renderEmail,
+  formatOptionalSelections,
+} from '../../../../src/modules/notifications/channels/emailTemplates.js';
 
 describe('renderEmail', () => {
   test('renders a known event type with interpolated payload fields', () => {
@@ -170,5 +173,59 @@ describe('renderEmail', () => {
       expect(subject).not.toBe('Notification');
       expect(body).not.toContain('undefined');
     });
+  });
+});
+
+describe('Phase B5 — optional selections in booking emails', () => {
+  const SELECTIONS = [
+    {
+      kind: 'MENU_PREORDER',
+      title: 'Khorovats',
+      quantity: 2,
+      lineTotalAmount: '24000.00',
+      currency: 'AMD',
+    },
+    {
+      kind: 'EXTRA',
+      title: 'Breakfast',
+      quantity: 1,
+      pricingBasis: 'PER_PERSON_PER_NIGHT',
+      multiplier: 6,
+      lineTotalAmount: '24000.00',
+      currency: 'AMD',
+    },
+  ];
+
+  test.each(['en', 'hy', 'ru'])(
+    '%s: the booking-created email lists each line and the pay-at-venue rule',
+    (locale) => {
+      const { body } = renderEmail(
+        'booking.created',
+        { bookingReference: 'DSV-1', optionalSelections: SELECTIONS },
+        locale,
+      );
+      expect(body).toContain('2 × Khorovats');
+      expect(body).toContain('24000.00 AMD');
+      expect(body).toContain('1 × Breakfast');
+    },
+  );
+
+  test('the confirmation email repeats them; an email without selections is unchanged', () => {
+    const withLines = renderEmail('booking.confirmed', {
+      bookingReference: 'DSV-2',
+      optionalSelections: SELECTIONS,
+    }).body;
+    expect(withLines).toContain('Payable at the venue');
+    expect(withLines).toContain('Nothing was charged online');
+    const plain = renderEmail('booking.confirmed', {
+      bookingReference: 'DSV-2',
+    }).body;
+    expect(plain).toBe('Your booking DSV-2 has been confirmed.');
+  });
+
+  test('never claims the selections were paid or prepared', () => {
+    const text = formatOptionalSelections(SELECTIONS, 'en');
+    expect(text).not.toMatch(/ paid|prepaid|prepared|guaranteed/i);
+    expect(formatOptionalSelections([], 'en')).toBe('');
   });
 });

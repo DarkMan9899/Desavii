@@ -75,6 +75,9 @@ export function registerNotificationListeners({
         bookingReference: event.payload.bookingReference,
         listingId: event.payload.listingId,
         totalAmount: event.payload.totalAmount,
+        // Phase B5 (D4): requested pre-order dishes / optional extras —
+        // titles, quantities and amounts only.
+        optionalSelections: event.payload.optionalSelections ?? [],
       },
     }),
   );
@@ -84,7 +87,10 @@ export function registerNotificationListeners({
       recipientUserId: event.payload.customerUserId,
       categoryCode: 'BOOKING',
       priorityCode: PRIORITY.HIGH,
-      payload: { bookingReference: event.payload.bookingReference },
+      payload: {
+        bookingReference: event.payload.bookingReference,
+        optionalSelections: event.payload.optionalSelections ?? [],
+      },
     }),
   );
 

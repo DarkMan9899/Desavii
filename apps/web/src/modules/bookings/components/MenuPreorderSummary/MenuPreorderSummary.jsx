@@ -8,6 +8,10 @@
  * currency like every other pre-booking price; on a booking
  * (`priceMode="snapshot"`) they are the stored snapshot, in the currency it
  * was recorded in, so a later menu edit never rewrites what was ordered.
+ *
+ * Phase B5: also the summary of a booking's optional extras (same shape,
+ * its own heading, subtotal label and settlement note); a line may carry a
+ * `detail` such as "× 3 nights" explaining how its amount was counted.
  */
 
 import PropTypes from 'prop-types';
@@ -53,6 +57,8 @@ export default function MenuPreorderSummary({
   priceMode = 'live',
   heading = undefined,
   headingLevel = 3,
+  payNote = undefined,
+  subtotalLabel = undefined,
 }) {
   const { t } = useTranslation();
   const Heading = `h${headingLevel}`;
@@ -71,6 +77,9 @@ export default function MenuPreorderSummary({
                 })}
               </span>{' '}
               {line.title}
+              {line.detail && (
+                <span className={styles.lineDetail}> {line.detail}</span>
+              )}
             </span>
             <span className={styles.lineAmount}>
               <Amount
@@ -85,7 +94,7 @@ export default function MenuPreorderSummary({
         ))}
       </ul>
       <div className={styles.subtotal}>
-        <span>{t('bookings.menuPreorder.subtotal')}</span>
+        <span>{subtotalLabel ?? t('bookings.menuPreorder.subtotal')}</span>
         <Amount
           amount={subtotalAmount}
           currency={currency}
@@ -94,7 +103,9 @@ export default function MenuPreorderSummary({
           size="md"
         />
       </div>
-      <p className={styles.payNote}>{t('bookings.menuPreorder.payAtVenue')}</p>
+      <p className={styles.payNote}>
+        {payNote ?? t('bookings.menuPreorder.payAtVenue')}
+      </p>
     </div>
   );
 }
@@ -106,6 +117,7 @@ MenuPreorderSummary.propTypes = {
       title: PropTypes.string.isRequired,
       quantity: PropTypes.number.isRequired,
       lineTotalAmount: PropTypes.string.isRequired,
+      detail: PropTypes.string,
     }),
   ).isRequired,
   subtotalAmount: PropTypes.string.isRequired,
@@ -114,4 +126,7 @@ MenuPreorderSummary.propTypes = {
   priceMode: PropTypes.oneOf(['live', 'snapshot']),
   heading: PropTypes.string,
   headingLevel: PropTypes.oneOf([2, 3, 4]),
+  payNote: PropTypes.string,
+  /** The subtotal's label; a dish pre-order's by default. */
+  subtotalLabel: PropTypes.string,
 };

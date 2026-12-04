@@ -32,6 +32,10 @@ export const SECTION_IDS = Object.freeze({
   FAQ: 'faq',
   MENU: 'menu',
   OPENING_HOURS: 'openingHours',
+  // Phase B5: a non-restaurant listing's catalog, one section per kind.
+  DINING: 'dining',
+  SERVICES: 'services',
+  PACKAGES: 'packages',
 });
 
 // A status next to the facts it qualifies, not a destination.
@@ -47,6 +51,7 @@ export function buildListingDetailSections({
   description,
   units,
   menus,
+  catalogGroups = { dining: [], services: [], packages: [] },
   weeklyHours,
   factGroups,
   rules,
@@ -78,6 +83,18 @@ export function buildListingDetailSections({
     (menus ?? []).some((menu) => menu.is_active) && [
       SECTION_IDS.MENU,
       t('pages.listingDetail.menu.heading'),
+    ],
+    catalogGroups.dining.length > 0 && [
+      SECTION_IDS.DINING,
+      t(headingKey('dining')),
+    ],
+    catalogGroups.services.length > 0 && [
+      SECTION_IDS.SERVICES,
+      t(headingKey('services')),
+    ],
+    catalogGroups.packages.length > 0 && [
+      SECTION_IDS.PACKAGES,
+      t(headingKey('packages')),
     ],
     (weeklyHours ?? []).length > 0 && [
       SECTION_IDS.OPENING_HOURS,

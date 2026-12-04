@@ -3,6 +3,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ItemForm from './ItemForm.jsx';
 
+// Phase B5: the dish-photo picker reads the listing's own photos.
+vi.mock('../../queries/useListingQuery.js', () => ({
+  useListingQuery: () => ({ data: { media: [] }, isPending: false }),
+}));
+
 // Step L4.1 (brief §8, §12-13, §20, §25) — `priceAmount` mirrors the
 // backend's own `decimalMoneyAmountSchema` exactly (nonnegative — zero
 // stays allowed here, unlike `BookableUnitForm`'s `basePriceAmount` — the

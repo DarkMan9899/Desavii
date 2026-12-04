@@ -69,33 +69,86 @@ function formatExpiryDate(value) {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Phase B5 (owner decision D4): the optional selections a booking carries —
+ * restaurant pre-order dishes and requested extras — as plain lines. Paid at
+ * the venue and subject to the partner's confirmation; never presented as
+ * paid, prepared or guaranteed. Empty when there are none.
+ */
+const SELECTION_COPY = Object.freeze({
+  en: {
+    heading: 'Requested with this booking:',
+    note: 'Payable at the venue and subject to the partner’s confirmation. Nothing was charged online.',
+    bases: {
+      PER_BOOKING: 'per booking',
+      PER_PERSON: 'per person',
+      PER_NIGHT: 'per night',
+      PER_PERSON_PER_NIGHT: 'per person per night',
+      PER_DAY: 'per day',
+    },
+  },
+  hy: {
+    heading: 'Այս ամրագրման հետ հայցված է՝',
+    note: 'Վճարվում է տեղում և ենթակա է գործընկերոջ հաստատմանը: Առցանց ոչինչ չի գանձվել:',
+    bases: {
+      PER_BOOKING: 'մեկ ամրագրման համար',
+      PER_PERSON: 'մեկ անձի համար',
+      PER_NIGHT: 'մեկ գիշերվա համար',
+      PER_PERSON_PER_NIGHT: 'մեկ անձի համար՝ մեկ գիշերով',
+      PER_DAY: 'մեկ օրվա համար',
+    },
+  },
+  ru: {
+    heading: 'Запрошено вместе с бронированием:',
+    note: 'Оплачивается на месте и требует подтверждения партнёра. Онлайн ничего не списано.',
+    bases: {
+      PER_BOOKING: 'за бронирование',
+      PER_PERSON: 'за человека',
+      PER_NIGHT: 'за ночь',
+      PER_PERSON_PER_NIGHT: 'за человека за ночь',
+      PER_DAY: 'за день',
+    },
+  },
+});
+
+export function formatOptionalSelections(selections, locale) {
+  if (!Array.isArray(selections) || selections.length === 0) return '';
+  const copy = SELECTION_COPY[locale] ?? SELECTION_COPY[DEFAULT_LOCALE];
+  const lines = selections.map((line) => {
+    const basis = copy.bases[line.pricingBasis];
+    const basisNote = basis ? ` (${basis})` : '';
+    return `- ${line.quantity} × ${line.title}${basisNote}: ${line.lineTotalAmount} ${line.currency}`;
+  });
+  return `\n\n${copy.heading}\n${lines.join('\n')}\n${copy.note}`;
+}
+
 const TEMPLATES = {
   'booking.created': {
-    en: ({ bookingReference }) => ({
+    en: ({ bookingReference, optionalSelections }) => ({
       subject: 'Booking received',
-      body: `Your booking ${bookingReference ?? ''} has been received and is awaiting vendor confirmation.`,
+      body: `Your booking ${bookingReference ?? ''} has been received and is awaiting vendor confirmation.${formatOptionalSelections(optionalSelections, 'en')}`,
     }),
-    hy: ({ bookingReference }) => ({
+    hy: ({ bookingReference, optionalSelections }) => ({
       subject: 'Ամրագրումն ստացվել է',
-      body: `Ձեր ${bookingReference ?? ''} ամրագրումն ստացվել է և սպասում է կազմակերպչի հաստատմանը:`,
+      body: `Ձեր ${bookingReference ?? ''} ամրագրումն ստացվել է և սպասում է կազմակերպչի հաստատմանը:${formatOptionalSelections(optionalSelections, 'hy')}`,
     }),
-    ru: ({ bookingReference }) => ({
+    ru: ({ bookingReference, optionalSelections }) => ({
       subject: 'Бронирование получено',
-      body: `Ваше бронирование ${bookingReference ?? ''} получено и ожидает подтверждения от поставщика услуг.`,
+      body: `Ваше бронирование ${bookingReference ?? ''} получено и ожидает подтверждения от поставщика услуг.${formatOptionalSelections(optionalSelections, 'ru')}`,
     }),
   },
   'booking.confirmed': {
-    en: ({ bookingReference }) => ({
+    en: ({ bookingReference, optionalSelections }) => ({
       subject: 'Booking confirmed',
-      body: `Your booking ${bookingReference ?? ''} has been confirmed.`,
+      body: `Your booking ${bookingReference ?? ''} has been confirmed.${formatOptionalSelections(optionalSelections, 'en')}`,
     }),
-    hy: ({ bookingReference }) => ({
+    hy: ({ bookingReference, optionalSelections }) => ({
       subject: 'Ամրագրումը հաստատվել է',
-      body: `Ձեր ${bookingReference ?? ''} ամրագրումը հաստատվել է:`,
+      body: `Ձեր ${bookingReference ?? ''} ամրագրումը հաստատվել է:${formatOptionalSelections(optionalSelections, 'hy')}`,
     }),
-    ru: ({ bookingReference }) => ({
+    ru: ({ bookingReference, optionalSelections }) => ({
       subject: 'Бронирование подтверждено',
-      body: `Ваше бронирование ${bookingReference ?? ''} подтверждено.`,
+      body: `Ваше бронирование ${bookingReference ?? ''} подтверждено.${formatOptionalSelections(optionalSelections, 'ru')}`,
     }),
   },
   'booking.rejected': {

@@ -7,6 +7,10 @@
  * creation, mirroring `updateMenuSchema` not accepting it server-side),
  * while `isActive` is edit-only (a menu doesn't exist yet to toggle at
  * creation time).
+ *
+ * Phase B5 closure: `acceptsPreorders` (create and edit) lets a restaurant
+ * publish a menu for browsing only — guests still see it, but cannot
+ * pre-order its dishes; table reservations are unaffected.
  */
 
 import { useState } from 'react';
@@ -28,6 +32,7 @@ import {
   MENU_NAME_MAX_LENGTH,
   MENU_DESCRIPTION_MAX_LENGTH,
 } from '../../constants/textLimits.js';
+import styles from './MenuForm.module.scss';
 
 const INLINE_API_PATHS = ['languageCode', 'name', 'description'];
 
@@ -50,6 +55,9 @@ export default function MenuForm({
     initialValues.description ?? '',
   );
   const [isActive, setIsActive] = useState(initialValues.isActive ?? true);
+  const [acceptsPreorders, setAcceptsPreorders] = useState(
+    initialValues.acceptsPreorders ?? true,
+  );
 
   const nameMissing = name.trim() === '';
 
@@ -59,6 +67,7 @@ export default function MenuForm({
       name: name.trim(),
       description: description.trim() === '' ? undefined : description.trim(),
       ...(!showLanguageSelector ? { isActive } : {}),
+      acceptsPreorders,
     });
   }
 
@@ -109,6 +118,16 @@ export default function MenuForm({
           label={t('partner.listingMenu.activeLabel')}
         />
       )}
+      <Stack gap="1">
+        <Switch
+          checked={acceptsPreorders}
+          onChange={(event) => setAcceptsPreorders(event.target.checked)}
+          label={t('partner.listingMenu.acceptsPreordersLabel')}
+        />
+        <p className={styles.hint}>
+          {t('partner.listingMenu.acceptsPreordersHint')}
+        </p>
+      </Stack>
       <ApiErrorAlert error={serverError} inlinePaths={INLINE_API_PATHS} />
       <Inline gap="2">
         <Button
@@ -135,6 +154,7 @@ MenuForm.propTypes = {
     name: PropTypes.string,
     description: PropTypes.string,
     isActive: PropTypes.bool,
+    acceptsPreorders: PropTypes.bool,
   }),
   showLanguageSelector: PropTypes.bool,
   isSubmitting: PropTypes.bool,

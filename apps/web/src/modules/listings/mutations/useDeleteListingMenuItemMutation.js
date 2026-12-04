@@ -12,9 +12,9 @@ export function useDeleteListingMenuItemMutation() {
 
   return useMutation({
     mutationFn: ({ itemId }) => deleteListingMenuItem(itemId),
-    onSuccess: (_response, { listingId, locale }) => {
+    onSuccess: (_response, { listingId }) => {
       queryClient.invalidateQueries({
-        queryKey: listingKeys.menu(listingId, locale),
+        queryKey: listingKeys.menus(listingId),
       });
     },
   });

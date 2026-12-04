@@ -1,0 +1,79 @@
+// ListingMediaPicker — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-2;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-block-end: tokens.$space-2;
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  color: tokens.$color-gray-900;
+}
+
+.hint {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.$color-gray-600;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-2;
+}
+
+.option {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+// The native radio stays focusable and announced; the thumbnail is its label.
+.radio {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.thumb,
+.noPhoto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: tokens.$space-24;
+  aspect-ratio: 4 / 3;
+  border: 2px solid tokens.$color-gray-200;
+  border-radius: tokens.$radius-md;
+  object-fit: cover;
+}
+
+.noPhoto {
+  padding: tokens.$space-2;
+  font-size: tokens.$font-size-micro;
+  text-align: center;
+  color: tokens.$color-gray-600;
+  background: tokens.$color-gray-100;
+}
+
+.radio:checked + .thumb,
+.radio:checked + .noPhoto {
+  border-color: tokens.$color-royal-blue;
+}
+
+.radio:focus-visible + .thumb,
+.radio:focus-visible + .noPhoto {
+  outline: 2px solid tokens.$color-royal-blue;
+  outline-offset: 2px;
+}

@@ -445,3 +445,44 @@ describe('evaluateListingReadiness', () => {
     });
   });
 });
+
+describe('Phase B5 — the listing catalog stays optional; pre-orderable prices must be usable', () => {
+  test('no catalog, or a catalog with only display-only items, adds no requirement', () => {
+    const none = evaluateListingReadiness(completeListing(), READY_CONTEXT);
+    const displayOnly = evaluateListingReadiness(completeListing(), {
+      ...READY_CONTEXT,
+      catalogOfferings: { preorderable: 0, invalid: 0 },
+    });
+    expect(none.requiredTotal).toBe(displayOnly.requiredTotal);
+    expect(displayOnly.isReady).toBe(true);
+  });
+
+  test('a pre-orderable item with an unusable price blocks, pointing at the catalog section', () => {
+    const result = evaluateListingReadiness(completeListing(), {
+      ...READY_CONTEXT,
+      catalogOfferings: { preorderable: 5, invalid: 1 },
+    });
+    expect(result.isReady).toBe(false);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        field: 'catalog.items',
+        issue: 'EXTRA_PRICE_INVALID',
+        section: READINESS_SECTIONS.CATALOG,
+        params: { count: 1 },
+      }),
+    ]);
+  });
+
+  test('valid pre-orderable prices pass and count as one met rule', () => {
+    const result = evaluateListingReadiness(completeListing(), {
+      ...READY_CONTEXT,
+      catalogOfferings: { preorderable: 5, invalid: 0 },
+    });
+    expect(result.isReady).toBe(true);
+    expect(result.sections).toContainEqual({
+      section: READINESS_SECTIONS.CATALOG,
+      requiredTotal: 1,
+      requiredPassed: 1,
+    });
+  });
+});

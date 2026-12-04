@@ -122,6 +122,8 @@ export default function ListingDetailPageContent() {
     categorySlug: model.category?.slug ?? null,
     // A restaurant's menus and hours: its pre-order and reservation times.
     menus: model.menus,
+    // Phase B5: every other listing's catalog: its optional extras.
+    catalogSections: model.catalogSections,
     weeklyHours: model.weeklyHours,
   };
 

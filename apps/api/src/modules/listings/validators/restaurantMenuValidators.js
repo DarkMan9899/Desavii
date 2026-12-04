@@ -37,6 +37,7 @@ export const createMenuSchema = z.object({
     languageCode: z.enum(['en', 'hy', 'ru']).optional(),
     name: z.string().trim().min(1).max(150),
     description: z.string().trim().max(2000).optional(),
+    acceptsPreorders: z.boolean().optional(),
     sortOrder: sortOrderSchema.optional(),
   }),
 });
@@ -48,6 +49,7 @@ export const updateMenuSchema = z.object({
     name: z.string().trim().min(1).max(150).optional(),
     description: z.string().trim().max(2000).nullable().optional(),
     isActive: z.boolean().optional(),
+    acceptsPreorders: z.boolean().optional(),
     sortOrder: sortOrderSchema.optional(),
   }),
 });
@@ -82,19 +84,46 @@ export const sectionIdOnlySchema = z.object({
   body: emptyBody,
 });
 
+/**
+ * The six venue-declared food markers (Phase B5, owner decision D5: shown
+ * as information the venue declares — never verified, never an allergen
+ * safety guarantee). Shared with the listing catalog's food items.
+ */
+export const DIETARY_MARKER_CODES = Object.freeze([
+  'vegetarian',
+  'vegan',
+  'gluten-free',
+  'dairy-free',
+  'spicy',
+  'nuts',
+]);
+
 const DIETARY_MARKERS = z
-  .array(
-    z.enum([
-      'vegetarian',
-      'vegan',
-      'gluten-free',
-      'dairy-free',
-      'spicy',
-      'nuts',
-    ]),
-  )
+  .array(z.enum(DIETARY_MARKER_CODES))
   .max(10)
   .optional();
+
+const MAX_REORDER_IDS = 500;
+const orderedIdsBody = z.object({
+  orderedIds: z
+    .array(z.coerce.number().int().positive())
+    .min(1)
+    .max(MAX_REORDER_IDS),
+});
+
+/** Phase B5: a menu's sections in a new order (every section, once). */
+export const reorderSectionsSchema = z.object({
+  params: menuIdParams,
+  query: z.object({}).optional(),
+  body: orderedIdsBody,
+});
+
+/** Phase B5: a section's dishes in a new order (every dish, once). */
+export const reorderItemsSchema = z.object({
+  params: sectionIdParams,
+  query: z.object({}).optional(),
+  body: orderedIdsBody,
+});
 
 export const createItemSchema = z.object({
   params: sectionIdParams,

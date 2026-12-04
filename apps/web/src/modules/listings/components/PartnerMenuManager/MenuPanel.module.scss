@@ -1,0 +1,19 @@
+// MenuPanel — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+
+.itemHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.thumb {
+  flex-shrink: 0;
+  width: tokens.$space-12;
+  aspect-ratio: 4 / 3;
+  border-radius: tokens.$radius-sm;
+  object-fit: cover;
+}
