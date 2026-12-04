@@ -1210,7 +1210,12 @@ distinguish "not logged in" from "still checking"), `login()`,
   token and `AuthContext` state, clears any client-persisted non-token
   state that should not survive a session boundary (Chapter 13's
   per-item survives-refresh table), and redirects to the public
-  homepage.
+  homepage. The redirect is passed in as `logout({ navigateAway })` and
+  runs in the same `startTransition` as the session clear, so the next
+  page and the signed-out state commit together. Navigating first and
+  clearing later let `RequireAuth` on the protected page still on screen
+  redirect to the login page instead (React Router's
+  `v7_startTransition` makes the navigation a transition).
 
 ### 11.4 Cross-Tab Session Sync
 

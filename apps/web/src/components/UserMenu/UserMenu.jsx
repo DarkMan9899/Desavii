@@ -82,13 +82,12 @@ export default function UserMenu() {
 
   async function handleLogout() {
     setIsOpen(false);
-    // Navigate away from the current (possibly RequireAuth-protected)
-    // route BEFORE clearing auth state — logging out while still mounted
-    // on e.g. /account otherwise races RequireAuth's own redirect-to-
-    // login, which wins and strands the user on the login page with a
-    // stale `?redirect=` param instead of the intended homepage landing.
-    navigate(`/${locale}`);
-    await logout();
+    // Leave the current (possibly RequireAuth-protected) route in the same
+    // transition that ends the session (see AuthProvider's `logout`).
+    // Navigating here first and letting the session clear later raced
+    // RequireAuth's own redirect-to-login, which won and stranded the user
+    // on the login page with a stale `?redirect=` instead of the homepage.
+    await logout({ navigateAway: () => navigate(`/${locale}`) });
   }
 
   function switchWorkspace(workspace) {

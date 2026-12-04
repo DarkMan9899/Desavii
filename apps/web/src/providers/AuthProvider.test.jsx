@@ -1,7 +1,10 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { lazy, Suspense } from 'react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import AuthProvider from './AuthProvider.jsx';
+import RequireAuth from '../guards/RequireAuth.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import * as authApi from '../api/auth.js';
 import * as partnersApi from '../api/partners.js';
@@ -180,6 +183,76 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     await user.click(screen.getByRole('button', { name: 'logout' }));
 
     await waitFor(() => expect(screen.getByText('out')).toBeInTheDocument());
+    expect(getAccessToken()).toBeNull();
+  });
+
+  // The UserMenu flow, with React Router's `v7_startTransition` as
+  // AppProviders configures it: the home page is still loading when the
+  // logout call resolves, so the protected page is still on screen then.
+  test('logging out from a protected page lands on the page the user was sent to, not on the login page', async () => {
+    const HOME_PAGE = 'home page';
+    const LOG_OUT_HERE = 'log out here';
+    const LOADING = 'loading';
+    const LOGIN_PAGE = 'login page';
+    const user = userEvent.setup();
+    setSessionHintCookie();
+    authApi.refresh.mockResolvedValue({ data: { access_token: 'token-5' } });
+    authApi.me.mockResolvedValue({
+      data: { user: { id: 5, email: 'e@f.com' }, roles: [], permissions: [] },
+    });
+    authApi.logout.mockResolvedValue({});
+
+    let finishLoadingHome;
+    const Home = lazy(
+      () =>
+        new Promise((resolve) => {
+          finishLoadingHome = () =>
+            resolve({ default: () => <p>{HOME_PAGE}</p> });
+        }),
+    );
+
+    function LogoutFromProtectedPage() {
+      const { logout } = useAuth();
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          onClick={() => logout({ navigateAway: () => navigate('/en') })}
+        >
+          {LOG_OUT_HERE}
+        </button>
+      );
+    }
+
+    render(
+      <MemoryRouter
+        initialEntries={['/en/partner']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AuthProvider>
+          <Suspense fallback={<p>{LOADING}</p>}>
+            <Routes>
+              <Route path="/:locale" element={<Home />} />
+              <Route
+                path="/:locale/partner"
+                element={
+                  <RequireAuth>
+                    <LogoutFromProtectedPage />
+                  </RequireAuth>
+                }
+              />
+              <Route path="/:locale/auth/login" element={<p>{LOGIN_PAGE}</p>} />
+            </Routes>
+          </Suspense>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole('button', { name: LOG_OUT_HERE }));
+    await waitFor(() => expect(authApi.logout).toHaveBeenCalled());
+    await act(async () => finishLoadingHome());
+
+    expect(await screen.findByText(HOME_PAGE)).toBeInTheDocument();
+    expect(screen.queryByText(LOGIN_PAGE)).not.toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
   });
 

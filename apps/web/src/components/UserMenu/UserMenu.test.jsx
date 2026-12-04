@@ -148,4 +148,32 @@ describe('UserMenu (apps/web/src/components)', () => {
       'partner',
     );
   });
+
+  test('"Log out" leaves for the home page in the same step that ends the session', async () => {
+    const logout = vi.fn(async ({ navigateAway }) => navigateAway());
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      isBootstrapping: false,
+      user: { id: 1, first_name: 'Ana', last_name: 'Smith' },
+      partnerships: [],
+      logout,
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/hy/account']}>
+        <Routes>
+          <Route path="/:locale/account" element={<UserMenu />} />
+          <Route path="*" element={<GuestDestination />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Հաշվի ընտրացանկ' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Ելք' }));
+
+    // The navigation is handed to `logout`, which runs it together with
+    // clearing the session (AuthProvider), instead of being fired first.
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('at /hy')).toBeInTheDocument();
+  });
 });

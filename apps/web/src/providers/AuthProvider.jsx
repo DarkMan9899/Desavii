@@ -45,7 +45,13 @@
  * already perform, not a new endpoint.
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  startTransition,
+} from 'react';
 import PropTypes from 'prop-types';
 import AuthContext from '../contexts/AuthContext.jsx';
 import * as authApi from '../api/auth.js';
@@ -99,6 +105,23 @@ export default function AuthProvider({ children }) {
   const clearSession = useCallback(() => {
     clearAccessToken();
     setSession(EMPTY_SESSION);
+  }, []);
+
+  // Ends a session the user asked to leave. `navigateAway` (UserMenu sends
+  // people home) runs inside the same transition as the session update:
+  // with `v7_startTransition` React Router's navigation is a transition too,
+  // and two updates in one transition share a lane, so the next page and
+  // the signed-out state commit together — even while that page is still
+  // loading. Navigating first and clearing later lets the clear render on
+  // its own against the protected page still on screen, whose RequireAuth
+  // then strands the user on the login page with a stale `?redirect=`.
+  // The token is dropped at once, so nothing is sent with it in between.
+  const endSignedOutSession = useCallback((navigateAway) => {
+    clearAccessToken();
+    startTransition(() => {
+      navigateAway?.();
+      setSession(EMPTY_SESSION);
+    });
   }, []);
 
   const hydrateFromMe = useCallback(async () => {
@@ -181,25 +204,31 @@ export default function AuthProvider({ children }) {
   // isn't a failure the caller (`UserMenu`) needs to react to. Swallowed
   // here, not just try/finally'd, specifically so it never surfaces as
   // an unhandled rejection at the call site.
-  const logout = useCallback(async () => {
-    try {
-      await authApi.logout();
-    } catch {
-      // Intentionally ignored — see comment above.
-    } finally {
-      clearSession();
-    }
-  }, [clearSession]);
+  const logout = useCallback(
+    async ({ navigateAway } = {}) => {
+      try {
+        await authApi.logout();
+      } catch {
+        // Intentionally ignored — see comment above.
+      } finally {
+        endSignedOutSession(navigateAway);
+      }
+    },
+    [endSignedOutSession],
+  );
 
-  const logoutAll = useCallback(async () => {
-    try {
-      await authApi.logoutAll();
-    } catch {
-      // Intentionally ignored — see `logout`'s comment above.
-    } finally {
-      clearSession();
-    }
-  }, [clearSession]);
+  const logoutAll = useCallback(
+    async ({ navigateAway } = {}) => {
+      try {
+        await authApi.logoutAll();
+      } catch {
+        // Intentionally ignored — see `logout`'s comment above.
+      } finally {
+        endSignedOutSession(navigateAway);
+      }
+    },
+    [endSignedOutSession],
+  );
 
   const value = useMemo(
     () => ({
