@@ -75,7 +75,16 @@ module.exports = {
     'import/prefer-default-export': 'off',
     'import/no-extraneous-dependencies': [
       'error',
-      { devDependencies: ['**/*.test.js', '**/*.spec.js', 'tests/**'] },
+      {
+        devDependencies: [
+          '**/*.test.js',
+          '**/*.spec.js',
+          // `**/`-prefixed so test helpers also match when ESLint runs from
+          // the repo root (lint-staged's pre-commit hook), not only from
+          // apps/api (`npm run lint`) — same as eslint-frontend.cjs.
+          '**/tests/**',
+        ],
+      },
     ],
     'no-restricted-syntax': [
       'error',
