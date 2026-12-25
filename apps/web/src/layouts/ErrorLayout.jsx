@@ -9,6 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import PropTypes from 'prop-types';
 import { Container } from '@desavii/ui/components/layout';
+import AppLayout from './AppLayout.jsx';
 import styles from './ErrorLayout.module.scss';
 
 export default function ErrorLayout({ children }) {
@@ -17,14 +18,16 @@ export default function ErrorLayout({ children }) {
   const homeHref = locale ? `/${locale}` : '/';
 
   return (
-    <div className={styles.errorLayout}>
-      <Container size="narrow" className={styles.content}>
-        <Link to={homeHref} className={styles.logo}>
-          {t('app.name')}
-        </Link>
-        {children}
-      </Container>
-    </div>
+    <AppLayout>
+      <div className={styles.errorLayout}>
+        <Container size="narrow" className={styles.content}>
+          <Link to={homeHref} className={styles.logo}>
+            {t('app.name')}
+          </Link>
+          {children}
+        </Container>
+      </div>
+    </AppLayout>
   );
 }
 

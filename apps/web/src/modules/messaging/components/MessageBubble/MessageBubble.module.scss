@@ -50,26 +50,6 @@
   max-width: 160px;
 }
 
-.attachmentImage {
-  display: block;
-  max-width: 160px;
-  max-height: 160px;
-  border-radius: tokens.$radius-md;
-  object-fit: cover;
-}
-
-.attachmentFile {
-  display: flex;
-  align-items: center;
-  gap: tokens.$space-1;
-  padding: tokens.$space-1 tokens.$space-2;
-  border-radius: tokens.$radius-md;
-  background-color: rgba(255, 255, 255, 0.2);
-  color: inherit;
-  font-size: tokens.$font-size-micro;
-  text-decoration: none;
-}
-
 .meta {
   display: flex;
   gap: tokens.$space-2;

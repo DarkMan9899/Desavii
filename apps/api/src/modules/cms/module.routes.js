@@ -24,8 +24,7 @@ import {
   updatePageSchema,
   upsertTranslationSchema,
 } from './validators/cmsValidators.js';
-
-const ADMIN_AREA_ROLES = ['ADMIN', 'SUPER_ADMIN', 'MODERATOR', 'SUPPORT'];
+import { ADMIN_AREA_ROLES } from '../../core/domain/adminAreaRoles.js';
 
 export default function createCmsRoutes({ cmsController, guards }) {
   const router = Router();

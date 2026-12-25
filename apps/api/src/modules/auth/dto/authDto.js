@@ -38,6 +38,48 @@ export function toAuthResponseDto({ user, accessToken, refreshToken }) {
   };
 }
 
+/** A registration that waits for its email address to be confirmed. */
+export function toRegistrationDto({ resendToken, expiresAt }) {
+  return {
+    next_step: 'EMAIL_VERIFICATION',
+    resend_token: resendToken,
+    expires_at: expiresAt,
+  };
+}
+
+/** A login that needs a second factor: what comes next, and its token. */
+export function toChallengeDto({ nextStep, token, expiresAt }) {
+  return {
+    next_step: nextStep,
+    challenge_token: token,
+    expires_at: expiresAt,
+  };
+}
+
+/** What an authenticator app needs: the QR address and the key to type. */
+export function toEnrollmentDto({ secret, uri }) {
+  return { secret, otpauth_uri: uri };
+}
+
+export function toTwoFactorStatusDto(status) {
+  return {
+    is_enabled: status.isEnabled,
+    is_mandatory: status.isMandatory,
+    enabled_at: status.enabledAt,
+    recovery_codes_remaining: status.recoveryCodesRemaining,
+  };
+}
+
+export function toSessionDto(session) {
+  return {
+    id: session.id,
+    is_current: session.isCurrent,
+    user_agent: session.userAgent ?? session.deviceLabel,
+    created_at: session.createdAt,
+    last_used_at: session.lastUsedAt,
+  };
+}
+
 export function toPrincipalDto({ user, roles, permissions }) {
   return {
     user: toUserDto(user),

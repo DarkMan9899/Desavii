@@ -16,18 +16,43 @@
  * is intentional, not a bug: `AuthProvider`'s bootstrap (`POST
  * /auth/refresh` via the httpOnly cookie, then `GET /auth/me`) is what
  * re-acquires it, exactly per §11.1.
+ *
+ * Phase 1.3: the store also keeps a session epoch — a counter that moves
+ * forward every time the tab's session ends (logout, expiry, a change made
+ * in another tab). Asynchronous work that started under one session reads
+ * the epoch first and hands it back on completion; a result that arrives
+ * after the session it belonged to has ended is discarded instead of
+ * silently restoring a token the user has already given up.
  */
 
 let accessToken = null;
+let sessionEpoch = 0;
 
 export function getAccessToken() {
   return accessToken;
 }
 
-export function setAccessToken(token) {
+export function getSessionEpoch() {
+  return sessionEpoch;
+}
+
+/**
+ * Stores `token` unless the session that requested it (`epoch`, read when
+ * the request started) has ended in the meantime. Returns whether it was
+ * stored.
+ */
+export function setAccessToken(token, epoch = sessionEpoch) {
+  if (epoch !== sessionEpoch) return false;
   accessToken = token;
+  return true;
 }
 
 export function clearAccessToken() {
   accessToken = null;
+}
+
+/** Ends the current session: drops the token and invalidates pending work. */
+export function endSessionEpoch() {
+  accessToken = null;
+  sessionEpoch += 1;
 }

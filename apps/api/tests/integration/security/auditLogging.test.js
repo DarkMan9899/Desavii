@@ -23,6 +23,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
 
 let admin;
 let vendor;
@@ -31,9 +32,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 

@@ -15,22 +15,9 @@
  */
 
 import { test, expect } from './fixtures.js';
-
-function uniqueEmail(prefix) {
-  return `${prefix}-${Date.now()}@example.com`;
-}
-
-async function registerNewUser(page, prefix) {
-  const email = uniqueEmail(prefix);
-  await page.goto('/en/auth/register');
-  await page.getByLabel('First name').fill('Test');
-  await page.getByLabel('Last name').fill('User');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel(/^Password/).fill('StrongPass!2024');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/en\/account$/);
-  return email;
-}
+import { registerNewUser } from './accounts.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 async function logout(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();
@@ -39,10 +26,11 @@ async function logout(page) {
 }
 
 async function loginAsDevAdmin(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 

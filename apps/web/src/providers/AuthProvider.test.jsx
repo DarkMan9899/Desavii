@@ -2,8 +2,17 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { lazy, Suspense } from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import {
+  MemoryRouter,
+  Routes,
+  Route,
+  useNavigate,
+  useInRouterContext,
+} from 'react-router-dom';
+import PropTypes from 'prop-types';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AuthProvider from './AuthProvider.jsx';
+import ToastProvider from './ToastProvider.jsx';
 import RequireAuth from '../guards/RequireAuth.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import * as authApi from '../api/auth.js';
@@ -12,6 +21,30 @@ import { getAccessToken } from '../api/tokenStore.js';
 
 vi.mock('../api/auth.js');
 vi.mock('../api/partners.js');
+
+// AuthProvider runs inside QueryClientProvider, the router and
+// ToastProvider in the app (AppProviders.jsx) — it clears the query cache
+// when a session ends, reports an unconfirmed sign-out through a toast
+// (Phase 1.3) and re-checks access on navigation (Phase 1.7). Tests that
+// drive navigation supply their own MemoryRouter.
+let queryClient;
+
+function AuthHarness({ children }) {
+  const providers = (
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <AuthProvider>{children}</AuthProvider>
+      </ToastProvider>
+    </QueryClientProvider>
+  );
+  return useInRouterContext() ? (
+    providers
+  ) : (
+    <MemoryRouter>{providers}</MemoryRouter>
+  );
+}
+
+AuthHarness.propTypes = { children: PropTypes.node.isRequired };
 
 function Consumer() {
   const {
@@ -60,16 +93,18 @@ function setSessionHintCookie() {
 
 describe('AuthProvider (apps/web/src/providers)', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     vi.resetAllMocks();
     partnersApi.getMyPartnerships.mockResolvedValue({ data: [] });
     clearSessionHintCookie();
+    queryClient = new QueryClient();
   });
 
   test('bootstraps to logged-out without calling /auth/refresh when no session_hint cookie exists', async () => {
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
 
     // No cookie means bootstrap has nothing to await — it resolves
@@ -88,9 +123,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     authApi.refresh.mockRejectedValue(new Error('expired session'));
 
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
 
     await waitFor(() => expect(screen.getByText('out')).toBeInTheDocument());
@@ -115,9 +150,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     });
 
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
 
     await waitFor(() =>
@@ -144,9 +179,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     });
 
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
     await waitFor(() => expect(screen.getByText('out')).toBeInTheDocument());
 
@@ -172,9 +207,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     authApi.logout.mockRejectedValue(new Error('network error'));
 
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
     await waitFor(() =>
       expect(screen.getByText('in:c@d.com')).toBeInTheDocument(),
@@ -186,9 +221,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     expect(getAccessToken()).toBeNull();
   });
 
-  // The UserMenu flow, with React Router's `v7_startTransition` as
-  // AppProviders configures it: the home page is still loading when the
-  // logout call resolves, so the protected page is still on screen then.
+  // The UserMenu flow, in which React Router navigates in a transition: the
+  // home page is still loading when the logout call resolves, so the
+  // protected page is still on screen then.
   test('logging out from a protected page lands on the page the user was sent to, not on the login page', async () => {
     const HOME_PAGE = 'home page';
     const LOG_OUT_HERE = 'log out here';
@@ -225,11 +260,8 @@ describe('AuthProvider (apps/web/src/providers)', () => {
     }
 
     render(
-      <MemoryRouter
-        initialEntries={['/en/partner']}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-      >
-        <AuthProvider>
+      <MemoryRouter initialEntries={['/en/partner']}>
+        <AuthHarness>
           <Suspense fallback={<p>{LOADING}</p>}>
             <Routes>
               <Route path="/:locale" element={<Home />} />
@@ -244,7 +276,7 @@ describe('AuthProvider (apps/web/src/providers)', () => {
               <Route path="/:locale/auth/login" element={<p>{LOGIN_PAGE}</p>} />
             </Routes>
           </Suspense>
-        </AuthProvider>
+        </AuthHarness>
       </MemoryRouter>,
     );
     await user.click(await screen.findByRole('button', { name: LOG_OUT_HERE }));
@@ -277,9 +309,9 @@ describe('AuthProvider (apps/web/src/providers)', () => {
       });
 
     render(
-      <AuthProvider>
+      <AuthHarness>
         <Consumer />
-      </AuthProvider>,
+      </AuthHarness>,
     );
     await waitFor(() =>
       expect(screen.getByText('in:stale@example.com')).toBeInTheDocument(),

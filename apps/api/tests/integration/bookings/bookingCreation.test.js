@@ -28,6 +28,7 @@ import {
   publishFixtureListing,
   setFixtureUnitPrices,
 } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
 
 let vendor;
 let customer;
@@ -39,9 +40,7 @@ let yerevanCityId;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 

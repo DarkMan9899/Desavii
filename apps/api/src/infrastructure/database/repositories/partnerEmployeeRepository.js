@@ -74,4 +74,24 @@ export async function getPartnerEmployeeRoleCode(
   return rows[0]?.code ?? null;
 }
 
+/**
+ * Phase 1.7: every company the user holds an ACTIVE membership in (any
+ * company role) — the membership half of "which companies is this user
+ * staff of", read by `partnerAuthorization.listCompanyIds`.
+ *
+ * @returns {Promise<number[]>}
+ */
+export async function listActivePartnerIdsForUser(
+  userId,
+  pool = getMysqlPool(),
+) {
+  const [rows] = await pool.query(
+    `SELECT DISTINCT pe.partner_id
+     FROM partner_employees pe
+     WHERE pe.user_id = ? AND pe.deleted_at IS NULL`,
+    [userId],
+  );
+  return rows.map((row) => row.partner_id);
+}
+
 export default isPartnerOwner;

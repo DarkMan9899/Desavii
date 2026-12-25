@@ -10,24 +10,58 @@
  */
 
 import { z } from 'zod';
-import {
-  isStrongPassword,
-  PASSWORD_POLICY_DESCRIPTION,
-} from '../../../core/domain/passwordPolicy.js';
+import { PASSWORD_INPUT_MAX_LENGTH } from '../../../core/domain/passwordPolicy.js';
+import { SUPPORTED_LOCALES } from '../../../core/domain/supportedLocales.js';
+import { newPasswordSchema } from '../../../validation/newPassword.js';
 
 const passthroughQuery = z.object({}).passthrough();
 const passthroughParams = z.object({}).passthrough();
 
+// `users.email`/`normalized_email` are VARCHAR(255) (migration 0002).
+const EMAIL_MAX_LENGTH = 255;
+const LINK_TOKEN_MAX_LENGTH = 128;
+
+// The language of an account email — there is no signed-in session to read
+// a preference from. A client that omits it still gets a working email.
+const locale = z.enum(SUPPORTED_LOCALES).default('en');
+const linkToken = z.string().trim().min(1).max(LINK_TOKEN_MAX_LENGTH);
+
 export const registerSchema = z.object({
   body: z.object({
-    email: z.string().trim().email(),
-    password: z
-      .string()
-      .refine(isStrongPassword, { message: PASSWORD_POLICY_DESCRIPTION }),
+    email: z.string().trim().email().max(EMAIL_MAX_LENGTH),
+    password: newPasswordSchema,
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
     phone: z.string().trim().min(3).max(30).optional(),
+    locale,
   }),
+  query: passthroughQuery,
+  params: passthroughParams,
+});
+
+export const resendRegistrationSchema = z.object({
+  body: z.object({ resend_token: linkToken, locale }),
+  query: passthroughQuery,
+  params: passthroughParams,
+});
+
+export const confirmRegistrationSchema = z.object({
+  body: z.object({
+    token: linkToken,
+    password: z.string().min(1).max(PASSWORD_INPUT_MAX_LENGTH),
+  }),
+  query: passthroughQuery,
+  params: passthroughParams,
+});
+
+export const requestEmailVerificationSchema = z.object({
+  body: z.object({ locale }),
+  query: passthroughQuery,
+  params: passthroughParams,
+});
+
+export const confirmEmailVerificationSchema = z.object({
+  body: z.object({ token: linkToken }),
   query: passthroughQuery,
   params: passthroughParams,
 });
@@ -35,7 +69,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   body: z.object({
     email: z.string().trim().email(),
-    password: z.string().min(1),
+    password: z.string().min(1).max(PASSWORD_INPUT_MAX_LENGTH),
   }),
   query: passthroughQuery,
   params: passthroughParams,
@@ -52,17 +86,10 @@ export const refreshSchema = z.object({
   params: passthroughParams,
 });
 
-const SUPPORTED_LOCALES = ['en', 'hy', 'ru'];
-
 export const requestPasswordResetSchema = z.object({
   body: z.object({
     email: z.string().trim().email(),
-    // Which of the email template's EN/HY/RU renderings to send — same
-    // explicit-locale convention `partnerStaffService.js#inviteStaff`
-    // already established (there is no signed-in session here to resolve
-    // a preferred language from). Defaults to `en` rather than being
-    // required: a client that omits it still gets a real, working email.
-    locale: z.enum(SUPPORTED_LOCALES).default('en'),
+    locale,
   }),
   query: passthroughQuery,
   params: passthroughParams,
@@ -71,9 +98,7 @@ export const requestPasswordResetSchema = z.object({
 export const resetPasswordSchema = z.object({
   body: z.object({
     token: z.string().trim().min(1),
-    newPassword: z
-      .string()
-      .refine(isStrongPassword, { message: PASSWORD_POLICY_DESCRIPTION }),
+    newPassword: newPasswordSchema,
   }),
   query: passthroughQuery,
   params: passthroughParams,

@@ -26,6 +26,7 @@ import {
   resetRateLimits,
   request as playwrightRequest,
 } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -42,7 +43,7 @@ async function seriousOrCriticalViolations(page) {
 
 async function login(page, credentials, expectedUrlPattern) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -124,12 +125,12 @@ test.describe('Partner room authoring accessibility (Sprint C-1)', () => {
     // fields filled — a real Partner would leave the form in this state,
     // not the bare-default one, and axe should scan the actual shape of
     // the ROOM BASICS section, not just empty inputs.
-    await page.getByRole('button', { name: 'Register unit' }).click();
-    await page.getByLabel('Room/unit name').fill('Accessibility Suite');
-    await page.getByLabel('Inventory quantity').fill('3');
+    await page.getByRole('button', { name: 'Add room type' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Accessibility Suite');
+    await page.getByLabel('Rooms of this type').fill('3');
     await page.getByLabel('Max guests per room').fill('2');
     await page.getByLabel('Room size (m²)').fill('22');
-    await page.getByRole('button', { name: 'Register unit' }).last().click();
+    await page.getByRole('button', { name: 'Add room type' }).last().click();
     await expect(page.getByText('Accessibility Suite')).toBeVisible({
       timeout: 10_000,
     });
@@ -149,7 +150,7 @@ test.describe('Partner room authoring accessibility (Sprint C-1)', () => {
 
     // Populate SLEEPING (bed configuration) and ROOM FEATURES so the
     // scan covers real, non-empty custom Select controls.
-    await page.getByRole('button', { name: 'Add bed' }).click();
+    await page.getByLabel('Double bed').fill('1');
     await page.getByRole('combobox', { name: 'Bathroom' }).click();
     await page.getByRole('option', { name: 'Private bathroom' }).click();
     await page.getByRole('combobox', { name: 'View' }).click();

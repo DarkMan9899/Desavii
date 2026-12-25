@@ -36,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
 import config from '../../config/index.js';
+import { connectionOptions } from './connectionOptions.js';
 import { getModuleLogger } from '../../logging/logger.js';
 
 const log = getModuleLogger('infrastructure:migrate');
@@ -87,11 +88,8 @@ async function getAppliedVersions(connection) {
 
 function createConnection(databaseName = config.database.name) {
   return mysql.createConnection({
-    host: config.database.host,
-    port: config.database.port,
+    ...connectionOptions(),
     database: databaseName,
-    user: config.database.user,
-    password: config.database.password,
     multipleStatements: true,
   });
 }

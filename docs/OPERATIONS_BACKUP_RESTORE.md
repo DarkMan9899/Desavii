@@ -41,7 +41,9 @@ production:
   local-disk storage (P0.7 of the Master Roadmap covers replacing this
   with a real object-storage provider). Whatever that provider is, its
   own versioning/replication is the backup story for media — this
-  document only covers the MySQL database.
+  document only covers the MySQL database. Message attachments live in a
+  separate private bucket (`STORAGE_S3_PRIVATE_BUCKET`), which needs the
+  same versioning/replication; a copy must never be made public.
 
 ### Recommended frequency and retention
 

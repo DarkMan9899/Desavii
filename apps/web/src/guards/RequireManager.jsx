@@ -17,14 +17,20 @@
 
 import PropTypes from 'prop-types';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import ErrorLayout from '../layouts/ErrorLayout.jsx';
 import ForbiddenPage from '../pages/ForbiddenPage.jsx';
+import { MANAGER_AREA_ROLES } from '../utils/authDestinations.js';
 
 export default function RequireManager({ children }) {
   const { roles } = useAuth();
-  const isManager = roles.includes('MANAGER');
+  const isManager = roles.some((role) => MANAGER_AREA_ROLES.includes(role));
 
   if (!isManager) {
-    return <ForbiddenPage />;
+    return (
+      <ErrorLayout>
+        <ForbiddenPage />
+      </ErrorLayout>
+    );
   }
 
   return children;

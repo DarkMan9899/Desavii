@@ -19,6 +19,7 @@
 import { test, expect } from './fixtures.js';
 import { expectNoHorizontalOverflow } from './selectAssertions.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API_BASE_URL = 'http://localhost:4000/api/v1';
 const DESKTOP = { width: 1440, height: 900 };
@@ -107,11 +108,8 @@ test.describe('Home featured placements', () => {
     request,
   }) => {
     test.slow();
-    const login = await request.post(`${API_BASE_URL}/auth/login`, {
-      data: { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' },
-    });
     const headers = {
-      Authorization: `Bearer ${(await login.json()).data.access_token}`,
+      Authorization: `Bearer ${await apiAccessToken(ADMIN)}`,
     };
     const catalog = (
       await (

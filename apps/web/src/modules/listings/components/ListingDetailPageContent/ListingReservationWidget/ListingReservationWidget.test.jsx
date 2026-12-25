@@ -7,6 +7,8 @@ import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom';
 import i18n from 'i18next';
 import ToastProvider from '../../../../../providers/ToastProvider.jsx';
 import CurrencyProvider from '../../../../../providers/CurrencyProvider.jsx';
+import ApiError from '../../../../../api/ApiError.js';
+import hy from '../../../../../../public/locales/hy/common.json';
 import ListingReservationWidget from './ListingReservationWidget.jsx';
 import { useAuth } from '../../../../../contexts/AuthContext.jsx';
 import { useListingBookableUnitsQuery } from '../../../queries/useListingBookableUnitsQuery.js';
@@ -955,6 +957,40 @@ describe('ListingReservationWidget (Listing Details, Phase 7)', () => {
     ).toBeInTheDocument();
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(refetchDayStatus).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+  test('an account without a confirmed address is told beforehand, and the refusal is explained', async () => {
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      user: { email: 'ani@example.test', is_email_verified: false },
+      refreshUser: vi.fn(),
+    });
+    useCreateBookingHoldMutation.mockReturnValue({
+      mutateAsync: vi.fn().mockRejectedValue(
+        new ApiError({
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'server text',
+          status: 403,
+        }),
+      ),
+      isPending: false,
+    });
+    useListingBookableUnitsQuery.mockReturnValue({
+      data: SINGLE_UNIT,
+      isPending: false,
+      isError: false,
+    });
+    const user = userEvent.setup();
+    renderWidget();
+    expect(screen.getByText(hy.auth.emailNotice.title)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'pick dates' }));
+    await user.click(screen.getByRole('button', { name: 'Ամրագրել' }));
+
+    expect(
+      await screen.findByText(hy.apiErrors.codes.EMAIL_NOT_VERIFIED),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('server text')).toBeNull();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

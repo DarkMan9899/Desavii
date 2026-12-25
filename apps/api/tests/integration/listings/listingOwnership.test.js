@@ -18,6 +18,7 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
 
 let pool;
 let vendor;
@@ -27,9 +28,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -94,7 +93,7 @@ describe('a non-owner without a listing.* permission is rejected (403)', () => {
       .patch(`/api/v1/listings/${listingId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ isContactVisible: true });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('cannot delete', async () => {
@@ -102,7 +101,7 @@ describe('a non-owner without a listing.* permission is rejected (403)', () => {
     const res = await request(app)
       .delete(`/api/v1/listings/${listingId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('cannot publish', async () => {

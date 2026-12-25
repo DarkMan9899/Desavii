@@ -15,6 +15,7 @@
 
 import mysql from 'mysql2/promise';
 import config from '../../config/index.js';
+import { connectionOptions } from './connectionOptions.js';
 import { getModuleLogger } from '../../logging/logger.js';
 
 const log = getModuleLogger('infrastructure:mysql');
@@ -24,11 +25,8 @@ let pool;
 export function getMysqlPool() {
   if (!pool) {
     pool = mysql.createPool({
-      host: config.database.host,
-      port: config.database.port,
+      ...connectionOptions(),
       database: config.database.name,
-      user: config.database.user,
-      password: config.database.password,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,

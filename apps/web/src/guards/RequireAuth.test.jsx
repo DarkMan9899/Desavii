@@ -1,8 +1,10 @@
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import RequireAuth from './RequireAuth.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+
+const PROTECTED_CONTENT = 'Protected content';
 
 vi.mock('../contexts/AuthContext.jsx', () => ({
   useAuth: vi.fn(),
@@ -46,5 +48,33 @@ describe('RequireAuth (apps/web/src/guards)', () => {
     useAuth.mockReturnValue({ isAuthenticated: true, isBootstrapping: false });
     renderProtected();
     expect(screen.getByText('Protected content')).toBeInTheDocument();
+  });
+
+  test('keeps the whole intended destination — path, query and fragment — for the return after login', () => {
+    useAuth.mockReturnValue({ isAuthenticated: false, isBootstrapping: false });
+    function LoginSearch() {
+      const { search } = useLocation();
+      return <p>{new URLSearchParams(search).get('redirect')}</p>;
+    }
+    render(
+      <MemoryRouter
+        initialEntries={['/ru/account/bookings?status=CONFIRMED#upcoming']}
+      >
+        <Routes>
+          <Route
+            path="/:locale/account/bookings"
+            element={
+              <RequireAuth>
+                <div>{PROTECTED_CONTENT}</div>
+              </RequireAuth>
+            }
+          />
+          <Route path="/:locale/auth/login" element={<LoginSearch />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByText('/ru/account/bookings?status=CONFIRMED#upcoming'),
+    ).toBeInTheDocument();
   });
 });

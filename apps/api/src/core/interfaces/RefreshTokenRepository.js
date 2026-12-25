@@ -33,22 +33,30 @@ export class RefreshTokenRepository {
     );
   }
 
-  /** @param {number} id @param {number|null} replacedByTokenId @returns {Promise<void>} */
-  async revoke(id, replacedByTokenId = null) {
+  /**
+   * Revokes `id` only if it is not already revoked, recording its successor.
+   * @param {number} id @param {number|null} replacedByTokenId
+   * @returns {Promise<boolean>} whether this call revoked it
+   */
+  async rotate(id, replacedByTokenId) {
     throw new Error(
-      'RefreshTokenRepository.revoke must be implemented by a concrete adapter.',
+      'RefreshTokenRepository.rotate must be implemented by a concrete adapter.',
     );
   }
 
-  /** @param {string} familyId @returns {Promise<void>} */
+  /** @param {string} familyId @returns {Promise<number>} count of tokens revoked */
   async revokeFamily(familyId) {
     throw new Error(
       'RefreshTokenRepository.revokeFamily must be implemented by a concrete adapter.',
     );
   }
 
-  /** @param {number} userId @returns {Promise<number>} count of tokens revoked */
-  async revokeAllForUser(userId) {
+  /**
+   * @param {number} userId
+   * @param {{ exceptFamilyId?: string|null }} [options] - a session to keep
+   * @returns {Promise<number>} count of tokens revoked
+   */
+  async revokeAllForUser(userId, options) {
     throw new Error(
       'RefreshTokenRepository.revokeAllForUser must be implemented by a concrete adapter.',
     );

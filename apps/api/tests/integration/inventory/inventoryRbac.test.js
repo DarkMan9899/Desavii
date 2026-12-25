@@ -4,8 +4,9 @@
  * .test.js` only ever exercises the listing owner (vendor) against their
  * own resources plus one "customer cannot touch a draft listing" 404-mask
  * case; it never proves Partner A is isolated from Partner B, nor that
- * `partner_employee_roles` capability scoping (`EDITOR` vs
- * `BOOKING_MANAGER`, `core/domain/partnerCapabilities.js`) is actually
+ * `partner_employee_roles` capability scoping (the D24 Employee codes —
+ * `EDITOR`, `BOOKING_MANAGER` — vs the Owner, `core/domain/
+ * partnerCapabilities.js`, Phase 1.4) is actually
  * enforced server-side. This file closes that gap directly against the
  * real HTTP API — never by inspecting frontend nav/gating.
  *
@@ -35,6 +36,8 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -45,7 +48,7 @@ let pool;
 let vendor; // Partner A owner (DEV_CREDENTIALS.vendor)
 let customer; // plain customer, no partnership
 let partnerBOwner;
-let editorA; // Partner A employee, EDITOR role (VIEW_AVAILABILITY only)
+let editorA; // Partner A employee, legacy EDITOR code — an Employee under D24 (Phase 1.4): calendars and bookings
 let bookingManagerA; // Partner A employee, BOOKING_MANAGER role (all but MANAGE_CONNECTIONS)
 let supportUser; // global SUPPORT role
 let adminUser; // global ADMIN/SUPER_ADMIN
@@ -58,9 +61,7 @@ let unitAId;
 let unitBId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -68,7 +69,7 @@ async function login(email, password) {
 }
 
 async function registerAndLogin(email, password, firstName, lastName) {
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName,
@@ -168,7 +169,7 @@ beforeAll(async () => {
   await resetRateLimits();
   const partnerBOwnerReg = await registerAndLogin(
     'rbac.partnerb.owner@example.com',
-    'RbacPartnerB!2024',
+    'RbacPartnerB!Fixture2024',
     'PartnerB',
     'Owner',
   );
@@ -198,7 +199,7 @@ beforeAll(async () => {
   );
   partnerBOwner = partnerBOwnerReg;
 
-  // --- Partner A operational staff: EDITOR (view-only) and BOOKING_MANAGER ---
+  // --- Partner A operational staff: EDITOR and BOOKING_MANAGER (both Employees under D24) ---
   const [[editorRole]] = await pool.query(
     "SELECT id FROM partner_employee_roles WHERE code = 'EDITOR'",
   );
@@ -208,7 +209,7 @@ beforeAll(async () => {
   await resetRateLimits();
   const editorAReg = await registerAndLogin(
     'rbac.editora@example.com',
-    'RbacEditorA!2024',
+    'RbacEditorA!Fixture2024',
     'Editor',
     'A',
   );
@@ -221,7 +222,7 @@ beforeAll(async () => {
   await resetRateLimits();
   const bookingManagerAReg = await registerAndLogin(
     'rbac.bookingmanagera@example.com',
-    'RbacBookingMgrA!2024',
+    'RbacBookingMgrA!Fixture2024',
     'BookingManager',
     'A',
   );
@@ -235,7 +236,7 @@ beforeAll(async () => {
   await resetRateLimits();
   const supportReg = await registerAndLogin(
     'rbac.support@example.com',
-    'RbacSupport!2024',
+    'RbacSupport!Fixture2024',
     'Support',
     'User',
   );
@@ -248,7 +249,10 @@ beforeAll(async () => {
   // login happened before the SUPPORT role was granted above, so a fresh
   // login is required for the token to actually carry the SUPPORT role.
   await resetRateLimits();
-  supportUser = await login('rbac.support@example.com', 'RbacSupport!2024');
+  supportUser = await login(
+    'rbac.support@example.com',
+    'RbacSupport!Fixture2024',
+  );
 
   // --- Listings + units, both partners, both published ---
   await resetRateLimits();
@@ -280,7 +284,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
       .get(`/api/v1/availability/units/${unitBId}/breakdown`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .query({ from: '2026-09-01', to: '2026-09-01' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot view Partner B inventory ledger', async () => {
@@ -288,7 +292,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
       .get(`/api/v1/availability/units/${unitBId}/ledger`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .query({ from: '2026-09-01', to: '2026-09-01' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot create a manual block on Partner B unit', async () => {
@@ -302,7 +306,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
         quantity: 1,
         reasonCode: 'MAINTENANCE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   // Calendar Excellence: editing and removing go through the same tenant
@@ -350,7 +354,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
       .get('/api/v1/availability/blocks')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .query({ listingId: listingBId });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot create an external/phone reservation for Partner B unit', async () => {
@@ -365,7 +369,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
         guestName: 'Cross Partner Attempt',
         sourceCode: 'PHONE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot list Partner B external reservations', async () => {
@@ -373,7 +377,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
       .get('/api/v1/availability/external-reservations')
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .query({ listingId: listingBId });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot retire (delete) a Partner B bookable unit — a capacity-affecting mutation', async () => {
@@ -381,7 +385,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
     const res = await request(app)
       .delete(`/api/v1/availability/units/${throwawayUnitId}`)
       .set('Authorization', `Bearer ${vendor.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot update a Partner B bookable unit (P2.2A: label/capacity/occupancy/price)', async () => {
@@ -389,7 +393,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
       .patch(`/api/v1/availability/units/${unitBId}`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .send({ maxGuests: 4 });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Partner A owner cannot create an inventory connection for Partner B', async () => {
@@ -403,7 +407,7 @@ describe('Cross-partner isolation — Partner A cannot touch Partner B inventory
         direction: 'IMPORT',
         name: 'Cross-partner connection attempt',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -456,7 +460,7 @@ describe('Sprint D-1 (P0-2) — inventory connection mapping is partner-scoped',
       .post(`/api/v1/inventory-connections/${connectionId}/mapping`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .send({ bookableUnitId: unitBId, externalResourceId: 'cross-partner' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
 
     // The mapping must not have been persisted despite the rejection.
     const [rows] = await pool.query(
@@ -511,7 +515,7 @@ describe('Sprint D-1 (P0-2) — inventory connection mapping is partner-scoped',
 });
 
 describe('Operational-staff permission scoping (Partner A employees, own partner)', () => {
-  test('EDITOR (VIEW_AVAILABILITY only) can view own-partner breakdown', async () => {
+  test('EDITOR (an Employee under D24) can view own-partner breakdown', async () => {
     const res = await request(app)
       .get(`/api/v1/availability/units/${unitAId}/breakdown`)
       .set('Authorization', `Bearer ${editorA.accessToken}`)
@@ -519,7 +523,9 @@ describe('Operational-staff permission scoping (Partner A employees, own partner
     expect(res.status).toBe(200);
   });
 
-  test('EDITOR cannot create a manual block on own-partner unit', async () => {
+  // Phase 1.4 (D24 owner decision): the legacy EDITOR code is an Employee,
+  // and calendars (manual blocks, external reservations) are Employee work.
+  test('EDITOR (an Employee under D24) can create a manual block on own-partner unit', async () => {
     const res = await request(app)
       .post('/api/v1/availability/blocks')
       .set('Authorization', `Bearer ${editorA.accessToken}`)
@@ -530,10 +536,10 @@ describe('Operational-staff permission scoping (Partner A employees, own partner
         quantity: 1,
         reasonCode: 'MAINTENANCE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
   });
 
-  test('EDITOR cannot create an external reservation on own-partner unit', async () => {
+  test('EDITOR (an Employee under D24) can create an external reservation on own-partner unit', async () => {
     const res = await request(app)
       .post('/api/v1/availability/external-reservations')
       .set('Authorization', `Bearer ${editorA.accessToken}`)
@@ -545,7 +551,7 @@ describe('Operational-staff permission scoping (Partner A employees, own partner
         guestName: 'Editor Attempt',
         sourceCode: 'PHONE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
   });
 
   test('BOOKING_MANAGER can create a manual block on own-partner unit', async () => {
@@ -613,7 +619,7 @@ describe('Customer / non-partner denial against a published listing', () => {
       .get(`/api/v1/availability/units/${unitAId}/breakdown`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .query({ from: '2026-09-01', to: '2026-09-01' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a plain customer cannot create a manual block', async () => {
@@ -627,7 +633,7 @@ describe('Customer / non-partner denial against a published listing', () => {
         quantity: 1,
         reasonCode: 'MAINTENANCE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a plain customer cannot create an external reservation', async () => {
@@ -642,7 +648,7 @@ describe('Customer / non-partner denial against a published listing', () => {
         guestName: 'Customer Attempt',
         sourceCode: 'PHONE',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a plain customer cannot create/manage an inventory connection', async () => {
@@ -656,7 +662,7 @@ describe('Customer / non-partner denial against a published listing', () => {
         direction: 'IMPORT',
         name: 'Customer connections attempt',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -688,7 +694,7 @@ describe('Admin Inventory Oversight — view/mutate split', () => {
       .get(`/api/v1/availability/units/${unitBId}/breakdown`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .query({ from: '2026-09-01', to: '2026-09-01' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('ADMIN (inventory.manage_all) can both view and mutate cross-partner inventory', async () => {
@@ -717,7 +723,7 @@ describe('Admin Inventory Oversight — view/mutate split', () => {
       .get(`/api/v1/availability/units/${unitBId}/ledger`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .query({ from: '2026-09-01', to: '2026-09-01' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -834,7 +840,35 @@ describe('Cross-tenant block and reservation ids are indistinguishable from none
     });
   });
 
+  // Phase 1.4 (D24): every company role manages calendar blocks, so the
+  // "own member, real resource, missing capability" case is shown on an
+  // Owner-only capability (MANAGE_CONNECTIONS) — still 403, never masked
+  // as missing — while an Employee may now manage the block itself.
   test('a member of the owning partner without the capability still gets 403', async () => {
+    const connRes = await request(app)
+      .post('/api/v1/inventory-connections')
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({
+        partnerId: partnerAId,
+        listingId: listingAId,
+        connectorType: 'MANUAL',
+        direction: 'IMPORT',
+        name: `Phase 1.4 Employee Connection ${Date.now()}`,
+      });
+    expect(connRes.status).toBe(201);
+    const connectionId = connRes.body.data.id;
+
+    const ownConnection = await request(app)
+      .delete(`/api/v1/inventory-connections/${connectionId}`)
+      .set('Authorization', `Bearer ${editorA.accessToken}`);
+    expect(ownConnection.status).toBe(403);
+    const missingConnection = await request(app)
+      .delete(`/api/v1/inventory-connections/${MISSING_ID}`)
+      .set('Authorization', `Bearer ${editorA.accessToken}`);
+    expect(missingConnection.status).toBe(404);
+  });
+
+  test('an Employee of the owning partner may edit and release its blocks (D24 calendars)', async () => {
     const own = await asUser(
       vendor,
       request(app).post('/api/v1/availability/blocks'),
@@ -848,9 +882,8 @@ describe('Cross-tenant block and reservation ids are indistinguishable from none
     expect(own.status).toBe(201);
     const blockId = own.body.data.id;
 
-    expect((await editBlock(editorA, blockId)).status).toBe(403);
-    expect((await removeBlock(editorA, blockId)).status).toBe(403);
-    expect((await removeBlock(vendor, blockId)).status).toBe(200);
+    expect((await editBlock(editorA, blockId)).status).toBe(200);
+    expect((await removeBlock(editorA, blockId)).status).toBe(200);
   });
 
   test('an admin with inventory.manage_all can still edit and remove any partner block', async () => {

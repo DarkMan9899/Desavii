@@ -4,60 +4,47 @@
  * wrapping the platform's controlled `ui/` `Input`). Connects to the
  * real `POST /auth/login` endpoint via `useLoginMutation`.
  *
- * Phase 10 redesign — role-aware post-login redirect: an explicit
- * `?redirect=` (set by `RequireAuth`/`RequirePartner` when they bounced
- * an unauthenticated/non-partner visitor here) always wins. Otherwise,
- * a user who belongs to at least one partner org lands on `/partner`
- * (they came here primarily to run their business) unless
- * `getLastWorkspace()` remembers they last chose "customer" — the
- * "workspace selector OR last-used workspace" requirement. `partnerships`
- * is read from `useLoginMutation`'s *resolved value*
- * (`AuthProvider.login()`'s return, Phase 10 addition), not from
- * `useAuth()` — the latter is a stale render-time closure at this point,
- * since this component hasn't re-rendered yet with the just-hydrated
- * session.
+ * Post-login destination (D07, Phase 1.1): this form only signs in. The
+ * login route's `RedirectIfAuthenticated destination="login"` guard sees
+ * the hydrated session on the next render and makes the one and only
+ * navigation — back to the page that sent the user here (`?redirect=`,
+ * set by `RequireAuth`) when it is a safe in-app path they may open, in
+ * the language they are using now, otherwise the public homepage
+ * (`resolvePostLoginPath` in `authDestinations.js`). A role never picks
+ * the destination on its own. Navigating here as well used to move the
+ * user twice per login, with a form and a guard that could disagree.
  *
- * Phase 11 (Admin Platform) adds a role-based branch, checked BEFORE the
- * partnership check: an ADMIN/SUPER_ADMIN/MODERATOR/SUPPORT user has no
- * customer/partner persona to land on by default, and isn't offered as a
- * workspace-switcher option (unlike Customer<->Partner) — they always
- * land on `/admin` unless `?redirect=` says otherwise. `roles` is read
- * from the same resolved `login()` value as `partnerships`, for the
- * identical stale-closure reason.
+ * A failed login stays on this URL, so the intended destination is still
+ * in `?redirect=` for the next attempt. The "Sign up" link keeps the
+ * visitor's intent: someone sent here on the way to the partner
+ * application goes to partner registration; any other return target rides
+ * along to customer registration.
  *
- * Auth entry cleanup: the destination now comes from
- * `authDestinations.js` (shared with `RedirectIfAuthenticated`), which
- * also lands a MANAGER on `/manager` and a MARKETING user on `/marketing`
- * (both previously fell through to `/account`, which links to neither),
- * and only honours a `?redirect=` that is a path inside this app. The
- * "Sign up" link keeps the visitor's intent: someone sent here on the
- * way to the partner application goes to partner registration; any
- * other return target rides along to customer registration.
+ * Phase 1.8: a correct password may not be enough. `onChallenge` receives
+ * the step the account still needs (`SignInFlow`); no session exists yet, so
+ * the guard stays on this page. An account whose registration email was not
+ * confirmed does not exist yet; the API answers as for any unknown address,
+ * so the hint about it follows every refused password.
  */
 
+import PropTypes from 'prop-types';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import {
-  useNavigate,
-  useParams,
-  useSearchParams,
-  Link,
-} from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { Input } from '@desavii/ui/components/form-controls';
 import { Button } from '@desavii/ui/components/primitives';
-import { Alert } from '@desavii/ui/components/feedback-overlays';
 import { Stack } from '@desavii/ui/components/layout';
+import ApiErrorAlert from '../../../../components/ApiErrorAlert/ApiErrorAlert.jsx';
 import PasswordField from '../../../../components/PasswordField/PasswordField.jsx';
+import text from '../../styles/text.module.scss';
 import { useLoginMutation } from '../../mutations/useLoginMutation.js';
 import {
   getSafeRedirectPath,
   partnerApplicationPath,
-  resolvePostAuthPath,
 } from '../../../../utils/authDestinations.js';
 
-export default function LoginForm() {
+export default function LoginForm({ onChallenge = undefined }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { locale } = useParams();
   const [searchParams] = useSearchParams();
   const { mutateAsync, isPending, error } = useLoginMutation();
@@ -72,34 +59,32 @@ export default function LoginForm() {
   const {
     control,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm({ defaultValues: { email: '', password: '' } });
 
   async function onSubmit(values) {
     try {
-      const { partnerships, roles } = await mutateAsync(values);
-      navigate(
-        resolvePostAuthPath({
-          redirect: safeRedirect,
-          roles,
-          partnerships,
-          locale,
-        }),
-        { replace: true },
-      );
+      const result = await mutateAsync(values);
+      if (result?.challenge) onChallenge?.(result.challenge);
     } catch {
       // Surfaced below via the mutation's `error` state — no further
       // action needed here (FRONTEND_ARCHITECTURE.md §15.3's server-error
       // path doesn't apply to login: 401 on bad credentials isn't a
       // per-field VALIDATION_FAILED response, it's a single top-level
-      // failure).
+      // failure). The submit button, disabled meanwhile, has lost the
+      // keyboard focus: put it where the next attempt starts (TD-050).
+      setFocus('password');
     }
   }
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <Stack gap="4">
-        {error && <Alert variant="danger">{error.message}</Alert>}
+        <ApiErrorAlert error={error} />
+        {error?.code === 'INVALID_CREDENTIALS' && (
+          <p className={text.text}>{t('auth.login.unconfirmedHint')}</p>
+        )}
 
         <Controller
           name="email"
@@ -161,3 +146,9 @@ export default function LoginForm() {
     </form>
   );
 }
+
+/* eslint-disable react/require-default-props -- inline ES6 default above */
+LoginForm.propTypes = {
+  onChallenge: PropTypes.func,
+};
+/* eslint-enable react/require-default-props */

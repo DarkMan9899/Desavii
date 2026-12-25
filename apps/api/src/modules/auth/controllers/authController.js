@@ -2,84 +2,75 @@
  * Auth module Controller.
  *
  * Implements BACKEND_ARCHITECTURE.md Ch.5: parse input -> build DTO ->
- * call Service -> shape response. The web-client refresh-token cookie
- * (`FRONTEND_ARCHITECTURE.md` §34.1) is set/cleared HERE, never in the
- * Service — delivery mechanics (cookies, headers) are an HTTP/Controller
- * concern; the Service only ever returns plain data.
+ * call Service -> shape response. Cookies live in `sessionCookies.js`.
  *
- * `X-Client: web` is this codebase's convention for "this request came
- * from the browser app" (apps/web is still Sprint-1 scaffold — no
- * concrete header value exists yet to match against, so this is
- * documented here as the value apps/web's Axios instance should send,
- * `FRONTEND_ARCHITECTURE.md` §10.1).
- *
- * Sprint L fix: alongside the httpOnly `refresh_token` cookie, also sets
- * a plain, non-httpOnly, valueless-of-any-secret `session_hint` cookie.
- * `refresh_token` being httpOnly is deliberate (XSS protection,
- * `tokenStore.js`'s own comment) but it also means the frontend's
- * `AuthProvider` bootstrap effect had no way to tell "no session cookie
- * at all" apart from "cookie exists, might be expired" without firing a
- * real `POST /auth/refresh` on every single page load — including a
- * logged-out visitor on a public page, who could never have a session.
- * `session_hint` carries no sensitive value (just presence/absence) so
- * exposing it to JS costs nothing security-wise, and lets the frontend
- * skip that network call entirely when it's absent.
+ * Phase 1.8: a login that still needs a second factor answers with
+ * `next_step` and a challenge token instead of a session; no cookie is set.
  */
 
-import { decodeToken } from '../../../core/domain/tokenService.js';
-import { toAuthResponseDto, toPrincipalDto } from '../dto/authDto.js';
+import { AuthenticationError } from '../../../errors/AppError.js';
+import {
+  toAuthResponseDto,
+  toChallengeDto,
+  toPrincipalDto,
+  toRegistrationDto,
+} from '../dto/authDto.js';
+import {
+  buildContext,
+  buildSignInContext,
+  clearSessionCookies,
+  readRefreshToken,
+  setRefreshCookie,
+} from './sessionCookies.js';
 
-const REFRESH_COOKIE_NAME = 'refresh_token';
-const SESSION_HINT_COOKIE_NAME = 'session_hint';
-
-function isWebClient(req) {
-  return req.headers['x-client'] === 'web';
-}
-
-function buildContext(req) {
+export function createAuthController({
+  authenticationService,
+  registrationService,
+  passwordResetService,
+}) {
   return {
-    ipAddress: req.ip,
-    userAgent: req.headers['user-agent'],
-    deviceLabel: req.headers['x-client'] || req.headers['user-agent'] || null,
-    requestId: req.requestId,
-  };
-}
-
-function setRefreshCookie(req, res, refreshToken) {
-  if (!isWebClient(req)) return;
-  const { exp } = decodeToken(refreshToken);
-  const expires = new Date(exp * 1000);
-  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'strict',
-    expires,
-  });
-  res.cookie(SESSION_HINT_COOKIE_NAME, '1', {
-    httpOnly: false,
-    secure: true,
-    sameSite: 'strict',
-    expires,
-  });
-}
-
-function clearSessionCookies(req, res) {
-  if (!isWebClient(req)) return;
-  res.clearCookie(REFRESH_COOKIE_NAME);
-  res.clearCookie(SESSION_HINT_COOKIE_NAME);
-}
-
-function readRefreshToken(req) {
-  return req.body?.refresh_token || req.cookies?.[REFRESH_COOKIE_NAME] || null;
-}
-
-export function createAuthController(authenticationService) {
-  return {
+    /**
+     * Phase 1.8 closure: no account and no session yet. The answer is the
+     * same whether or not the address already has an account — see
+     * `RegistrationService`.
+     */
     async register(req, res, next) {
       try {
-        const result = await authenticationService.register(
+        const registration = await registrationService.request(
           req.validated.body,
-          buildContext(req),
+        );
+        res.set('Cache-Control', 'no-store');
+        res.status(202).json({
+          success: true,
+          data: toRegistrationDto(registration),
+          meta: null,
+          error: null,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async resendRegistrationEmail(req, res, next) {
+      try {
+        const { resend_token: resendToken, locale } = req.validated.body;
+        await registrationService.resend({ resendToken, locale });
+        res.status(200).json({
+          success: true,
+          data: { sent: true },
+          meta: null,
+          error: null,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async confirmRegistration(req, res, next) {
+      try {
+        const result = await authenticationService.confirmRegistration(
+          req.validated.body,
+          buildSignInContext(req),
         );
         setRefreshCookie(req, res, result.refreshToken);
         res.status(201).json({
@@ -97,8 +88,18 @@ export function createAuthController(authenticationService) {
       try {
         const result = await authenticationService.login(
           req.validated.body,
-          buildContext(req),
+          buildSignInContext(req),
         );
+        if (result.challenge) {
+          res.set('Cache-Control', 'no-store');
+          res.status(200).json({
+            success: true,
+            data: toChallengeDto(result.challenge),
+            meta: null,
+            error: null,
+          });
+          return;
+        }
         setRefreshCookie(req, res, result.refreshToken);
         res.status(200).json({
           success: true,
@@ -130,17 +131,28 @@ export function createAuthController(authenticationService) {
           error: null,
         });
       } catch (err) {
+        // Phase 1.3: a refused refresh means the cookie's session is over —
+        // drop both cookies so the browser stops retrying it on every load.
+        if (err instanceof AuthenticationError) clearSessionCookies(req, res);
         next(err);
       }
     },
 
+    /**
+     * Phase 1.8 (TD-062): the refresh token alone authorizes ending its own
+     * session, so a sign-out works after the access token expired and can be
+     * retried once the network is back. With no credential at all there is
+     * no session to end, and none is claimed to have been.
+     */
     async logout(req, res, next) {
       try {
         const refreshToken = readRefreshToken(req);
-        const result = await authenticationService.logout(
-          refreshToken,
-          buildContext(req),
-        );
+        if (!refreshToken && !req.principal) throw new AuthenticationError();
+        const result = await authenticationService.logout(refreshToken, {
+          ...buildContext(req),
+          sessionId: req.principal?.sessionId ?? null,
+          userId: req.principal?.userId ?? null,
+        });
         clearSessionCookies(req, res);
         res
           .status(200)
@@ -170,7 +182,7 @@ export function createAuthController(authenticationService) {
 
     /**
      * Always 200 with the same body, whether or not `email` matched a
-     * real account — see `AuthenticationService#requestPasswordReset`'s
+     * real account — see `PasswordResetService#requestPasswordReset`'s
      * own comment. The controller layer is exactly where an
      * account-enumeration leak would otherwise creep back in (e.g. a
      * well-meaning `if (!result.found) return 404` here would defeat the
@@ -178,7 +190,7 @@ export function createAuthController(authenticationService) {
      */
     async requestPasswordReset(req, res, next) {
       try {
-        await authenticationService.requestPasswordReset(
+        await passwordResetService.requestPasswordReset(
           req.validated.body,
           buildContext(req),
         );
@@ -198,7 +210,7 @@ export function createAuthController(authenticationService) {
 
     async resetPassword(req, res, next) {
       try {
-        await authenticationService.resetPassword(
+        await passwordResetService.resetPassword(
           req.validated.body,
           buildContext(req),
         );

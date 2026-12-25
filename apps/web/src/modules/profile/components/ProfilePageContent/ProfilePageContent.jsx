@@ -19,6 +19,7 @@ import { useParams } from 'react-router-dom';
 import { Section, Stack, Inline } from '@desavii/ui/components/layout';
 import { Card } from '@desavii/ui/components/primitives';
 import { ImageIcon, UserRound } from 'lucide-react';
+import EmailVerificationNotice from '../../../../components/EmailVerificationNotice/EmailVerificationNotice.jsx';
 import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useToast } from '../../../../contexts/ToastContext.jsx';
@@ -69,6 +70,7 @@ export default function ProfilePageContent() {
         ]}
       />
       <Stack gap="6">
+        <EmailVerificationNotice />
         <Card as="div" padding="lg">
           <Stack gap="4">
             <Inline gap="3" align="center">

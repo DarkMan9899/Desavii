@@ -11,7 +11,6 @@ import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Input, Select } from '@desavii/ui/components/form-controls';
 import { Button } from '@desavii/ui/components/primitives';
-import { Alert } from '@desavii/ui/components/feedback-overlays';
 import { Stack, Inline } from '@desavii/ui/components/layout';
 import PropTypes from 'prop-types';
 import { SUPPORTED_LOCALES } from '../../../../translations/i18n.js';
@@ -127,10 +126,6 @@ export default function ProfileForm({ user, onSave }) {
           />
         </Inline>
 
-        {!user.is_email_verified && (
-          <Alert variant="warning">{t('profile.form.emailUnverified')}</Alert>
-        )}
-
         <div>
           <Button type="submit" variant="primary" disabled={!isDirty}>
             {t('profile.form.save')}
@@ -148,7 +143,6 @@ ProfileForm.propTypes = {
     phone: PropTypes.string,
     preferred_language_id: PropTypes.number,
     preferred_currency_id: PropTypes.number,
-    is_email_verified: PropTypes.bool,
   }).isRequired,
   onSave: PropTypes.func.isRequired,
 };

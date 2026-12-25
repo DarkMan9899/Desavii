@@ -82,6 +82,27 @@ export function registerNotificationListeners({
     }),
   );
 
+  /** To the customer, with everything the event says about the request. */
+  function notifyCustomerOfRequest(event, priorityCode) {
+    const { partnerId, customerUserId, ...details } = event.payload;
+    return notify(event, {
+      recipientUserId: customerUserId,
+      categoryCode: 'BOOKING',
+      priorityCode,
+      payload: details,
+    });
+  }
+
+  // The customer already sees the request on screen; this is the record of it.
+  eventBus.subscribe(EVENT_TYPES.BOOKING_REQUESTED, (event) =>
+    notifyCustomerOfRequest(event, PRIORITY.NORMAL),
+  );
+
+  // Nobody answered, so nothing else would tell the customer to look elsewhere.
+  eventBus.subscribe(EVENT_TYPES.BOOKING_EXPIRED, (event) =>
+    notifyCustomerOfRequest(event, PRIORITY.HIGH),
+  );
+
   eventBus.subscribe(EVENT_TYPES.BOOKING_CONFIRMED, (event) =>
     notify(event, {
       recipientUserId: event.payload.customerUserId,
@@ -114,7 +135,11 @@ export function registerNotificationListeners({
       recipientUserId,
       categoryCode: 'BOOKING',
       priorityCode: PRIORITY.NORMAL,
-      payload: { bookingReference: event.payload.bookingReference },
+      payload: {
+        bookingReference: event.payload.bookingReference,
+        // Which workspace the email's link opens.
+        audience: cancelledByCustomer ? 'partner' : 'account',
+      },
     });
   });
 
@@ -365,7 +390,7 @@ export function registerNotificationListeners({
       priorityCode: PRIORITY.NORMAL,
       payload: {
         partnerName: event.payload.partnerName,
-        roleName: event.payload.roleName,
+        roleCode: event.payload.roleCode,
       },
     }),
   );

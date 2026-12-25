@@ -15,7 +15,10 @@
 import { Router } from 'express';
 import createUsersContainer from '../modules/users/module.container.js';
 import createUserRoutes from '../modules/users/module.routes.js';
-import createAuthContainer from '../modules/auth/module.container.js';
+import createAuthContainer, {
+  createAccountSecurityNotifier,
+  createSessionService,
+} from '../modules/auth/module.container.js';
 import createAuthRoutes from '../modules/auth/module.routes.js';
 import createListingsContainer from '../modules/listings/module.container.js';
 import createListingRoutes from '../modules/listings/module.routes.js';
@@ -38,7 +41,9 @@ import createReviewsContainer from '../modules/reviews/module.container.js';
 import createReviewRoutes from '../modules/reviews/module.routes.js';
 import createFavoritesContainer from '../modules/favorites/module.container.js';
 import createFavoriteRoutes from '../modules/favorites/module.routes.js';
-import createNotificationsContainer from '../modules/notifications/module.container.js';
+import createNotificationsContainer, {
+  createEmailOutboxService,
+} from '../modules/notifications/module.container.js';
 import createNotificationRoutes from '../modules/notifications/module.routes.js';
 import { registerNotificationListeners } from '../modules/notifications/events/notificationListener.js';
 import createMessagingContainer from '../modules/messaging/module.container.js';
@@ -70,14 +75,25 @@ export default function createV1Router({
 }) {
   const router = Router();
 
+  const sessionService = createSessionService({ auditLogger });
+  // Shared by Auth and Notifications: one outbox knows every kind of email.
+  const emailOutboxService = createEmailOutboxService();
+  const accountSecurityNotifier = createAccountSecurityNotifier({
+    emailOutboxService,
+  });
   const usersContainer = createUsersContainer({
     auditLogger,
     permissionResolver,
+    sessionService,
+    accountSecurityNotifier,
   });
   // Auth depends on Users' public Service interface, never its
   // Repository directly (BACKEND_ARCHITECTURE.md §4's cross-module rule).
   const authContainer = createAuthContainer({
     userService: usersContainer.userService,
+    sessionService,
+    accountSecurityNotifier,
+    emailOutboxService,
     auditLogger,
     permissionResolver,
   });
@@ -220,6 +236,7 @@ export default function createV1Router({
   const notificationsContainer = createNotificationsContainer({
     userService: usersContainer.userService,
     auditLogger,
+    emailOutboxService,
   });
   // Phase 14 (Messaging): no dependency on any other module's Service —
   // participants are just user ids, resolved from the request body.
@@ -227,6 +244,10 @@ export default function createV1Router({
     permissionResolver,
     auditLogger,
     eventBus,
+    bookingService: bookingsContainer.bookingService,
+    listingService: listingsContainer.listingService,
+    partnerService: partnersContainer.partnerService,
+    userService: usersContainer.userService,
   });
   // Phase 13 (Notifications): the ONLY place this module subscribes to
   // another module's domain events — business services above publish,
@@ -302,7 +323,13 @@ export default function createV1Router({
 
   router.use(
     '/auth',
-    createAuthRoutes({ authController: authContainer.authController, guards }),
+    createAuthRoutes({
+      authController: authContainer.authController,
+      twoFactorController: authContainer.twoFactorController,
+      sessionController: authContainer.sessionController,
+      emailVerificationController: authContainer.emailVerificationController,
+      guards,
+    }),
   );
   router.use(
     '/users',
@@ -479,11 +506,12 @@ export default function createV1Router({
       availabilityContainer.inventoryConnectionService,
     bookingService: bookingsContainer.bookingService,
     // Phase 13: server.js needs these to register the notification
-    // delivery worker (and close its Queue/Worker on shutdown) — same
-    // "app.js/tests never read this" rule as the two above.
-    notificationDeliveryService:
-      notificationsContainer.notificationDeliveryService,
+    // delivery worker and the email outbox sweep (and close them on
+    // shutdown) — same "app.js never reads this" rule as the two above.
+    emailOutboxService,
     notificationDeliveryQueue: notificationsContainer.notificationDeliveryQueue,
+    // Phase 01 closure (TD-090): the clean-up of expired personal data.
+    expiredDataCleanupService: authContainer.expiredDataCleanupService,
     // Phase 16: server.js needs this to register the local-provider
     // settlement worker (and close its Queue/Worker on shutdown) — same
     // "app.js/tests never read this" rule as the others above.

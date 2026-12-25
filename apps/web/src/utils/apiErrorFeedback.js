@@ -123,6 +123,7 @@ export function parseApiError(error) {
 // a known Zod code below) falls back to the generic "invalid" message —
 // a raw code is never shown.
 const DOMAIN_ISSUE_KEYS = {
+  password_too_common: 'passwordTooCommon',
   UNKNOWN_OPTION_CODE: 'invalidOption',
   UNKNOWN_ATTRIBUTE_CODE: 'notAvailableForCategory',
   UNKNOWN_POLICY_CODE: 'notAvailableForCategory',

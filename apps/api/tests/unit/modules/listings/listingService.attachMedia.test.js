@@ -21,6 +21,10 @@ jest.unstable_mockModule(
   '../../../../src/infrastructure/database/repositories/partnerEmployeeRepository.js',
   () => ({
     isPartnerOwner: (...args) => isPartnerOwnerMock(...args),
+    // Phase 1.4: the shared company resolver also imports this lookup.
+    getPartnerEmployeeRoleCode: async () => null,
+    // Phase 1.7: the shared company resolver also imports this listing.
+    listActivePartnerIdsForUser: async () => [],
   }),
 );
 jest.unstable_mockModule(

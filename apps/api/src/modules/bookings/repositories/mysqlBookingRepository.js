@@ -725,6 +725,22 @@ export class MySqlBookingRepository {
     );
     return rows.map(toBookingDomain);
   }
+
+  /**
+   * Locks one booking for the SLA sweep, if it still waits for the partner
+   * and nobody else is working on it. `null` when it was answered or expired
+   * since `findPendingVendorPastSla` read it, or is locked right now: the
+   * next sweep looks at it again. Only the booking's own row is locked.
+   */
+  async lockIfPendingVendor(id, connection) {
+    const [rows] = await connection.query(
+      `SELECT ${BOOKING_SELECT} ${BOOKING_FROM}
+       WHERE b.id = ? AND bs.code = 'PENDING_VENDOR' AND b.deleted_at IS NULL
+       FOR UPDATE OF b SKIP LOCKED`,
+      [id],
+    );
+    return rows.length > 0 ? toBookingDomain(rows[0]) : null;
+  }
 }
 
 export default MySqlBookingRepository;

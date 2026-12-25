@@ -8,10 +8,8 @@
  */
 
 import { z } from 'zod';
-import {
-  isStrongPassword,
-  PASSWORD_POLICY_DESCRIPTION,
-} from '../../../core/domain/passwordPolicy.js';
+import { PASSWORD_INPUT_MAX_LENGTH } from '../../../core/domain/passwordPolicy.js';
+import { newPasswordSchema } from '../../../validation/newPassword.js';
 
 const userIdParams = z.object({ id: z.coerce.number().int().positive() });
 const passthroughQuery = z.object({}).passthrough();
@@ -66,10 +64,8 @@ export const changePasswordSchema = z.object({
   params: userIdParams,
   query: passthroughQuery,
   body: z.object({
-    currentPassword: z.string().min(1),
-    newPassword: z
-      .string()
-      .refine(isStrongPassword, { message: PASSWORD_POLICY_DESCRIPTION }),
+    currentPassword: z.string().min(1).max(PASSWORD_INPUT_MAX_LENGTH),
+    newPassword: newPasswordSchema,
   }),
 });
 

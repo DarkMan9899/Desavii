@@ -20,6 +20,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const SUFFIX = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const SCRIPT_TEXT = '<script>alert("end")</script> Republic Square';
@@ -55,16 +57,14 @@ function ensure(res, status) {
 }
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return res.body.data.access_token;
 }
 
 async function registerUser(label) {
   const email = `depth-${label}-${SUFFIX}@example.test`;
   const password = 'Depth-Test-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Depth',
@@ -367,9 +367,9 @@ describe('who may edit and who sees the management shape — tenant isolation', 
 
   test.each([
     ['anonymous', () => null, 401],
-    ['a customer', () => customer, 403],
-    ["another company's owner", () => otherOwner, 403],
-    ["another company's Manager", () => otherManager, 403],
+    ['a customer', () => customer, 404],
+    ["another company's owner", () => otherOwner, 404],
+    ["another company's Manager", () => otherManager, 404],
   ])('%s cannot edit the facts', async (_label, token, status) => {
     const req = request(app)
       .patch(`/api/v1/listings/${draftTourId}`)

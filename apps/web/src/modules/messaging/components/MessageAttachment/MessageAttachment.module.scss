@@ -1,0 +1,57 @@
+@use 'tokens' as tokens;
+
+$thumbnail-size: 160px;
+
+.image {
+  display: block;
+  max-width: $thumbnail-size;
+  max-height: $thumbnail-size;
+  border-radius: tokens.$radius-md;
+  object-fit: cover;
+}
+
+// Holds the thumbnail's place while the file loads, so the thread below it
+// does not jump by more than the picture's own height difference.
+.placeholder {
+  width: $thumbnail-size;
+  max-width: 100%;
+  height: $thumbnail-size;
+  border-radius: tokens.$radius-md;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-1;
+  padding: tokens.$space-1 tokens.$space-2;
+  border: none;
+  border-radius: tokens.$radius-md;
+  background-color: rgba(255, 255, 255, 0.2);
+  color: inherit;
+  font-family: inherit;
+  font-size: tokens.$font-size-micro;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: progress;
+  }
+}
+
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  font-size: tokens.$font-size-micro;
+}
+
+.retry {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

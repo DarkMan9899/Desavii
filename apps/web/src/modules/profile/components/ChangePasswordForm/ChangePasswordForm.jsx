@@ -2,8 +2,9 @@
  * ChangePasswordForm — `POST /users/:id/change-password`, owner-only
  * (`UserService.changePassword`'s "no permission fallback" rule — this
  * form is only ever rendered for the signed-in user's own account).
- * Reuses the `auth` module's `isStrongPassword` policy so the client-side
- * check matches `changePasswordSchema`'s server-side rule exactly.
+ * Reuses the `auth` module's new-password rule, the same one registration
+ * and reset use; a password the API refuses as too common is reported on
+ * the new-password field.
  */
 
 import { useForm, Controller } from 'react-hook-form';
@@ -13,7 +14,18 @@ import { Alert } from '@desavii/ui/components/feedback-overlays';
 import { Stack } from '@desavii/ui/components/layout';
 import PropTypes from 'prop-types';
 import PasswordField from '../../../../components/PasswordField/PasswordField.jsx';
-import { isStrongPassword } from '../../../auth/schemas/passwordPolicy.js';
+import useServerFieldErrors from '../../../../hooks/useServerFieldErrors.js';
+import {
+  buildNewPasswordRules,
+  describePasswordRule,
+} from '../../../auth/index.js';
+
+const FIELDS = ['currentPassword', 'newPassword'];
+
+const ERROR_MESSAGE_KEYS = {
+  INVALID_CREDENTIALS: 'profile.settings.password.wrongCurrent',
+  VALIDATION_FAILED: 'apiErrors.summary.validation',
+};
 
 export default function ChangePasswordForm({
   isPending,
@@ -27,6 +39,7 @@ export default function ChangePasswordForm({
     handleSubmit,
     watch,
     reset,
+    setError,
     formState: { errors },
   } = useForm({
     defaultValues: {
@@ -36,6 +49,7 @@ export default function ChangePasswordForm({
     },
   });
   const newPassword = watch('newPassword');
+  const errorSummaryRef = useServerFieldErrors(error, setError, FIELDS);
 
   async function onSubmit(values) {
     const succeeded = await onSave({
@@ -46,14 +60,20 @@ export default function ChangePasswordForm({
   }
 
   const errorMessage =
-    error?.code === 'INVALID_CREDENTIALS'
-      ? t('profile.settings.password.wrongCurrent')
-      : error && t('profile.settings.password.genericError');
+    error &&
+    t(
+      ERROR_MESSAGE_KEYS[error.code] ??
+        'profile.settings.password.genericError',
+    );
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <Stack gap="4">
-        {errorMessage && <Alert variant="danger">{errorMessage}</Alert>}
+        {errorMessage && (
+          <div ref={errorSummaryRef} tabIndex={-1}>
+            <Alert variant="danger">{errorMessage}</Alert>
+          </div>
+        )}
 
         <Controller
           name="currentPassword"
@@ -74,20 +94,14 @@ export default function ChangePasswordForm({
         <Controller
           name="newPassword"
           control={control}
-          rules={{
-            required: t('auth.validation.passwordRequired'),
-            validate: (value) =>
-              isStrongPassword(value) || t('auth.validation.passwordWeak'),
-          }}
+          rules={buildNewPasswordRules(t)}
           render={({ field }) => (
             <PasswordField
               autoComplete="new-password"
               label={t('profile.settings.password.new')}
               required
               helperText={
-                errors.newPassword
-                  ? undefined
-                  : t('auth.validation.passwordWeak')
+                errors.newPassword ? undefined : describePasswordRule(t)
               }
               error={errors.newPassword?.message}
               // eslint-disable-next-line react/jsx-props-no-spreading

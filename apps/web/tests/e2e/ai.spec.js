@@ -7,9 +7,11 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 async function loginAsDemoCustomer(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/account'));
   await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -17,7 +19,7 @@ async function loginAsDemoCustomer(page) {
 }
 
 async function loginAsDemoPartner(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill('partner.hotels@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -25,10 +27,11 @@ async function loginAsDemoPartner(page) {
 }
 
 async function loginAsDevAdmin(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 

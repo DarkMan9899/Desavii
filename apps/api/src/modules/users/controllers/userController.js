@@ -9,6 +9,7 @@
  */
 
 import { ValidationError } from '../../../errors/AppError.js';
+import readRequestLocale from '../../../middleware/requestLocale.js';
 
 function toUserResponse(user) {
   return {
@@ -71,6 +72,7 @@ export function createUserController(userService) {
           id,
           currentPassword,
           newPassword,
+          { locale: readRequestLocale(req) },
         );
         res.status(200).json({
           success: true,

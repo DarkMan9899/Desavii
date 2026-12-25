@@ -1,5 +1,9 @@
 import { describe, test, expect, jest } from '@jest/globals';
-import { PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import {
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
 import { S3StorageProvider } from '../../../../src/infrastructure/storage/s3StorageProvider.js';
 import { ExternalServiceError } from '../../../../src/errors/AppError.js';
 
@@ -67,6 +71,32 @@ describe('S3StorageProvider (P0.7)', () => {
       Bucket: 'desavii-media',
       Key: 'listings/42/cover.jpg',
     });
+  });
+
+  test('openReadStream() sends a real GetObjectCommand and hands back the unread body', async () => {
+    const { provider, s3Client } = buildProvider();
+    s3Client.send.mockResolvedValue({ Body: 'stream', ContentLength: 42 });
+    await expect(provider.openReadStream('messaging/1/a.png')).resolves.toEqual(
+      { stream: 'stream', sizeBytes: 42 },
+    );
+    const command = s3Client.send.mock.calls[0][0];
+    expect(command).toBeInstanceOf(GetObjectCommand);
+    expect(command.input).toEqual({
+      Bucket: 'desavii-media',
+      Key: 'messaging/1/a.png',
+    });
+  });
+
+  test('openReadStream() is null for a missing object and wraps any other failure', async () => {
+    const { provider, s3Client } = buildProvider();
+    s3Client.send.mockRejectedValueOnce(
+      Object.assign(new Error('missing'), { name: 'NoSuchKey' }),
+    );
+    await expect(provider.openReadStream('gone.png')).resolves.toBeNull();
+    s3Client.send.mockRejectedValueOnce(new Error('AccessDenied'));
+    await expect(provider.openReadStream('a.png')).rejects.toBeInstanceOf(
+      ExternalServiceError,
+    );
   });
 
   test('put() wraps a real S3 failure in ExternalServiceError, never leaking the raw AWS error', async () => {

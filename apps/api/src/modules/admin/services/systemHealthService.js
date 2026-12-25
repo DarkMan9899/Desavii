@@ -35,6 +35,7 @@ const QUEUE_NAMES = [
   'booking-holds.expiry-sweep',
   'bookings.pending-vendor-sla-sweep',
   'notifications.delivery',
+  'notifications.email-outbox-sweep',
   'availability.inventory-reconciliation-sweep',
 ];
 

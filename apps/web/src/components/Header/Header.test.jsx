@@ -105,7 +105,9 @@ describe('Header (apps/web/src/components)', () => {
     function stubLayout() {
       vi.stubGlobal(
         'ResizeObserver',
-        vi.fn(() => ({ observe: vi.fn(), disconnect: vi.fn() })),
+        vi.fn(function ResizeObserverStub() {
+          return { observe: vi.fn(), disconnect: vi.fn() };
+        }),
       );
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(
         function width() {

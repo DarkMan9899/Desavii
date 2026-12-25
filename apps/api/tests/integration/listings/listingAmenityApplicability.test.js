@@ -29,6 +29,7 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
 
 // 1x1 transparent PNG, a valid image for the publish readiness check.
 const ONE_PX_PNG = Buffer.from(
@@ -47,9 +48,7 @@ const amenityIdByName = {};
 let seq = 0;
 
 async function login({ email, password }) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { Authorization: `Bearer ${res.body.data.access_token}` };
 }
 

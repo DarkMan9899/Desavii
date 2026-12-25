@@ -42,9 +42,16 @@ import {
   ExtrasPriceChangedError,
 } from '../../../errors/AppError.js';
 import { priceCatalogSelections } from '../../../core/domain/listingCatalog.js';
+import {
+  summarizeBookingRequest,
+  summarizeRequestedItems,
+} from './bookingRequestSummary.js';
 import { summarizeOptionalSelections } from './optionalSelectionsSummary.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
+import {
+  assertCompanyCapabilityOrPermission,
+  hasCompanyCapabilityOrPermission,
+} from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { Money } from '../../../core/domain/money.js';
@@ -225,38 +232,30 @@ export class BookingService {
     this.#paymentService = paymentService;
   }
 
-  async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    // Sprint F: a Manager assigned to this company gets read-only booking
-    // VISIBILITY only (`VIEW_ALL_PERMISSION`) — never confirm/reject/
-    // cancel_any, which stay owner/admin-only. Checked fresh, per request,
-    // against `manager_companies`, never trusted from the JWT.
-    if (
-      permissionKey === VIEW_ALL_PERMISSION &&
-      principal.roles.includes('MANAGER')
-    ) {
-      const isAssignedManager = await isManagerAssignedToPartner(
-        principal.userId,
-        partnerId,
-      );
-      if (isAssignedManager) return true;
-    }
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
-      permissionKey,
-    );
-  }
-
-  async #assertOwnerOrPermission(principal, partnerId, permissionKey) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+  /**
+   * Company capability (D24 — `VIEW_BOOKINGS`/`MANAGE_BOOKINGS`, held by
+   * the company's Owner, Managers incl. assigned platform Managers, and
+   * Employees) or the global booking permission (Admin/Support paths).
+   * Resolved fresh per request, never trusted from the JWT.
+   */
+  async #canAccessCompany(principal, partnerId, capability, permissionKey) {
+    return hasCompanyCapabilityOrPermission({
       principal,
       partnerId,
+      capability,
       permissionKey,
-    );
-    if (!allowed) throw new AuthorizationError();
+      permissionResolver: this.#permissionResolver,
+    });
+  }
+
+  async #assertCompanyAccess(principal, partnerId, capability, permissionKey) {
+    await assertCompanyCapabilityOrPermission({
+      principal,
+      partnerId,
+      capability,
+      permissionKey,
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   /**
@@ -1036,6 +1035,12 @@ export class BookingService {
         },
       }),
     );
+    await this.#publishBookingEvent(
+      EVENT_TYPES.BOOKING_REQUESTED,
+      principal,
+      booking,
+      summarizeBookingRequest(booking),
+    );
 
     return booking;
   }
@@ -1091,9 +1096,10 @@ export class BookingService {
 
     const isCustomer = booking.customerUserId === principal.userId;
     if (!isCustomer) {
-      const allowed = await this.#isOwnerOrHasPermission(
+      const allowed = await this.#canAccessCompany(
         principal,
         booking.partnerId,
+        PARTNER_CAPABILITIES.VIEW_BOOKINGS,
         VIEW_ALL_PERMISSION,
       );
       if (!allowed) throw new NotFoundError('Booking not found.');
@@ -1115,9 +1121,10 @@ export class BookingService {
 
     const isCustomer = booking.customerUserId === principal.userId;
     if (!isCustomer) {
-      const allowed = await this.#isOwnerOrHasPermission(
+      const allowed = await this.#canAccessCompany(
         principal,
         booking.partnerId,
+        PARTNER_CAPABILITIES.VIEW_BOOKINGS,
         VIEW_ALL_PERMISSION,
       );
       if (!allowed) throw new NotFoundError('Booking not found.');
@@ -1126,8 +1133,8 @@ export class BookingService {
   }
 
   /**
-   * Visibility: an explicit `partnerId` filter requires owner-or-
-   * `booking.view_all` for that partner; an explicit `viewAll` flag
+   * Visibility: an explicit `partnerId` filter requires that company's
+   * `VIEW_BOOKINGS` capability or `booking.view_all`; an explicit `viewAll` flag
    * requires the platform-wide `booking.view_all` permission; otherwise
    * defaults to the caller's own bookings as a customer (the common
    * "My Trips" case, self-service, no permission needed).
@@ -1146,9 +1153,10 @@ export class BookingService {
     } = filters;
 
     if (partnerId !== undefined) {
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         partnerId,
+        PARTNER_CAPABILITIES.VIEW_BOOKINGS,
         VIEW_ALL_PERMISSION,
       );
       // Sprint D-2: `unitId`/`from`/`to` only ever narrow WITHIN this
@@ -1303,23 +1311,19 @@ export class BookingService {
     );
   }
 
-  /** Shared publish step for confirm/reject/cancel/complete — always after the transaction has committed. */
-  async #publishBookingEvent(eventType, principal, booking) {
+  /** Shared publish step for request/confirm/reject/cancel/complete/expire (no principal) — always after the transaction has committed. */
+  async #publishBookingEvent(eventType, principal, booking, details = {}) {
     await this.#eventBus.publish(
       createDomainEvent({
         eventType,
-        actorId: principal.userId,
+        actorId: principal?.userId ?? null,
         resourceType: 'booking',
         resourceId: booking.id,
         payload: {
           bookingReference: booking.bookingReference,
           partnerId: booking.partnerId,
           customerUserId: booking.customerUserId,
-          // Phase B5 (D4): the confirmation email repeats the requested
-          // selections; other transitions carry none.
-          ...(eventType === EVENT_TYPES.BOOKING_CONFIRMED
-            ? { optionalSelections: summarizeOptionalSelections(booking) }
-            : {}),
+          ...details,
         },
       }),
     );
@@ -1330,9 +1334,10 @@ export class BookingService {
     const booking = await withTransaction(async (connection) => {
       const locked = await this.#bookingRepository.lockById(id, connection);
       if (!locked) throw new NotFoundError('Booking not found.');
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         locked.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
         CONFIRM_PERMISSION,
       );
       return this.#applyTransition(
@@ -1346,6 +1351,9 @@ export class BookingService {
       EVENT_TYPES.BOOKING_CONFIRMED,
       principal,
       booking,
+      // Phase B5 (D4): the confirmation email repeats the requested
+      // selections; the later transitions carry none.
+      { optionalSelections: summarizeOptionalSelections(booking) },
     );
     // Manual-capture booking payment flow: capturing money is a separate
     // unit of work from the status transition above (the same "own
@@ -1385,9 +1393,10 @@ export class BookingService {
     const booking = await withTransaction(async (connection) => {
       const locked = await this.#bookingRepository.lockById(id, connection);
       if (!locked) throw new NotFoundError('Booking not found.');
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         locked.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
         REJECT_PERMISSION,
       );
       return this.#applyTransition(
@@ -1467,12 +1476,15 @@ export class BookingService {
       const isCustomer = locked.customerUserId === principal.userId;
       const isVendorSide =
         !isCustomer &&
-        (await this.#isOwnerOrHasPermission(
+        (await this.#canAccessCompany(
           principal,
           locked.partnerId,
+          PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
           CANCEL_ANY_PERMISSION,
         ));
-      if (!isCustomer && !isVendorSide) throw new AuthorizationError();
+      if (!isCustomer && !isVendorSide) {
+        throw new NotFoundError('Booking not found.');
+      }
       cancelledByRole = isCustomer ? 'CUSTOMER' : 'VENDOR';
 
       return this.#applyTransition(
@@ -1611,9 +1623,10 @@ export class BookingService {
     const booking = await withTransaction(async (connection) => {
       const locked = await this.#bookingRepository.lockById(id, connection);
       if (!locked) throw new NotFoundError('Booking not found.');
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         locked.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
         CONFIRM_PERMISSION,
       );
       return this.#applyTransition(
@@ -1782,9 +1795,10 @@ export class BookingService {
     return withTransaction(async (connection) => {
       const booking = await this.#bookingRepository.lockById(id, connection);
       if (!booking) throw new NotFoundError('Booking not found.');
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         booking.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
         CONFIRM_PERMISSION,
       );
       return this.#applyTransition(
@@ -1803,26 +1817,50 @@ export class BookingService {
    * `booking-holds` module; this one operates on already-created
    * bookings, not pre-booking holds.
    *
+   * Each booking is locked before it is touched, so that two sweeps at once
+   * expire it, release its capacity and tell the customer only once, and an
+   * answer of the partner at the same moment is not overwritten.
+   *
    * @returns {Promise<number>} how many bookings were auto-expired
    */
   async expireStaleBookings(slaHours, limit = 100) {
-    return withTransaction(async (connection) => {
+    const expired = await withTransaction(async (connection) => {
       const stale = await this.#bookingRepository.findPendingVendorPastSla(
         slaHours,
         limit,
         connection,
       );
-      for (const booking of stale) {
-        // eslint-disable-next-line no-await-in-loop
-        await this.#applyTransition(
-          booking,
-          'EXPIRED',
-          { changedBy: null, restoreCapacity: true },
+      const done = [];
+      for (const { id } of stale) {
+        // eslint-disable-next-line no-await-in-loop -- one booking at a time, in one transaction.
+        const booking = await this.#bookingRepository.lockIfPendingVendor(
+          id,
           connection,
         );
+        if (booking) {
+          done.push(
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await this.#applyTransition(
+              booking,
+              'EXPIRED',
+              { changedBy: null, restoreCapacity: true },
+              connection,
+            ),
+          );
+        }
       }
-      return stale.length;
+      return done;
     });
+    for (const booking of expired) {
+      // eslint-disable-next-line no-await-in-loop -- up to `limit` messages; one after another spares the database.
+      await this.#publishBookingEvent(
+        EVENT_TYPES.BOOKING_EXPIRED,
+        null,
+        booking,
+        summarizeRequestedItems(booking),
+      );
+    }
+    return expired.length;
   }
 }
 

@@ -27,6 +27,8 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -44,9 +46,7 @@ let toursCategoryId;
 let carRentalsCategoryId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -66,9 +66,9 @@ beforeAll(async () => {
   // MODERATOR-seeding convention `adminListingModeration.test.js`
   // established (no dev account is seeded with MODERATOR, so it's
   // assigned directly to a throwaway registered user).
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'wizard.moderator@example.com',
-    password: 'WizardModerator!2024',
+    password: 'WizardModerator!Fixture2024',
     firstName: 'Wizard',
     lastName: 'Moderator',
   });
@@ -79,7 +79,7 @@ beforeAll(async () => {
   );
   moderator = await login(
     'wizard.moderator@example.com',
-    'WizardModerator!2024',
+    'WizardModerator!Fixture2024',
   );
 
   const [[partnerRow]] = await pool.query(

@@ -1,0 +1,35 @@
+// ActiveSessions — tokens only.
+
+@use 'tokens' as tokens;
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-3;
+  padding-block: tokens.$space-4;
+  border-top: 1px solid tokens.$color-gray-200;
+}
+
+.device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin: 0;
+  color: tokens.$color-gray-900;
+}
+
+.lastUsed {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.$color-gray-600;
+}

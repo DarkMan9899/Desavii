@@ -1,9 +1,8 @@
 /**
  * MessageBubble — one message inside `ChatWindow`. Aligns right for the
  * requester's own messages, left for everyone else's (the standard chat
- * convention). Shows attachment previews (image thumbnail via `<img>`,
- * generic file link for documents — matches the brief's "Attachment
- * preview" requirement), a grouped reaction row, and a fixed quick-react
+ * convention). Shows attachment previews (`MessageAttachment`), a grouped
+ * reaction row, and a fixed quick-react
  * row (Phase 14 scope decision #5 — a small closed set, not an open
  * emoji picker).
  */
@@ -12,10 +11,9 @@ import { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Paperclip } from 'lucide-react';
-import { Icon } from '@desavii/ui/components/primitives';
 import { REACTION_CODES } from '../../constants/reactionCodes.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
+import MessageAttachment from '../MessageAttachment/MessageAttachment.jsx';
 import styles from './MessageBubble.module.scss';
 
 function groupReactions(reactions) {
@@ -61,25 +59,10 @@ export default function MessageBubble({
           <ul className={styles.attachments}>
             {message.attachments.map((attachment) => (
               <li key={attachment.id} className={styles.attachment}>
-                {attachment.media_type === 'IMAGE' ? (
-                  <a href={attachment.url} target="_blank" rel="noreferrer">
-                    <img
-                      src={attachment.url}
-                      alt={t('messaging.thread.attachmentAlt')}
-                      className={styles.attachmentImage}
-                    />
-                  </a>
-                ) : (
-                  <a
-                    href={attachment.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={styles.attachmentFile}
-                  >
-                    <Icon icon={Paperclip} size="sm" />
-                    <span>{attachment.media_type}</span>
-                  </a>
-                )}
+                <MessageAttachment
+                  conversationId={message.conversation_id}
+                  attachment={attachment}
+                />
               </li>
             ))}
           </ul>

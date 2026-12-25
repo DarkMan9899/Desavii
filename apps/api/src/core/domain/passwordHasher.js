@@ -9,6 +9,11 @@
  * rest of the codebase already relies on (Sprint 5's seed scripts call
  * `argon2.hash(password)` the same way, with no options).
  *
+ * TD-052: a password is hashed in Unicode NFC form, so the same text typed
+ * on another keyboard or system (composed vs. decomposed characters) still
+ * matches. Hashes made before that rule hold the text exactly as it was
+ * typed, so verification falls back to the raw text when it differs.
+ *
  * Domain layer (`src/core/`) — depends on nothing outside `core` plus the
  * pure `argon2` algorithm itself (no database, no Express), mirroring
  * `tokenService.js`'s precedent of importing a pure cryptographic
@@ -16,15 +21,20 @@
  */
 
 import argon2 from 'argon2';
+import { normalizePassword } from './passwordPolicy.js';
 
 export async function hashPassword(plainPassword) {
-  return argon2.hash(plainPassword);
+  return argon2.hash(normalizePassword(plainPassword));
 }
 
 /** Never throws on a malformed/foreign hash — always resolves to a boolean. */
 export async function verifyPassword(hash, plainPassword) {
   try {
-    return await argon2.verify(hash, plainPassword);
+    const normalized = normalizePassword(plainPassword);
+    if (await argon2.verify(hash, normalized)) return true;
+    return (
+      normalized !== plainPassword && (await argon2.verify(hash, plainPassword))
+    );
   } catch {
     return false;
   }

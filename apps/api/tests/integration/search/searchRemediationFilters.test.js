@@ -36,6 +36,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -86,14 +87,12 @@ async function login(email, password) {
 }
 
 async function registerCustomer() {
-  const res = await request(app)
-    .post('/api/v1/auth/register')
-    .send({
-      email: `search-remediation-${SUFFIX}@example.com`,
-      password: 'SearchRemediation!2026',
-      firstName: 'Search',
-      lastName: 'Remediation',
-    });
+  const res = await registerAccount(app, {
+    email: `search-remediation-${SUFFIX}@example.com`,
+    password: 'SearchRemediation!Fixture2026',
+    firstName: 'Search',
+    lastName: 'Remediation',
+  });
   return { accessToken: res.body.data.access_token };
 }
 

@@ -40,6 +40,7 @@ import {
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -60,9 +61,7 @@ let today;
 const day = (offset) => addIsoDays(today, offset);
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return res.body.data.access_token;
 }
 

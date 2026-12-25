@@ -10,18 +10,18 @@
  * Ownership: `listingService.getListing` already 404s an unpublished
  * listing the caller doesn't own — but a *published* listing is public
  * data there (by design, for the storefront read path), so this service
- * adds its own explicit owner-or-permission check afterward, the same
- * `isPartnerOwner`/`listing.update` rule `ListingService` itself uses
- * internally — a partner AI tool must never run against someone else's
+ * adds its own explicit check afterward — the listing company's
+ * `MANAGE_LISTINGS` capability (D24) or the global `listing.update`
+ * permission, the rule `ListingService` uses for editing — a partner AI tool must never run against someone else's
  * listing just because it happens to be published.
  */
 
 import {
   AuthenticationError,
-  AuthorizationError,
   ValidationError,
 } from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import {
   buildListingDescriptionPrompt,
   buildListingSeoPrompt,
@@ -58,14 +58,13 @@ export class PartnerAiService {
   async #resolveOwnedListingContext(principal, listingId) {
     if (!principal) throw new AuthenticationError();
     const listing = await this.#listingService.getListing(principal, listingId);
-    const isOwner = await isPartnerOwner(principal.userId, listing.partnerId);
-    if (!isOwner) {
-      const hasPermission = await this.#permissionResolver.hasPermission(
-        principal.roles,
-        LISTING_UPDATE_PERMISSION,
-      );
-      if (!hasPermission) throw new AuthorizationError();
-    }
+    await assertCompanyCapabilityOrPermission({
+      principal,
+      partnerId: listing.partnerId,
+      capability: PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+      permissionKey: LISTING_UPDATE_PERMISSION,
+      permissionResolver: this.#permissionResolver,
+    });
 
     const categories = await this.#searchService.searchCategories();
     const categoryName =

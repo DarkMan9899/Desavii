@@ -12,6 +12,8 @@
  */
 
 import 'dotenv/config';
+import os from 'node:os';
+import path from 'node:path';
 import { cleanEnv, str, num, url, bool } from 'envalid';
 
 // Known, source-committed placeholder values (see JWT_ACCESS_SECRET/
@@ -25,6 +27,7 @@ const DEV_ONLY_JWT_ACCESS_SECRET = 'dev-only-access-secret-change-me';
 const DEV_ONLY_JWT_REFRESH_SECRET = 'dev-only-refresh-secret-change-me';
 const DEV_ONLY_CONNECTOR_CONFIG_ENCRYPTION_KEY =
   'dev-only-connector-config-key-change-me';
+const DEV_ONLY_TWO_FACTOR_ENCRYPTION_KEY = 'dev-only-two-factor-key-change-me';
 
 const env = cleanEnv(process.env, {
   NODE_ENV: str({
@@ -39,6 +42,9 @@ const env = cleanEnv(process.env, {
   DATABASE_NAME: str({ default: 'travelhub' }),
   DATABASE_USER: str({ default: 'travelhub' }),
   DATABASE_PASSWORD: str({ default: '' }),
+  // Certificate of the MySQL server's authority. Set it when the server is on
+  // another machine: the connection then uses TLS verified with it.
+  DATABASE_TLS_CA_FILE: str({ default: '' }),
   // Isolated database for the `integration` Jest project (Sprint 5 §"test
   // database isolation") — never the same database as DATABASE_NAME, so
   // integration tests can freely migrate/seed/truncate without touching
@@ -52,7 +58,6 @@ const env = cleanEnv(process.env, {
   JWT_ACCESS_SECRET: str({ default: DEV_ONLY_JWT_ACCESS_SECRET }),
   JWT_REFRESH_SECRET: str({ default: DEV_ONLY_JWT_REFRESH_SECRET }),
   JWT_ACCESS_EXPIRY: str({ default: '15m' }),
-  JWT_REFRESH_EXPIRY: str({ default: '30d' }),
 
   // Booking Engine constants (BOOKING_ENGINE_ARCHITECTURE.md §5.2) — tunable
   // without a deploy, per BACKEND_ARCHITECTURE.md §18's system_settings note.
@@ -90,7 +95,7 @@ const env = cleanEnv(process.env, {
   // links back to (`{WEB_APP_URL}/{locale}/partner/invitations/{token}`).
   // Same default as the first CORS origin above; a real deployment sets
   // both to the actual public web app URL.
-  WEB_APP_URL: str({ default: 'http://localhost:5173' }),
+  WEB_APP_URL: url({ default: 'http://localhost:5173' }),
 
   // Connector credential encryption (P0.6, Master Roadmap) — encrypts
   // inventory_connections.config (may hold a real iCal/PMS/OTA API key)
@@ -109,6 +114,13 @@ const env = cleanEnv(process.env, {
   CONNECTOR_CONFIG_ENCRYPTION_KEY: str({
     default: DEV_ONLY_CONNECTOR_CONFIG_ENCRYPTION_KEY,
   }),
+  // Encrypts authenticator (TOTP) secrets at rest (Phase 1.8). Same shape
+  // and production guard as the connector key above, but a separate value:
+  // changing it makes every enrolled authenticator unreadable, so it must
+  // be backed up with the database and never rotated without a migration.
+  TWO_FACTOR_ENCRYPTION_KEY: str({
+    default: DEV_ONLY_TWO_FACTOR_ENCRYPTION_KEY,
+  }),
 
   // Object storage (P0.7, Master Roadmap) — `local` (LocalStorageProvider,
   // disk-backed, dev-only) is the default; `s3` selects S3StorageProvider,
@@ -118,7 +130,13 @@ const env = cleanEnv(process.env, {
   // use, never a boot crash — matches this file's own AI/Payments
   // provider precedent exactly.
   STORAGE_PROVIDER: str({ choices: ['local', 's3'], default: 'local' }),
+  // Where the `local` provider keeps files (relative to the API's working
+  // directory unless absolute). Test runs point it at a throwaway folder.
+  STORAGE_LOCAL_DIR: str({ default: 'uploads' }),
   STORAGE_S3_BUCKET: str({ default: '' }),
+  // Private message attachments (Phase 1.7, TD-077) — a second bucket with
+  // no public access. Required with `s3`; must differ from the bucket above.
+  STORAGE_S3_PRIVATE_BUCKET: str({ default: '' }),
   // 'auto' works for R2; a real AWS deployment should set an actual
   // region (e.g. 'eu-central-1').
   STORAGE_S3_REGION: str({ default: 'auto' }),
@@ -144,10 +162,22 @@ const env = cleanEnv(process.env, {
   // real provider. Selecting `resend` with no key configured degrades to
   // a clear, logged, non-throwing failure result at send time (see
   // resendEmailProvider.js), never a boot crash — same precedent as
-  // every other optional provider in this file.
-  EMAIL_PROVIDER: str({ choices: ['console', 'resend'], default: 'console' }),
+  // every other optional provider in this file. `outbox` (Phase 1.8
+  // closure) writes each message to a local folder for automated tests; it
+  // is refused in production. An empty folder setting means one under the
+  // system's temporary directory.
+  EMAIL_PROVIDER: str({
+    choices: ['console', 'outbox', 'resend'],
+    default: 'console',
+  }),
+  EMAIL_OUTBOX_DIR: str({ default: '' }),
   RESEND_API_KEY: str({ default: '' }),
   RESEND_FROM_ADDRESS: str({ default: '' }),
+  // Outside production `resend` sends only to these addresses (separated by
+  // commas); any other message goes to the outbox folder. Ignored, as if
+  // empty, by automated tests, and in production, where everybody may
+  // receive email.
+  EMAIL_ALLOWED_RECIPIENTS: str({ default: '' }),
 
   // Error tracking / observability (P0.8, Master Roadmap) — `none` (the
   // structured logger only, already this app's default today) requires
@@ -255,6 +285,13 @@ const env = cleanEnv(process.env, {
   ANALYTICS_COLLECTION_ENABLED: bool({ default: false }),
 });
 
+function readAddresses(list) {
+  return list
+    .split(',')
+    .map((address) => address.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 /**
  * Frozen, validated configuration object — the single import point every
  * module uses for configuration. Never read `process.env` directly
@@ -272,6 +309,7 @@ const config = Object.freeze({
     name: env.NODE_ENV === 'test' ? env.DATABASE_NAME_TEST : env.DATABASE_NAME,
     user: env.DATABASE_USER,
     password: env.DATABASE_PASSWORD,
+    tlsCaFile: env.DATABASE_TLS_CA_FILE || null,
   }),
 
   redis: Object.freeze({
@@ -282,7 +320,6 @@ const config = Object.freeze({
     accessSecret: env.JWT_ACCESS_SECRET,
     refreshSecret: env.JWT_REFRESH_SECRET,
     accessExpiry: env.JWT_ACCESS_EXPIRY,
-    refreshExpiry: env.JWT_REFRESH_EXPIRY,
   }),
 
   booking: Object.freeze({
@@ -305,16 +342,20 @@ const config = Object.freeze({
     ),
   }),
 
-  webAppUrl: env.WEB_APP_URL,
+  // The origin only: a trailing slash would break every emailed link.
+  webAppUrl: new URL(env.WEB_APP_URL).origin,
 
   security: Object.freeze({
     connectorConfigEncryptionKey: env.CONNECTOR_CONFIG_ENCRYPTION_KEY,
+    twoFactorEncryptionKey: env.TWO_FACTOR_ENCRYPTION_KEY,
   }),
 
   storage: Object.freeze({
     provider: env.STORAGE_PROVIDER,
+    localDir: env.STORAGE_LOCAL_DIR,
     s3: Object.freeze({
       bucket: env.STORAGE_S3_BUCKET,
+      privateBucket: env.STORAGE_S3_PRIVATE_BUCKET,
       region: env.STORAGE_S3_REGION,
       endpoint: env.STORAGE_S3_ENDPOINT || undefined,
       accessKeyId: env.STORAGE_S3_ACCESS_KEY_ID,
@@ -326,10 +367,19 @@ const config = Object.freeze({
 
   email: Object.freeze({
     provider: env.EMAIL_PROVIDER,
+    outbox: Object.freeze({
+      directory:
+        env.EMAIL_OUTBOX_DIR || path.join(os.tmpdir(), 'desavii-email-outbox'),
+    }),
     resend: Object.freeze({
       apiKey: env.RESEND_API_KEY,
       fromAddress: env.RESEND_FROM_ADDRESS,
     }),
+    allowedRecipients: Object.freeze(
+      env.NODE_ENV === 'test'
+        ? []
+        : readAddresses(env.EMAIL_ALLOWED_RECIPIENTS),
+    ),
   }),
 
   errorTracking: Object.freeze({
@@ -403,8 +453,8 @@ const config = Object.freeze({
  * default for dev/test convenience and (b) would silently downgrade a
  * real security property to "not actually protected" if left on that
  * default in production — currently the two JWT signing secrets and the
- * connector-credential encryption key. Missing (empty string — none of
- * these three are `required: true`) is treated identically to "still the
+ * connector-credential and two-factor encryption keys. Missing (empty
+ * string — none of these are `required: true`) is treated identically to "still the
  * known placeholder": both fail closed the same way. Never fires outside
  * production; development/test keep today's zero-config convenience.
  */
@@ -440,6 +490,15 @@ function assertProductionSecretsAreConfigured() {
         'encrypts at rest is only as protected as this key — a known/' +
         'missing key is equivalent to storing them in plaintext',
     },
+    {
+      name: 'TWO_FACTOR_ENCRYPTION_KEY',
+      value: env.TWO_FACTOR_ENCRYPTION_KEY,
+      placeholder: DEV_ONLY_TWO_FACTOR_ENCRYPTION_KEY,
+      consequence:
+        'every authenticator secret this process stores is only as ' +
+        'protected as this key — with a known/missing key, a copy of the ' +
+        'database is enough to generate valid two-factor codes',
+    },
   ].filter(({ value, placeholder }) => !value || value === placeholder);
 
   if (checks.length > 0) {
@@ -455,6 +514,44 @@ function assertProductionSecretsAreConfigured() {
   }
 }
 
+/**
+ * Phase 1.8 closure: the outbox keeps live sign-up and password-reset links
+ * in plain files, and nobody would receive them. Production without any
+ * provider still starts — the endpoints that need email say so honestly.
+ */
+function assertProductionEmailIsNotTheOutbox() {
+  if (!config.isProduction || config.email.provider !== 'outbox') return;
+  throw new Error(
+    'Refusing to start: EMAIL_PROVIDER=outbox is for local development and ' +
+      'tests only. Set EMAIL_PROVIDER=resend with RESEND_API_KEY and ' +
+      'RESEND_FROM_ADDRESS in production.',
+  );
+}
+
+/**
+ * Real email carries sign-up and password-reset links built from
+ * `WEB_APP_URL`. A deployed API that sends it must point them at the web app
+ * it serves, over HTTPS: a forgotten value would send customers to
+ * localhost, a wrong one would hand their links to another site.
+ */
+function assertEmailedLinksOpenTheWebApp() {
+  const isDeployed = config.isProduction || config.env === 'staging';
+  if (!isDeployed || config.email.provider !== 'resend') return;
+  if (
+    config.webAppUrl.startsWith('https://') &&
+    config.cors.allowedOrigins.includes(config.webAppUrl)
+  ) {
+    return;
+  }
+  throw new Error(
+    `Refusing to start: with EMAIL_PROVIDER=resend, WEB_APP_URL ` +
+      `(${config.webAppUrl}) must be the https origin of the web app and be ` +
+      `listed in CORS_ALLOWED_ORIGINS. Emailed links are built from it.`,
+  );
+}
+
 assertProductionSecretsAreConfigured();
+assertProductionEmailIsNotTheOutbox();
+assertEmailedLinksOpenTheWebApp();
 
 export default config;

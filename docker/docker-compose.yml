@@ -2,9 +2,8 @@
 # Per SPRINT_0_IMPLEMENTATION_PLAN.md, Chapter 7.
 # The application services (apps/api, apps/web) run OUTSIDE Docker during
 # local development (fast hot-reload via nodemon/Vite) and connect to these
-# containerized backing services. A production Dockerfile for apps/api is
-# validated in CI (see .github/workflows/ci.yml) but is not part of the
-# everyday local inner loop.
+# containerized backing services. The production image of apps/api
+# (apps/api/Dockerfile) is not part of the everyday local inner loop.
 
 name: travelhub
 

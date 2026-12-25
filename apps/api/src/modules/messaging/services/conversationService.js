@@ -7,6 +7,10 @@
  * participant, or — for reads only — holds `messaging.view_all`
  * (mirrors `booking.view_all` exactly). `messaging.view_all` never
  * grants write access to a conversation the principal doesn't belong to.
+ * Who may START a conversation with whom is decided by
+ * `ConversationAccessPolicy` (Phase 1.7) before anything is written, and so
+ * is whether a participant row still counts: staff removed from a company
+ * keep the row but lose the conversation (`#isCurrentParticipant`).
  *
  * Publishes `CONVERSATION_CREATED`/`CONVERSATION_ARCHIVED` after the
  * write commits — never inside a transaction, matching every other
@@ -23,6 +27,7 @@ import { withTransaction } from '../../../infrastructure/database/transaction.js
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { createNoOpEventBus } from '../../../core/events/domainEventBus.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
+import { SUPPORT_JOINED_ACTION } from '../../../core/domain/conversationContext.js';
 
 const VIEW_ALL_PERMISSION = 'messaging.view_all';
 
@@ -35,13 +40,17 @@ export class ConversationService {
 
   #eventBus;
 
+  #accessPolicy;
+
   constructor({
     conversationRepository,
     permissionResolver,
     auditLogger,
+    accessPolicy,
     eventBus = createNoOpEventBus(),
   }) {
     this.#conversationRepository = conversationRepository;
+    this.#accessPolicy = accessPolicy;
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
     this.#eventBus = eventBus;
@@ -54,25 +63,37 @@ export class ConversationService {
     );
   }
 
-  /** Throws unless the principal participates, or (read-only) has `messaging.view_all`. */
-  async assertCanRead(principal, conversationId) {
-    if (!principal) throw new AuthenticationError();
+  /** A participant row, held by someone who may still use it. */
+  async #isCurrentParticipant(principal, conversationId) {
     const isParticipant = await this.#conversationRepository.isParticipant(
       conversationId,
       principal.userId,
     );
-    if (isParticipant) return;
+    if (!isParticipant) return false;
+    const lostIds = await this.#accessPolicy.listLostConversationIds(
+      principal,
+      conversationId,
+    );
+    return lostIds.length === 0;
+  }
+
+  /**
+   * Throws unless the principal participates, or (read-only) has
+   * `messaging.view_all`. A conversation someone may not read answers like a
+   * missing one (TD-078).
+   */
+  async assertCanRead(principal, conversationId) {
+    if (!principal) throw new AuthenticationError();
+    if (await this.#isCurrentParticipant(principal, conversationId)) return;
     if (await this.#hasViewAll(principal)) return;
-    throw new AuthorizationError();
+    throw new NotFoundError('Conversation not found.');
   }
 
   async #assertCanWrite(principal, conversationId) {
     if (!principal) throw new AuthenticationError();
-    const isParticipant = await this.#conversationRepository.isParticipant(
-      conversationId,
-      principal.userId,
-    );
-    if (!isParticipant) throw new AuthorizationError();
+    if (await this.#isCurrentParticipant(principal, conversationId)) return;
+    await this.assertCanRead(principal, conversationId);
+    throw new AuthorizationError();
   }
 
   /**
@@ -109,11 +130,15 @@ export class ConversationService {
 
   async createConversation(
     principal,
-    { participantUserIds, contextType = null, contextId = null },
+    { participantUserIds = [], contextType = null, contextId = null },
   ) {
     if (!principal) throw new AuthenticationError();
+    const otherParticipantIds = await this.#accessPolicy.resolveParticipants(
+      principal,
+      { participantUserIds, contextType, contextId },
+    );
     const uniqueParticipantIds = [
-      ...new Set([...participantUserIds, principal.userId]),
+      ...new Set([...otherParticipantIds, principal.userId]),
     ];
     if (uniqueParticipantIds.length < 2) {
       throw new ValidationError(
@@ -133,7 +158,10 @@ export class ConversationService {
         contextId,
         principal.userId,
       );
-      if (existing) {
+      if (
+        existing &&
+        (await this.#isCurrentParticipant(principal, existing.id))
+      ) {
         const [withParticipants] = await this.#attachParticipants(
           [existing],
           principal.userId,
@@ -142,8 +170,10 @@ export class ConversationService {
       }
     }
 
-    const conversation = await withTransaction((connection) =>
-      this.#conversationRepository.create(
+    const platformSupportUserIds =
+      await this.#accessPolicy.listPlatformSupport(uniqueParticipantIds);
+    const conversation = await withTransaction(async (connection) => {
+      const created = await this.#conversationRepository.create(
         {
           createdBy: principal.userId,
           contextType,
@@ -151,8 +181,23 @@ export class ConversationService {
           participantUserIds: uniqueParticipantIds,
         },
         connection,
-      ),
-    );
+      );
+      // Written with the conversation itself: it is what later ends the
+      // access of someone who took part only as platform support.
+      if (platformSupportUserIds.length > 0) {
+        await this.#auditLogger.record(
+          {
+            actorId: principal.userId,
+            action: SUPPORT_JOINED_ACTION,
+            targetType: 'conversation',
+            targetId: created.id,
+            afterSnapshot: { platformSupportUserIds },
+          },
+          connection,
+        );
+      }
+      return created;
+    });
 
     await this.#eventBus.publish(
       createDomainEvent({
@@ -178,7 +223,11 @@ export class ConversationService {
     if (!principal) throw new AuthenticationError();
     const { rows, meta } = await this.#conversationRepository.listForUser(
       principal.userId,
-      filters,
+      {
+        ...filters,
+        excludedIds:
+          await this.#accessPolicy.listLostConversationIds(principal),
+      },
     );
     const withParticipants = await this.#attachParticipants(
       rows,
@@ -232,6 +281,10 @@ export class ConversationService {
     if (!principal) throw new AuthenticationError();
     return this.#conversationRepository.countUnreadConversations(
       principal.userId,
+      {
+        excludedIds:
+          await this.#accessPolicy.listLostConversationIds(principal),
+      },
     );
   }
 
@@ -268,10 +321,23 @@ export class ConversationService {
    * Read-only, cross-module method — the ONLY way another module (the
    * Notifications listener) resolves who to notify about a message, the
    * same way `partnerService.getOwnerUserId` is already used elsewhere.
-   * Never a second Repository over `conversation_participants`.
+   * Never a second Repository over `conversation_participants`. People who
+   * lost the conversation are left out, so they are not notified about it.
    */
   async listParticipants(conversationId) {
-    return this.#conversationRepository.listParticipantUserIds(conversationId);
+    return this.#accessPolicy.filterCurrentParticipants(
+      conversationId,
+      await this.#conversationRepository.listParticipantUserIds(conversationId),
+    );
+  }
+
+  /** Conversations whose messages the principal may search. */
+  async listReadableConversationIds(principal) {
+    const [ids, lostIds] = await Promise.all([
+      this.#conversationRepository.listConversationIdsForUser(principal.userId),
+      this.#accessPolicy.listLostConversationIds(principal),
+    ]);
+    return ids.filter((id) => !lostIds.includes(id));
   }
 
   /** Used by MessageService to assert participation before writing a message/reaction. */

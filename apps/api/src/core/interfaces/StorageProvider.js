@@ -51,6 +51,19 @@ export class StorageProvider {
     );
   }
 
+  /**
+   * Opens a stored file for reading. The caller must consume or destroy
+   * the stream (an unread one keeps its file handle or socket open).
+   * @param {string} key
+   * @returns {Promise<{ stream: import('node:stream').Readable, sizeBytes: number } | null>}
+   *   `null` when no such file exists.
+   */
+  async openReadStream(key) {
+    throw new Error(
+      'StorageProvider.openReadStream must be implemented by a concrete adapter.',
+    );
+  }
+
   /** @param {string} key @returns {Promise<void>} */
   async delete(key) {
     throw new Error(

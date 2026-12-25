@@ -13,6 +13,7 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { v4 as uuid } from 'uuid';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let app;
 let up;
@@ -24,7 +25,8 @@ let DEV_CREDENTIALS;
 
 let pool;
 let owner; // OWNER of partner A
-let analyticsViewer; // ANALYTICS_VIEWER employee of partner A
+let analyticsViewer; // ANALYTICS_VIEWER employee of partner A — an Employee under D24 (Phase 1.4), no analytics
+let companyManager; // MANAGER employee of partner A — D24 Company Manager, holds VIEW_ANALYTICS
 let unauthorizedEditor; // EDITOR employee of partner A — no VIEW_ANALYTICS capability
 let ownerB; // OWNER of partner B
 let customer;
@@ -43,9 +45,12 @@ let adActiveStatusId;
 let adExpiredStatusId;
 
 async function register(email, password, firstName, lastName) {
-  const res = await request(app)
-    .post('/api/v1/auth/register')
-    .send({ email, password, firstName, lastName });
+  const res = await registerAccount(app, {
+    email,
+    password,
+    firstName,
+    lastName,
+  });
   return res.body.data.user.id;
 }
 
@@ -244,7 +249,12 @@ beforeAll(async () => {
     "SELECT id FROM moderation_statuses WHERE code = 'APPROVED'",
   );
   const ownerEmail = `a5-owner-${Date.now()}@example.com`;
-  const ownerUserId = await register(ownerEmail, 'OwnerA5!2024', 'Owner', 'A');
+  const ownerUserId = await register(
+    ownerEmail,
+    'OwnerA5!Fixture2024',
+    'Owner',
+    'A',
+  );
   const [partnerAResult] = await pool.query(
     `INSERT INTO partners
       (legal_name, display_name, slug, verification_status_id, moderation_status_id, owner_user_id)
@@ -266,12 +276,12 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerAId, ownerUserId, ownerRole.id],
   );
-  owner = await login(ownerEmail, 'OwnerA5!2024');
+  owner = await login(ownerEmail, 'OwnerA5!Fixture2024');
 
   const analyticsViewerEmail = `a5-viewer-${Date.now()}@example.com`;
   const analyticsViewerUserId = await register(
     analyticsViewerEmail,
-    'ViewerA5!2024',
+    'ViewerA5!Fixture2024',
     'Viewer',
     'A',
   );
@@ -282,12 +292,31 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerAId, analyticsViewerUserId, analyticsViewerRole.id],
   );
-  analyticsViewer = await login(analyticsViewerEmail, 'ViewerA5!2024');
+  analyticsViewer = await login(analyticsViewerEmail, 'ViewerA5!Fixture2024');
+
+  // Phase 1.4 (D24): analytics belong to the Owner and Managers; the
+  // legacy ANALYTICS_VIEWER code is an Employee (owner decision). A real
+  // MANAGER employee keeps the allowed-path coverage this file had.
+  const managerEmail = `a5-manager-${Date.now()}@example.com`;
+  const managerUserId = await register(
+    managerEmail,
+    'ManagerA5!Fixture2024',
+    'Manager',
+    'A',
+  );
+  const [[managerRole]] = await pool.query(
+    "SELECT id FROM partner_employee_roles WHERE code = 'MANAGER'",
+  );
+  await pool.query(
+    'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
+    [partnerAId, managerUserId, managerRole.id],
+  );
+  companyManager = await login(managerEmail, 'ManagerA5!Fixture2024');
 
   const editorEmail = `a5-editor-${Date.now()}@example.com`;
   const editorUserId = await register(
     editorEmail,
-    'EditorA5!2024',
+    'EditorA5!Fixture2024',
     'Editor',
     'A',
   );
@@ -298,13 +327,13 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerAId, editorUserId, editorRole.id],
   );
-  unauthorizedEditor = await login(editorEmail, 'EditorA5!2024');
+  unauthorizedEditor = await login(editorEmail, 'EditorA5!Fixture2024');
 
   // --- Partner B: independently owned, for tenant isolation. ---
   const ownerBEmail = `a5-owner-b-${Date.now()}@example.com`;
   const ownerBUserId = await register(
     ownerBEmail,
-    'OwnerB5!2024',
+    'OwnerB5!Fixture2024',
     'Owner',
     'B',
   );
@@ -326,7 +355,7 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerBId, ownerBUserId, ownerRole.id],
   );
-  ownerB = await login(ownerBEmail, 'OwnerB5!2024');
+  ownerB = await login(ownerBEmail, 'OwnerB5!Fixture2024');
 }, 60_000);
 
 afterAll(async () => {
@@ -1220,7 +1249,9 @@ describe('Promotions list endpoint — discovery (Step A6.1, brief §5/§6/§7/�
     expect(serialized).not.toMatch(/currency/);
   });
 
-  test('OWNER/ANALYTICS_VIEWER allowed, EDITOR/CUSTOMER blocked with 403, anonymous blocked with 401', async () => {
+  // Phase 1.4 (D24): ANALYTICS_VIEWER is an Employee — blocked like EDITOR;
+  // the allowed non-owner principal is now a company MANAGER.
+  test('OWNER/MANAGER allowed, ANALYTICS_VIEWER/EDITOR blocked with 403, a stranger answered 404, anonymous blocked with 401', async () => {
     const asOwner = await getPromotions(
       owner.accessToken,
       partnerAId,
@@ -1228,12 +1259,19 @@ describe('Promotions list endpoint — discovery (Step A6.1, brief §5/§6/§7/�
     );
     expect(asOwner.status).toBe(200);
 
+    const asManager = await getPromotions(
+      companyManager.accessToken,
+      partnerAId,
+      '&range=7',
+    );
+    expect(asManager.status).toBe(200);
+
     const asViewer = await getPromotions(
       analyticsViewer.accessToken,
       partnerAId,
       '&range=7',
     );
-    expect(asViewer.status).toBe(200);
+    expect(asViewer.status).toBe(403);
 
     const asEditor = await getPromotions(
       unauthorizedEditor.accessToken,
@@ -1247,7 +1285,7 @@ describe('Promotions list endpoint — discovery (Step A6.1, brief §5/§6/§7/�
       partnerAId,
       '&range=7',
     );
-    expect(asCustomer.status).toBe(403);
+    expect(asCustomer.status).toBe(404);
 
     const anonymous = await getPromotions(null, partnerAId, '&range=7');
     expect(anonymous.status).toBe(401);
@@ -1304,7 +1342,7 @@ describe('Tenant isolation (brief §26/§27/§54)', () => {
       partnerBId,
       '&range=7',
     );
-    expect(resAForB.status).toBe(403);
+    expect(resAForB.status).toBe(404);
 
     const resB = await getOverview(ownerB.accessToken, partnerBId, '&range=7');
     expect(resB.status).toBe(200);
@@ -1313,7 +1351,7 @@ describe('Tenant isolation (brief §26/§27/§54)', () => {
       partnerAId,
       '&range=7',
     );
-    expect(resBForA.status).toBe(403);
+    expect(resBForA.status).toBe(404);
   });
 });
 
@@ -1323,13 +1361,24 @@ describe('Permissions — real RBAC (brief §4/§28/§55)', () => {
     expect(res.status).toBe(200);
   });
 
-  test('ANALYTICS_VIEWER is allowed (the capability granted in this step)', async () => {
+  // Phase 1.4 (D24): VIEW_ANALYTICS is the Owner's and Managers'; the
+  // legacy ANALYTICS_VIEWER code is an Employee and loses it.
+  test('a company MANAGER is allowed (D24 VIEW_ANALYTICS)', async () => {
+    const res = await getOverview(
+      companyManager.accessToken,
+      partnerAId,
+      '&range=7',
+    );
+    expect(res.status).toBe(200);
+  });
+
+  test('ANALYTICS_VIEWER (an Employee under D24) is blocked with 403', async () => {
     const res = await getOverview(
       analyticsViewer.accessToken,
       partnerAId,
       '&range=7',
     );
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
   });
 
   test('a non-owner employee without VIEW_ANALYTICS (EDITOR) is blocked with 403', async () => {
@@ -1343,7 +1392,7 @@ describe('Permissions — real RBAC (brief §4/§28/§55)', () => {
 
   test('CUSTOMER is blocked', async () => {
     const res = await getOverview(customer.accessToken, partnerAId, '&range=7');
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('anonymous is blocked with 401', async () => {

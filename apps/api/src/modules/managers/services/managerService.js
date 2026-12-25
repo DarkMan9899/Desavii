@@ -212,7 +212,7 @@ export class ManagerService {
       principal.userId,
     );
     if (filters.companyId && !partnerIds.includes(filters.companyId)) {
-      throw new AuthorizationError();
+      throw new NotFoundError('Company not found.');
     }
     return this.#managerRepository.getAnalytics(partnerIds, filters);
   }

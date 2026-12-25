@@ -18,6 +18,7 @@
 
 import PropTypes from 'prop-types';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import ErrorLayout from '../layouts/ErrorLayout.jsx';
 import ForbiddenPage from '../pages/ForbiddenPage.jsx';
 
 export default function RequirePartner({ children }) {
@@ -25,7 +26,11 @@ export default function RequirePartner({ children }) {
   const isPartner = partnerships.length > 0;
 
   if (!isPartner) {
-    return <ForbiddenPage />;
+    return (
+      <ErrorLayout>
+        <ForbiddenPage />
+      </ErrorLayout>
+    );
   }
 
   return children;

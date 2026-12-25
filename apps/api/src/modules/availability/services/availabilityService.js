@@ -57,10 +57,7 @@ import {
   ValidationError,
   NotFoundError,
 } from '../../../errors/AppError.js';
-import {
-  isPartnerOwner,
-  getPartnerEmployeeRoleCode,
-} from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import {
@@ -68,10 +65,7 @@ import {
   expandCalendarDays,
   isVetoedByBlackout,
 } from '../../../core/domain/calendarExpansion.js';
-import {
-  roleHasCapability,
-  PARTNER_CAPABILITIES,
-} from '../../../core/domain/partnerCapabilities.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import {
   resolveConsumedRange,
   isAccommodationUnitType,
@@ -235,8 +229,6 @@ const ADMIN_PERMISSION = 'listing.moderate';
 const WRITABLE_STATUSES = Object.freeze(['AVAILABLE', 'BLOCKED']);
 const PUBLIC_RANGES_LIMIT = 100;
 const EXPIRY_SWEEP_BATCH_SIZE = 200;
-// One message per object type, shared by "no such id" and "not yours to
-// see" (`#loadUnitForCapability`'s `concealAs`), so the two are identical.
 const BLOCK_NOT_FOUND = 'Inventory block not found.';
 const EXTERNAL_RESERVATION_NOT_FOUND = 'External reservation not found.';
 
@@ -365,32 +357,32 @@ export class AvailabilityService {
     this.#storageProvider = storageProvider;
   }
 
-  async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
-      permissionKey,
-    );
-  }
-
-  async #assertOwnerOrPermission(principal, partnerId, permissionKey) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+  /** Company capability (D24) or the global admin `permissionKey`. */
+  async #assertCompanyAccess(principal, partnerId, capability, permissionKey) {
+    await assertCompanyCapabilityOrPermission({
       principal,
       partnerId,
+      capability,
       permissionKey,
-    );
-    if (!allowed) throw new AuthorizationError();
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
-  /** Loads the listing (`getListing`'s 404-masking applies) then asserts owner-or-`listing.update`. */
-  async #loadListingForManagement(principal, listingId) {
+  /**
+   * Loads the listing (`getListing`'s 404-masking applies) then asserts
+   * `capability` — `MANAGE_LISTINGS` (rooms/units content) by default — or
+   * the `listing.update` admin permission.
+   */
+  async #loadListingForManagement(
+    principal,
+    listingId,
+    capability = PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+  ) {
     const listing = await this.#listingService.getListing(principal, listingId);
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      capability,
       MANAGE_PERMISSION,
     );
     return listing;
@@ -409,12 +401,34 @@ export class AvailabilityService {
   }
 
   /**
-   * Phase 17 §14 capability gate: OWNER always passes; any other partner
-   * employee passes only if their `partner_employee_roles` code grants
-   * `capability` (`core/domain/partnerCapabilities.js`); a global-RBAC
-   * `adminPermission` (e.g. `inventory.view_all`) is an Admin/Support
-   * bypass, same "owner-or-global-permission" shape every other guard in
-   * this file already uses — never rely on hiding a nav item alone.
+   * A calendar write changes status/quantity (`MANAGE_AVAILABILITY`) and,
+   * when it carries a price override, pricing (`MANAGE_PRICING`) — an
+   * Employee may operate the calendar but never set prices (D24).
+   */
+  async #assertCalendarWrite(principal, listingId, fields) {
+    const listing = await this.#loadListingForManagement(
+      principal,
+      listingId,
+      PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
+    );
+    const changesPrice =
+      fields.priceOverrideAmount !== undefined ||
+      fields.priceOverrideCurrency !== undefined;
+    if (changesPrice) {
+      await this.#assertCompanyAccess(
+        principal,
+        listing.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_PRICING,
+        MANAGE_PERMISSION,
+      );
+    }
+  }
+
+  /**
+   * Phase 17 §14 capability gate, now resolved by the shared company
+   * resolver (owner, staff membership or assigned platform Manager); a
+   * global-RBAC `adminPermission` (e.g. `inventory.view_all`) is the
+   * Admin/Support bypass — never rely on hiding a nav item alone.
    */
   async #assertPartnerCapability(
     principal,
@@ -422,78 +436,28 @@ export class AvailabilityService {
     capability,
     adminPermission,
   ) {
-    if (!principal) throw new AuthenticationError();
-    if (await isPartnerOwner(principal.userId, partnerId)) return;
-    const roleCode = await getPartnerEmployeeRoleCode(
-      principal.userId,
+    await this.#assertCompanyAccess(
+      principal,
       partnerId,
+      capability,
+      adminPermission,
     );
-    if (roleHasCapability(roleCode, capability)) return;
-    if (
-      adminPermission &&
-      (await this.#permissionResolver.hasPermission(
-        principal.roles,
-        adminPermission,
-      ))
-    ) {
-      return;
-    }
-    throw new AuthorizationError();
   }
 
-  /**
-   * Loads the unit's listing and asserts `capability` (Phase 17 methods use
-   * this instead of `#loadListingForManagement`'s owner/global-permission-
-   * only check).
-   *
-   * `concealAs` is for an object addressed by its own id (a block, an
-   * external reservation): a caller outside the object's partner gets that
-   * NotFoundError — exactly what a nonexistent id gets — instead of a 403
-   * that would confirm another partner's object exists (Calendar
-   * Excellence). A member of the partner whose role lacks the capability
-   * still gets 403: the object is theirs to know about.
-   */
-  async #loadUnitForCapability(
-    principal,
-    unitId,
-    capability,
-    adminPermission,
-    { concealAs } = {},
-  ) {
-    const notFound = () =>
-      new NotFoundError(concealAs ?? 'Bookable unit not found.');
+  /** Loads the unit and its listing, and asserts `capability` (Phase 17). */
+  async #loadUnitForCapability(principal, unitId, capability, adminPermission) {
     const unit = await this.#bookableUnitService.findById(unitId);
-    if (!unit) throw notFound();
-    let listing;
-    try {
-      listing = await this.#listingService.getListing(
-        principal,
-        unit.listingId,
-      );
-    } catch (err) {
-      if (concealAs && err instanceof NotFoundError) throw notFound();
-      throw err;
-    }
-    try {
-      await this.#assertPartnerCapability(
-        principal,
-        listing.partnerId,
-        capability,
-        adminPermission,
-      );
-    } catch (err) {
-      if (
-        concealAs &&
-        err instanceof AuthorizationError &&
-        (await getPartnerEmployeeRoleCode(
-          principal.userId,
-          listing.partnerId,
-        )) === null
-      ) {
-        throw notFound();
-      }
-      throw err;
-    }
+    if (!unit) throw new NotFoundError('Bookable unit not found.');
+    const listing = await this.#listingService.getListing(
+      principal,
+      unit.listingId,
+    );
+    await this.#assertPartnerCapability(
+      principal,
+      listing.partnerId,
+      capability,
+      adminPermission,
+    );
     return { unit, listing };
   }
 
@@ -535,17 +499,19 @@ export class AvailabilityService {
         principal,
         listingId,
       );
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         listing.partnerId,
+        PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
         MANAGE_PERMISSION,
       );
       return;
     }
     if (partnerId !== undefined) {
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         partnerId,
+        PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
         ADMIN_PERMISSION,
       );
       return;
@@ -740,7 +706,11 @@ export class AvailabilityService {
   }
 
   async listUnits(principal, listingId) {
-    await this.#loadListingForManagement(principal, listingId);
+    await this.#loadListingForManagement(
+      principal,
+      listingId,
+      PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
+    );
     const units =
       await this.#bookableUnitService.listUnitsForListing(listingId);
     return Promise.all(units.map((unit) => this.#enrichUnit(unit)));
@@ -853,7 +823,11 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const unit = await this.#bookableUnitService.findById(id);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForManagement(
+      principal,
+      unit.listingId,
+      PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
+    );
     return this.#bookableUnitService.listMedia(id);
   }
 
@@ -997,7 +971,7 @@ export class AvailabilityService {
 
     const unit = await this.#bookableUnitService.findById(unitId);
     if (!unit) throw new NotFoundError('Bookable unit not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#assertCalendarWrite(principal, unit.listingId, input);
 
     // Step L6.2H4: a write changes only the fields it carries. An omitted
     // status, quantity or price keeps the date's current value (a new date
@@ -1179,7 +1153,7 @@ export class AvailabilityService {
       existing.bookableUnitId,
     );
     if (!unit) throw new NotFoundError('Calendar entry not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#assertCalendarWrite(principal, unit.listingId, fields);
 
     let statusId;
     if (fields.status !== undefined) {
@@ -1227,7 +1201,11 @@ export class AvailabilityService {
       existing.bookableUnitId,
     );
     if (!unit) throw new NotFoundError('Calendar entry not found.');
-    await this.#loadListingForManagement(principal, unit.listingId);
+    await this.#loadListingForManagement(
+      principal,
+      unit.listingId,
+      PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
+    );
 
     // Step L6.2H4: removing a date's row resets it to the unit's default
     // capacity — safe only while nothing consumes that date. Decided under
@@ -1277,6 +1255,7 @@ export class AvailabilityService {
     const listing = await this.#loadListingForManagement(
       principal,
       input.listingId,
+      PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
     );
     const blackout = await this.#blackoutService.createRange({
       listingId: listing.id,
@@ -1299,7 +1278,11 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const existing = await this.#blackoutService.findById(id);
     if (!existing) throw new NotFoundError('Blocked date range not found.');
-    await this.#loadListingForManagement(principal, existing.listingId);
+    await this.#loadListingForManagement(
+      principal,
+      existing.listingId,
+      PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
+    );
     const result = await this.#blackoutService.updateRange(
       id,
       fields,
@@ -1318,7 +1301,11 @@ export class AvailabilityService {
     if (!principal) throw new AuthenticationError();
     const existing = await this.#blackoutService.findById(id);
     if (!existing) throw new NotFoundError('Blocked date range not found.');
-    await this.#loadListingForManagement(principal, existing.listingId);
+    await this.#loadListingForManagement(
+      principal,
+      existing.listingId,
+      PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
+    );
     await this.#blackoutService.deleteRange(id);
     await this.#auditLogger.record({
       actorId: principal.userId,
@@ -2990,7 +2977,6 @@ export class AvailabilityService {
       existing.bookableUnitId,
       PARTNER_CAPABILITIES.MANAGE_MANUAL_BLOCKS,
       'inventory.manage_all',
-      { concealAs: BLOCK_NOT_FOUND },
     );
 
     const updated = await withTransaction(async (connection) => {
@@ -3127,7 +3113,6 @@ export class AvailabilityService {
       block.bookableUnitId,
       PARTNER_CAPABILITIES.MANAGE_MANUAL_BLOCKS,
       'inventory.manage_all',
-      { concealAs: BLOCK_NOT_FOUND },
     );
     if (block.releasedAt) {
       throw new ConflictError(
@@ -3438,7 +3423,6 @@ export class AvailabilityService {
       reservation.bookableUnitId,
       PARTNER_CAPABILITIES.MANAGE_EXTERNAL_RESERVATIONS,
       'inventory.manage_all',
-      { concealAs: EXTERNAL_RESERVATION_NOT_FOUND },
     );
     if (reservation.cancelledAt) {
       throw new ConflictError(

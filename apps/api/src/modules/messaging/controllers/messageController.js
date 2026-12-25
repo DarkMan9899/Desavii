@@ -3,6 +3,7 @@
  * Service -> shape response. No business logic.
  */
 
+import { pipeline } from 'node:stream/promises';
 import { ValidationError } from '../../../errors/AppError.js';
 import {
   toMessageResponse,
@@ -123,11 +124,41 @@ export function createMessageController(
         );
         res.status(201).json({
           success: true,
-          data: toAttachmentResponse(media),
+          data: toAttachmentResponse(media, id),
           meta: null,
           error: null,
         });
       } catch (err) {
+        next(err);
+      }
+    },
+
+    async downloadAttachment(req, res, next) {
+      try {
+        const { id, attachmentId } = req.validated.params;
+        const { stream, sizeBytes, mimeType } =
+          await messageAttachmentService.openAttachment(
+            req.principal,
+            id,
+            attachmentId,
+          );
+        // Private content: no browser or proxy may keep a copy that would
+        // outlive the reader's access. `attachment` keeps a directly opened
+        // file from rendering in the site's own origin.
+        res.set({
+          'Cache-Control': 'private, no-store',
+          'Content-Disposition': `attachment; filename="attachment-${attachmentId}"`,
+          'Content-Length': String(sizeBytes),
+          'Content-Type': mimeType,
+        });
+        await pipeline(stream, res);
+      } catch (err) {
+        // Once bytes are on the wire no error response can follow;
+        // `pipeline` has already closed the connection.
+        if (res.headersSent) {
+          req.log.warn({ err }, 'Attachment download interrupted');
+          return;
+        }
         next(err);
       }
     },

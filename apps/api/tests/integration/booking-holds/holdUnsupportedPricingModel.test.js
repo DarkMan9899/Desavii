@@ -30,6 +30,7 @@ import { addIsoDays, businessNow } from '../helpers/isoDates.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { markListingBookable } from '../helpers/markListingBookable.js';
+import { signIn } from '../helpers/signIn.js';
 
 const GUEST_CONTACT = { fullName: 'Ada Lovelace', email: 'ada@example.com' };
 const ONE_PX_PNG = Buffer.from(
@@ -56,9 +57,7 @@ const categoryIds = {};
 const day = (offset) => addIsoDays(today, offset);
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return res.body.data.access_token;
 }
 

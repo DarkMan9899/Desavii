@@ -2,8 +2,7 @@
  * S3-compatible StorageProvider — P0.7 (Master Roadmap).
  *
  * Implements the same `StorageProvider` port `LocalStorageProvider`
- * already establishes (Sprint 5 §8) — `put`/`getUrl`/`delete`, nothing
- * more, so every existing caller (listings media, message attachments,
+ * already establishes (Sprint 5 §8), nothing more, so every existing caller (listings media, message attachments,
  * user avatars) needs zero changes to use this instead. Genuinely works
  * against real AWS S3 *and* any S3-compatible provider (Cloudflare R2,
  * DigitalOcean Spaces, MinIO) via the AWS SDK's own `endpoint`/
@@ -20,6 +19,7 @@
 import {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { StorageProvider } from '../../core/interfaces/StorageProvider.js';
@@ -104,6 +104,21 @@ export class S3StorageProvider extends StorageProvider {
     const prefix = `${this.#publicBaseUrl}/`;
     if (!url.startsWith(prefix)) return null;
     return url.slice(prefix.length);
+  }
+
+  async openReadStream(key) {
+    try {
+      const { Body, ContentLength } = await this.#client.send(
+        new GetObjectCommand({ Bucket: this.#bucket, Key: key }),
+      );
+      return { stream: Body, sizeBytes: ContentLength };
+    } catch (err) {
+      if (err.name === 'NoSuchKey') return null;
+      log.error({ err, key }, 'S3 read failed');
+      throw new ExternalServiceError(
+        'Failed to read the file from object storage.',
+      );
+    }
   }
 
   async delete(key) {

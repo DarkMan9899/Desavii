@@ -89,6 +89,7 @@ const STEPS_WITHOUT_NOTICE = ['category', REVIEW_STEP_ID];
 
 export default function PartnerListingWizard({
   partnerships,
+  defaultPartnerId = null,
   exitPath = undefined,
 }) {
   const { t } = useTranslation();
@@ -315,6 +316,7 @@ export default function PartnerListingWizard({
             listingId={wizard.listingId}
             categoryId={categoryId}
             partnerships={partnerships}
+            defaultPartnerId={defaultPartnerId}
             initialTranslations={listing?.translations ?? []}
             authoringLocale={wizard.authoringLocale}
             onAuthoringLocaleChange={wizard.setAuthoringLocale}
@@ -478,5 +480,8 @@ const partnershipShape = PropTypes.shape({
 
 PartnerListingWizard.propTypes = {
   partnerships: PropTypes.arrayOf(partnershipShape).isRequired,
+  // Phase 1.5: the workspace's active company, preselected for a new
+  // listing (ignored unless it is one of `partnerships`).
+  defaultPartnerId: PropTypes.number,
   exitPath: PropTypes.string,
 };

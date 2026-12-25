@@ -16,6 +16,7 @@ import {
   sendMessageSchema,
   listMessagesQuerySchema,
   messageIdParamsSchema,
+  attachmentParamsSchema,
   toggleReactionSchema,
   searchMessagesQuerySchema,
 } from './validators/messagingValidators.js';
@@ -136,6 +137,15 @@ export default function createMessagingRoutes({
     express.raw({ type: ALLOWED_MESSAGE_ATTACHMENT_MIME_TYPES, limit: '20mb' }),
     validate(conversationIdParamsSchema),
     messageController.uploadAttachment,
+  );
+
+  // Phase 1.7 (TD-077): the only way to read an attachment — its storage
+  // has no public path.
+  router.get(
+    '/conversations/:id/attachments/:attachmentId',
+    requireAuth,
+    validate(attachmentParamsSchema),
+    messageController.downloadAttachment,
   );
 
   // Typing indicator (Stage 14.3): ephemeral, Redis-only — see

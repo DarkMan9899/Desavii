@@ -24,7 +24,8 @@ every user-facing label (Phase 4.2).
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)
 - `services/` — Application-layer use cases (Ch. 6): `NotificationService`,
-  `NotificationPreferenceService`, `NotificationDeliveryService`
+  `NotificationPreferenceService`, `NotificationDeliveryService`,
+  `EmailOutboxService`
 - `repositories/` — database access (Ch. 7): `notifications`/
   `notification_preferences` (migration 0021)
 - `dto/` — request/response shapes (Ch. 9)
@@ -35,5 +36,42 @@ every user-facing label (Phase 4.2).
 - `channels/` — delivery-channel adapters (`emailChannelAdapter.js` port +
   `consoleEmailProvider.js` default implementation, swappable for a real
   provider later with zero business-logic change)
-- `jobs/` — `notificationDeliveryQueue.js`, the BullMQ queue that carries
-  async channel dispatch (e.g. email) off the request's critical path
+- `jobs/` — `notificationDeliveryQueue.js`, the BullMQ queue that sends an
+  email at once but off the request's critical path, and
+  `emailOutboxSweep.js`, which every minute sends what is due again
+- `cli/` — `verifyEmailDelivery.js`, one controlled test message
+
+## What an email says
+
+`channels/emailTemplates.js` and `channels/operationalEmailTemplates.js` hold
+one text per event in EN, HY and RU. An email names its subject and links to
+the recipient's own page of it: a new booking and a cancellation by the
+customer go to the partner owner (`/partner/bookings/:id`), the other booking
+emails to the customer (`/account/bookings/:id`). The title of a listing is
+looked up when the email is made, in the recipient's language. A new
+subscription in `events/notificationListener.js` needs a text here;
+`notificationEmails.test.js` fails without one.
+
+A new booking (`PENDING_VENDOR`) sends two emails, from two events:
+`booking.created` to the partner owner, who has to answer, and
+`booking.requested` to the customer. The second one says that the request was
+received and is **not a confirmed reservation yet**, and lists the listing, the
+booking number, dates, times, number of people or units, extras and the total
+(`channels/bookingDetailsText.js`). It never holds guest names, contact details
+or notes. If the partner has answered before a delayed email could go out, it
+is not sent any more; the answer has its own email.
+
+If the partner does not answer within `BOOKING_PENDING_VENDOR_SLA_HOURS`, the
+sweep of the bookings module (every quarter hour) expires the request, frees
+its dates and publishes `booking.expired`: a notice and an email to the
+customer that the booking was **not confirmed**, with the same details but no
+price or extras, as nothing is owed. The sweep locks each booking first, so
+several API processes expire it, free it and tell the customer only once.
+
+## Emails are not lost (TD-096)
+
+`EmailOutboxService` keeps every email it owes in `email_outbox` (migration 0062) until the provider accepts it or it is no longer worth sending. Auth
+uses it too, for password-reset links and security notices. A new kind of
+email needs an entry in `core/domain/emailKind.js` and a composer registered
+with `registerComposer`; the table must never hold a link, a token or another
+secret. Behaviour in an outage: `OPERATIONS_ENVIRONMENT_CONFIGURATION.md` §4.1.

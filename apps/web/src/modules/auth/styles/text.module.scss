@@ -1,0 +1,14 @@
+// Running text and links of the auth steps and panels — tokens only.
+
+@use 'tokens' as tokens;
+
+.text {
+  margin: 0;
+  color: tokens.$color-gray-600;
+  // An email address has no spaces to break at.
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: tokens.$color-royal-blue;
+}

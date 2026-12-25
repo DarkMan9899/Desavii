@@ -24,6 +24,7 @@
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let up;
 let seedAll;
@@ -80,9 +81,12 @@ describe('Rate-limit tiering (public vs. authenticated)', () => {
 
     const email = uniqueEmail('rate-limit-tier');
     const password = 'StrongPass!2024';
-    const registerRes = await request(app)
-      .post('/api/v1/auth/register')
-      .send({ email, password, firstName: 'Tier', lastName: 'Test' });
+    const registerRes = await registerAccount(app, {
+      email,
+      password,
+      firstName: 'Tier',
+      lastName: 'Test',
+    });
     const { access_token: accessToken } = registerRes.body.data;
 
     await resetRateLimits();

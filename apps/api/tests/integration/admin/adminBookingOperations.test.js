@@ -23,6 +23,8 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let vendor;
 let customer;
@@ -33,9 +35,7 @@ let languageId;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -156,9 +156,9 @@ beforeAll(async () => {
 
   // No dev account is seeded with SUPPORT — assign it directly to a
   // throwaway registered user, same pattern earlier Stage 11.x tests use.
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'booking.support@example.com',
-    password: 'BookingSupport!2024',
+    password: 'BookingSupport!Fixture2024',
     firstName: 'Booking',
     lastName: 'Support',
   });
@@ -167,7 +167,10 @@ beforeAll(async () => {
      SELECT id, ? FROM roles WHERE code = 'SUPPORT'`,
     [registerRes.body.data.user.id],
   );
-  support = await login('booking.support@example.com', 'BookingSupport!2024');
+  support = await login(
+    'booking.support@example.com',
+    'BookingSupport!Fixture2024',
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -256,14 +259,12 @@ describe('GET /bookings/:id/history (admin status history)', () => {
       dateFrom: '2027-05-20',
       dateTo: '2027-05-21',
     });
-    const registerRes = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: `other.customer.${Date.now()}@example.com`,
-        password: 'OtherCustomer!2024',
-        firstName: 'Other',
-        lastName: 'Customer',
-      });
+    const registerRes = await registerAccount(app, {
+      email: `other.customer.${Date.now()}@example.com`,
+      password: 'OtherCustomer!Fixture2024',
+      firstName: 'Other',
+      lastName: 'Customer',
+    });
     const otherToken = registerRes.body.data.access_token;
 
     const res = await request(app)

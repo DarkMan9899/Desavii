@@ -23,6 +23,8 @@ import {
   request as playwrightRequest,
 } from './fixtures.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { publishAsAdmin } from './listingFixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
@@ -31,6 +33,9 @@ const CUSTOMER = {
   password: 'DevCustomer!2024',
 };
 
+// The rooms are priced in AMD; English pages show USD unless told otherwise.
+const CURRENCY_PREFERENCE_KEY = 'desavii:currency:v1';
+
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -38,7 +43,11 @@ const ONE_PX_PNG = Buffer.from(
 
 async function login(page, credentials, expectedUrlPattern) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.addInitScript(
+    ([key, value]) => window.localStorage.setItem(key, value),
+    [CURRENCY_PREFERENCE_KEY, 'AMD'],
+  );
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -197,7 +206,7 @@ async function createThrowawayHotel() {
     unitIdByLabel[unit.unitLabel] = (await unitRes.json()).data.id;
   }
 
-  await ctx.post(`listings/${listing.id}/publish`, { headers: authHeaders });
+  await publishAsAdmin(ctx, listing.id);
   await ctx.dispose();
   return { listingId: listing.id, unitIdByLabel };
 }
@@ -331,15 +340,20 @@ test.describe('Sprint C-3 — Hotel date-range stay availability', () => {
     await page.getByRole('button', { name: 'Reserve', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/booking\/checkout$/);
 
-    await expect(page.getByText('Room / unit type')).toBeVisible();
-    await expect(page.getByText('Spacious Room')).toBeVisible();
-    await expect(page.getByText('Nights')).toBeVisible();
+    const summary = page.getByRole('complementary');
+    await expect(
+      summary.locator('dt', { hasText: 'Room type' }).locator('+ dd'),
+    ).toHaveText('Spacious Room');
+    await expect(
+      summary.locator('dt', { hasText: 'Nights' }).locator('+ dd'),
+    ).toHaveText('2');
     // 2 nights at 20,000/night = 40,000, the server-computed stay total.
-    await expect(page.getByText(/40,000/)).toBeVisible();
+    await expect(summary.getByText(/40,000/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Confirm booking request' }).click();
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+$/);
-    await expect(page.getByText('Room / unit type')).toBeVisible();
-    await expect(page.getByText('Spacious Room')).toBeVisible();
+    await expect(
+      page.locator('dt', { hasText: 'Room type' }).locator('+ dd'),
+    ).toHaveText('Spacious Room');
   });
 });

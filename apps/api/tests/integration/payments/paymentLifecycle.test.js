@@ -33,6 +33,8 @@ import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let publishFixtureListing;
 let up;
@@ -58,15 +60,13 @@ let customer;
 let stranger;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
 async function registerCustomer(label) {
   const email = `payments-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'PaymentsFixture!2024',
     firstName: 'Payments',
@@ -427,6 +427,38 @@ describe('POST /payments — creates a Payment for a booking', () => {
       .send({ bookingId: booking.id, simulateScenario: 'SUCCESS' });
     expect(res.status).toBe(404);
   });
+
+  // Phase 1.7: the key is looked up before the booking, so it must never
+  // be enough on its own to read somebody else's payment.
+  test("another customer's idempotencyKey never returns that customer's payment", async () => {
+    const booking = await createBookingFixture(customer);
+    const strangerBooking = await createBookingFixture(stranger);
+    const idempotencyKey = `idem-foreign-${Date.now()}`;
+    const original = await request(app)
+      .post('/api/v1/payments')
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .send({
+        bookingId: booking.id,
+        idempotencyKey,
+        simulateScenario: 'SUCCESS',
+      });
+    expect(original.status).toBe(201);
+
+    const attempts = await Promise.all(
+      [booking.id, strangerBooking.id].map((bookingId) =>
+        request(app)
+          .post('/api/v1/payments')
+          .set('Authorization', `Bearer ${stranger.accessToken}`)
+          .send({ bookingId, idempotencyKey, simulateScenario: 'SUCCESS' }),
+      ),
+    );
+
+    attempts.forEach((res) => {
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+      expect(res.body.data).toBeNull();
+    });
+  });
 });
 
 describe('Payment webhook settlement (PROCESSING -> SUCCEEDED)', () => {
@@ -563,7 +595,7 @@ describe('Payment visibility scoping', () => {
     const forbiddenPartnerRes = await request(app)
       .get(`/api/v1/payments?partnerId=${partnerId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(forbiddenPartnerRes.status).toBe(403);
+    expect(forbiddenPartnerRes.status).toBe(404);
 
     const viewAllRes = await request(app)
       .get('/api/v1/payments?viewAll=true')
@@ -808,7 +840,7 @@ describe('Ledger + partner balance', () => {
     const res = await request(app)
       .get(`/api/v1/payments/partners/${partnerId}/balance`)
       .set('Authorization', `Bearer ${stranger.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('admin (payment.view) can list ledger entries platform-wide', async () => {

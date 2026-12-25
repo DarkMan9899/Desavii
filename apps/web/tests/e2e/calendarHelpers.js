@@ -9,6 +9,8 @@
 import Redis from 'ioredis';
 import { expect, request as playwrightRequest } from './fixtures.js';
 import { getBusinessToday } from '../../src/utils/businessDate.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 export const API_BASE = 'http://localhost:4000/api/v1/';
 export const VENDOR = {
@@ -111,10 +113,11 @@ export async function login(page, { email, password }, expectedUrlPattern) {
   // each login signed out: the session lives in the refresh-token and
   // `session_hint` cookies.
   await page.context().clearCookies();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).toHaveURL(expectedUrlPattern);
 }
 

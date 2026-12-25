@@ -1,0 +1,32 @@
+// AuthenticatorSetup — tokens only.
+
+@use 'tokens' as tokens;
+
+// Room for a QR code a phone can read at arm's length.
+$qr-size: tokens.$space-24 * 2;
+
+.heading {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-body-large;
+  line-height: tokens.$line-height-body-large;
+  color: tokens.$color-gray-900;
+}
+
+.qr {
+  display: block;
+  width: $qr-size;
+  height: $qr-size;
+  border: 1px solid tokens.$color-gray-200;
+  border-radius: tokens.$radius-md;
+}
+
+.key {
+  padding: tokens.$space-2 tokens.$space-3;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.$color-gray-100;
+  color: tokens.$color-gray-900;
+  font-size: tokens.$font-size-body;
+  line-height: tokens.$line-height-body;
+  overflow-wrap: anywhere;
+}

@@ -11,13 +11,31 @@ import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { up } from '../../../src/infrastructure/database/migrate.js';
 import { seedAll } from '../../../src/infrastructure/database/seeds/index.js';
-import app from '../../../src/app.js';
-import { closeMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
+import app, { services } from '../../../src/app.js';
+import {
+  closeMysqlPool,
+  getMysqlPool,
+} from '../../../src/infrastructure/database/mysqlPool.js';
+import { findBookingStatusCode } from '../../../src/infrastructure/database/repositories/bookingStatusRepository.js';
+import { findListingTitle } from '../../../src/infrastructure/database/repositories/listingTitleRepository.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
+import { sweepPendingVendorBookings } from '../../../src/modules/bookings/jobs/pendingVendorSlaSweep.js';
+import { MySqlEmailDeliveryRepository } from '../../../src/modules/notifications/repositories/mysqlEmailDeliveryRepository.js';
+import { MySqlEmailOutboxRepository } from '../../../src/modules/notifications/repositories/mysqlEmailOutboxRepository.js';
+import { MySqlNotificationRepository } from '../../../src/modules/notifications/repositories/mysqlNotificationRepository.js';
+import { EmailOutboxService } from '../../../src/modules/notifications/services/emailOutboxService.js';
+import { NotificationDeliveryService } from '../../../src/modules/notifications/services/notificationDeliveryService.js';
+import { ageBookingRequest } from '../helpers/ageBookingRequest.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import {
+  loadDevVendorCompany,
+  openListingConversation,
+} from '../helpers/messagingRelationships.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let vendor;
 let customer;
@@ -27,9 +45,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -85,7 +101,7 @@ async function publishListing(title) {
   return { listingId, unitId: unitRes.body.data.id };
 }
 
-async function createBooking(unitId, dateFrom, dateTo) {
+async function createBooking(unitId, dateFrom, dateTo, guest = customer) {
   await request(app)
     .post('/api/v1/availability')
     .set('Authorization', `Bearer ${vendor.accessToken}`)
@@ -99,13 +115,13 @@ async function createBooking(unitId, dateFrom, dateTo) {
     });
   const holdRes = await request(app)
     .post('/api/v1/booking-holds')
-    .set('Authorization', `Bearer ${customer.accessToken}`)
+    .set('Authorization', `Bearer ${guest.accessToken}`)
     .send({
       items: [{ bookableUnitId: unitId, dateFrom, dateTo, quantity: 1 }],
     });
   const bookingRes = await request(app)
     .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${customer.accessToken}`)
+    .set('Authorization', `Bearer ${guest.accessToken}`)
     .send({
       items: [
         quotedItem(rememberHoldQuotes(holdRes).body.data.items[0].hold_ids, {
@@ -115,6 +131,56 @@ async function createBooking(unitId, dateFrom, dateTo) {
       guestContactSnapshot: GUEST_CONTACT,
     });
   return bookingRes.body.data.id;
+}
+
+/** Every notification of a booking, with who it is for and its emails. */
+async function notificationsOfBooking(bookingId) {
+  const [rows] = await getMysqlPool().query(
+    `SELECT n.event_type, u.email, n.payload,
+            (SELECT COUNT(*) FROM email_outbox eo
+              WHERE eo.notification_id = n.id) AS emails
+     FROM notifications n
+     JOIN users u ON u.id = n.recipient_user_id
+     WHERE n.resource_type = 'booking' AND n.resource_id = ?
+     ORDER BY n.id`,
+    [bookingId],
+  );
+  return rows;
+}
+
+/** Sends one waiting email of a booking and returns its state and what was sent. */
+async function sendEmailOfBooking(bookingId, eventType, locale) {
+  const sent = [];
+  const outbox = new EmailOutboxService({
+    repository: new MySqlEmailOutboxRepository(),
+    emailDeliveryRepository: new MySqlEmailDeliveryRepository(),
+    emailAdapter: {
+      canDeliver: true,
+      send: async (message, to) => {
+        sent.push({ ...message, to });
+        return { delivered: true, provider: 'fake', messageId: 'message-1' };
+      },
+    },
+  });
+  // Registers the text of notification emails; nothing is dispatched here.
+  // eslint-disable-next-line no-new -- as above
+  new NotificationDeliveryService({
+    notificationRepository: new MySqlNotificationRepository(),
+    emailOutboxService: outbox,
+  });
+  const pool = getMysqlPool();
+  const [[{ id }]] = await pool.query(
+    `SELECT eo.id FROM email_outbox eo
+     JOIN notifications n ON n.id = eo.notification_id
+     WHERE n.resource_type = 'booking' AND n.resource_id = ?
+       AND n.event_type = ?`,
+    [bookingId, eventType],
+  );
+  await pool.query('UPDATE email_outbox SET locale = ? WHERE id = ?', [
+    locale,
+    id,
+  ]);
+  return { status: await outbox.deliver(id), sent };
 }
 
 async function latestNotificationTypes(accessToken) {
@@ -149,15 +215,12 @@ beforeAll(async () => {
     DEV_CREDENTIALS.admin.password,
   );
 
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'event.wiring.moderator@example.com',
-    password: 'EventWiringModerator!2024',
+    password: 'EventWiringModerator!Fixture2024',
     firstName: 'Event',
     lastName: 'Moderator',
   });
-
-  const { getMysqlPool } =
-    await import('../../../src/infrastructure/database/mysqlPool.js');
   const pool = getMysqlPool();
   await pool.query(
     `INSERT IGNORE INTO role_user (role_id, user_id)
@@ -166,7 +229,7 @@ beforeAll(async () => {
   );
   moderator = await login(
     'event.wiring.moderator@example.com',
-    'EventWiringModerator!2024',
+    'EventWiringModerator!Fixture2024',
   );
 
   const [[partnerRow]] = await pool.query(
@@ -191,6 +254,155 @@ describe('Domain event -> notification wiring', () => {
 
     const vendorTypes = await latestNotificationTypes(vendor.accessToken);
     expect(vendorTypes).toContain('booking.created');
+  });
+
+  test('a new booking gives the customer one "request received" and the partner one "new booking", an email each', async () => {
+    const { listingId, unitId } = await publishListing('Requested Listing');
+    const bookingId = await createBooking(unitId, '2027-03-05', '2027-03-07');
+
+    expect(await findBookingStatusCode(bookingId)).toBe('PENDING_VENDOR');
+    const rows = await notificationsOfBooking(bookingId);
+    expect(rows.map((row) => [row.event_type, row.email, row.emails])).toEqual([
+      ['booking.created', DEV_CREDENTIALS.vendor.email, 1],
+      ['booking.requested', DEV_CREDENTIALS.customer.email, 1],
+    ]);
+    expect(rows[1].payload).toEqual({
+      bookingReference: expect.any(String),
+      listingId,
+      bookingTypeCode: expect.any(String),
+      items: [
+        expect.objectContaining({
+          unitType: 'HOTEL_ROOM',
+          dateFrom: '2027-03-05',
+          dateTo: '2027-03-07',
+          quantity: 1,
+        }),
+      ],
+      totalAmount: '10000.00',
+      currency: 'AMD',
+      displayTotalAmount: null,
+      displayCurrency: null,
+      optionalSelections: [],
+    });
+    expect(JSON.stringify(rows[1].payload)).not.toMatch(/Ada|example\.com/);
+  });
+
+  test('the answer of the partner comes as its own message, and the request is not repeated', async () => {
+    const { unitId } = await publishListing('Answered Listing');
+    const bookingId = await createBooking(unitId, '2027-03-14', '2027-03-16');
+    await request(app)
+      .post(`/api/v1/bookings/${bookingId}/confirm`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+
+    expect(await findBookingStatusCode(bookingId)).toBe('CONFIRMED');
+    const rows = await notificationsOfBooking(bookingId);
+    expect(rows.map((row) => row.event_type)).toEqual([
+      'booking.created',
+      'booking.requested',
+      'booking.confirmed',
+    ]);
+  });
+
+  test('an owner who books their own listing gets both messages', async () => {
+    const { unitId } = await publishListing('Own Listing');
+    const bookingId = await createBooking(
+      unitId,
+      '2027-03-17',
+      '2027-03-19',
+      vendor,
+    );
+    const rows = await notificationsOfBooking(bookingId);
+    expect(rows.map((row) => [row.event_type, row.email])).toEqual([
+      ['booking.created', DEV_CREDENTIALS.vendor.email],
+      ['booking.requested', DEV_CREDENTIALS.vendor.email],
+    ]);
+  });
+
+  describe('a request the partner did not answer in time', () => {
+    const sweep = () => sweepPendingVendorBookings(services.bookingService);
+
+    test('tells the customer once, by notice and email, however often the sweep runs', async () => {
+      const { listingId, unitId } = await publishListing('Expired Listing');
+      const bookingId = await createBooking(unitId, '2027-04-01', '2027-04-03');
+      await ageBookingRequest(bookingId);
+
+      await Promise.all([sweep(), sweep()]);
+      await sweep();
+
+      const rows = await notificationsOfBooking(bookingId);
+      expect(
+        rows.map((row) => [row.event_type, row.email, row.emails]),
+      ).toEqual([
+        ['booking.created', DEV_CREDENTIALS.vendor.email, 1],
+        ['booking.requested', DEV_CREDENTIALS.customer.email, 1],
+        ['booking.expired', DEV_CREDENTIALS.customer.email, 1],
+      ]);
+      expect(rows[2].payload).toEqual({
+        bookingReference: rows[1].payload.bookingReference,
+        listingId,
+        bookingTypeCode: rows[1].payload.bookingTypeCode,
+        items: rows[1].payload.items,
+      });
+      const [notice] = await latestNotifications(customer.accessToken);
+      expect(notice).toMatchObject({
+        event_type: 'booking.expired',
+        resource_id: bookingId,
+      });
+    });
+
+    test.each([
+      ['en', 'Booking request expired – not confirmed', '2027-04-05'],
+      [
+        'hy',
+        'Ամրագրման հայտի ժամկետը լրացել է – ամրագրումը չի հաստատվել',
+        '2027-04-08',
+      ],
+      [
+        'ru',
+        'Срок запроса на бронирование истёк – бронирование не подтверждено',
+        '2027-04-11',
+      ],
+    ])(
+      'the email in %s names the booking, and "awaiting confirmation" is not sent late',
+      async (locale, subject, dateFrom) => {
+        const dateTo = dateFrom.replace(/\d\d$/, (day) =>
+          String(Number(day) + 1).padStart(2, '0'),
+        );
+        const { unitId } = await publishListing('Expired Email Listing');
+        const bookingId = await createBooking(unitId, dateFrom, dateTo);
+        await ageBookingRequest(bookingId);
+        await sweep();
+        const [, { payload }] = await notificationsOfBooking(bookingId);
+
+        const { status, sent } = await sendEmailOfBooking(
+          bookingId,
+          'booking.expired',
+          locale,
+        );
+        expect(status).toBe('SENT');
+        expect(sent).toEqual([
+          expect.objectContaining({
+            subject,
+            to: DEV_CREDENTIALS.customer.email,
+          }),
+        ]);
+        [
+          payload.bookingReference,
+          'Expired Email Listing',
+          dateFrom,
+          dateTo,
+          `/${locale}/account/bookings/${bookingId}`,
+        ].forEach((detail) => expect(sent[0].body).toContain(detail));
+
+        expect(
+          await sendEmailOfBooking(bookingId, 'booking.requested', locale),
+        ).toEqual({ status: 'OBSOLETE', sent: [] });
+      },
+    );
+  });
+
+  test('there is no status for a booking that does not exist', async () => {
+    expect(await findBookingStatusCode(0)).toBeNull();
   });
 
   test('booking.confirmed and booking.completed notify the customer', async () => {
@@ -277,18 +489,22 @@ describe('Domain event -> notification wiring', () => {
   });
 
   test('message.sent notifies every other participant, not the sender', async () => {
-    const { getMysqlPool } =
-      await import('../../../src/infrastructure/database/mysqlPool.js');
     const pool = getMysqlPool();
     const [[vendorRow]] = await pool.query(
       'SELECT id FROM users WHERE email = ?',
       [DEV_CREDENTIALS.vendor.email],
     );
 
-    const conversationRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorRow.id] });
+    // Phase 1.7: opened along a real relationship — the customer asks the
+    // vendor's company about one of its published listings.
+    const conversationRes = await openListingConversation(
+      customer.accessToken,
+      {
+        vendorToken: vendor.accessToken,
+        company: await loadDevVendorCompany(),
+        participantUserIds: [vendorRow.id],
+      },
+    );
     const conversationId = conversationRes.body.data.id;
 
     await request(app)
@@ -482,5 +698,43 @@ describe('Domain event -> notification wiring', () => {
       .post(`/api/v1/inventory-connections/${connectionId}/sync`)
       .set('Authorization', `Bearer ${vendor.accessToken}`);
     expect(await countNotificationsOfType('inventory.sync_failed')).toBe(2);
+  });
+});
+
+describe('the title an email gives a listing', () => {
+  test('is the recipient’s language, else the default one, else any', async () => {
+    const { listingId } = await publishListing('Titled');
+    const pool = getMysqlPool();
+    const [languages] = await pool.query(
+      'SELECT id, code, is_default FROM languages',
+    );
+    const idOf = (code) => languages.find((row) => row.code === code).id;
+    const defaultCode = languages.find((row) => row.is_default === 1).code;
+    const otherCode = ['hy', 'ru', 'en'].find((code) => code !== defaultCode);
+    const thirdCode = ['hy', 'ru', 'en'].find(
+      (code) => code !== defaultCode && code !== otherCode,
+    );
+    const setTitles = async (titles) => {
+      await pool.query(
+        'DELETE FROM listing_translations WHERE listing_id = ?',
+        [listingId],
+      );
+      await Promise.all(
+        Object.entries(titles).map(([code, title]) =>
+          pool.query(
+            'INSERT INTO listing_translations (listing_id, language_id, title) VALUES (?, ?, ?)',
+            [listingId, idOf(code), title],
+          ),
+        ),
+      );
+    };
+
+    await setTitles({ [defaultCode]: 'Default', [otherCode]: 'Other' });
+    expect(await findListingTitle(listingId, otherCode)).toBe('Other');
+    expect(await findListingTitle(listingId, thirdCode)).toBe('Default');
+    await setTitles({ [otherCode]: 'Other' });
+    expect(await findListingTitle(listingId, thirdCode)).toBe('Other');
+    await setTitles({});
+    expect(await findListingTitle(listingId, otherCode)).toBeNull();
   });
 });

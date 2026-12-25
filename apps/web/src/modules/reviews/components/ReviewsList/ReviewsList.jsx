@@ -17,8 +17,9 @@
  * partner id. Without it the Reply/Edit/Delete affordances never show. Visibility here is a convenience only — the real
  * authorization is server-side (`reviewService.js
  * #assertCanRespondToReview`); `canRespond` below just avoids showing a
- * control that would 403 on click. Matches OWNER/MANAGER, the same
- * trust tier `RESPOND_TO_REVIEWS` grants server-side.
+ * control that would 403 on click. `useCanRespondToReviews` applies the
+ * same D24 `RESPOND_TO_REVIEWS` rule the API does (Owner or Manager,
+ * including an assigned platform Manager).
  */
 
 import { useState, useMemo } from 'react';
@@ -44,11 +45,11 @@ import { useListingReviewsQuery } from '../../queries/useListingReviewsQuery.js'
 import { useReportReviewMutation } from '../../mutations/useReportReviewMutation.js';
 import { useReplyToReviewMutation } from '../../mutations/useReplyToReviewMutation.js';
 import { useDeleteReviewReplyMutation } from '../../mutations/useDeleteReviewReplyMutation.js';
+import { useCanRespondToReviews } from '../../hooks/useCanRespondToReviews.js';
 import styles from './ReviewsList.module.scss';
 import { ratingLabel } from '../../../../utils/formatRating.js';
 
 const REPORT_REASON_CODES = ['SPAM', 'ABUSIVE', 'OFF_TOPIC', 'FAKE', 'OTHER'];
-const RESPOND_ROLES = ['OWNER', 'MANAGER'];
 
 function ReplyToReviewModal({
   isOpen,
@@ -178,7 +179,7 @@ function ReviewsListSkeleton() {
 
 export default function ReviewsList({ listingId, companySlug = undefined }) {
   const { t, i18n } = useTranslation();
-  const { isAuthenticated, partnerships } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const confirm = useConfirm();
   const [reportTarget, setReportTarget] = useState(null);
@@ -196,17 +197,7 @@ export default function ReviewsList({ listingId, companySlug = undefined }) {
   const replyMutation = useReplyToReviewMutation(listingId);
   const deleteReplyMutation = useDeleteReviewReplyMutation(listingId);
 
-  const canRespond = useMemo(
-    () =>
-      isAuthenticated &&
-      Boolean(companySlug) &&
-      (partnerships ?? []).some(
-        (membership) =>
-          membership.slug === companySlug &&
-          RESPOND_ROLES.includes(membership.role),
-      ),
-    [isAuthenticated, companySlug, partnerships],
-  );
+  const canRespond = useCanRespondToReviews(companySlug);
 
   const reviews = useMemo(
     () => data?.pages.flatMap((page) => page.results) ?? [],

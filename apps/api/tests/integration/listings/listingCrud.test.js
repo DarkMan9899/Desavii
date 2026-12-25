@@ -28,6 +28,8 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -45,9 +47,7 @@ let categoryId;
 let amenityId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -345,7 +345,7 @@ describe('GET /listings/:id — private moderation_notes (Step M4.1)', () => {
 
   async function registerFixtureUser(label) {
     const email = `m41-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-    const res = await request(app).post('/api/v1/auth/register').send({
+    const res = await registerAccount(app, {
       email,
       password: FIXTURE_PASSWORD,
       firstName: 'M41',
@@ -1842,26 +1842,21 @@ describe('Listing expiry reminder — Step B6', () => {
       );
       await services.listingService.runExpirySweep();
 
-      // `deliverViaChannel` is the exact same plain, directly-callable
-      // function the BullMQ Worker invokes (see NotificationDeliveryService's
-      // own doc comment) — calling it here proves the reminder's payload
+      // `EmailOutboxService#deliver` is the exact same plain, directly-callable
+      // function the BullMQ Worker invokes — calling it here proves the reminder's payload
       // renders through the real pipeline end to end, without needing a
       // live Redis worker running inside this test process, and without
-      // ever calling a real email provider (ConsoleEmailProvider is this
-      // app's default — see module.container.js — and is never swapped
-      // for Resend outside an explicit `config.email.provider` override,
-      // which the test environment never sets).
+      // ever calling a real email provider (`test:integration` sets
+      // EMAIL_PROVIDER=outbox: messages become local files).
       const [[notificationRow]] = await pool.query(
-        'SELECT id FROM notifications WHERE event_type = ? AND resource_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT o.id FROM email_outbox o
+           JOIN notifications n ON n.id = o.notification_id
+          WHERE n.event_type = ? AND n.resource_id = ?`,
         ['listing.expiring_soon', listingId],
       );
-      const result =
-        await services.notificationDeliveryService.deliverViaChannel(
-          notificationRow.id,
-          'EMAIL',
-        );
-      expect(result.delivered).toBe(true);
-      expect(result.provider).toBe('console');
+      expect(
+        await services.emailOutboxService.deliver(notificationRow.id),
+      ).toBe('SENT');
     });
 
     test('email is not force-sent when the recipient has EMAIL disabled for the LISTING category (in-app still follows preference semantics)', async () => {

@@ -42,7 +42,8 @@ vi.mock('../../../ai/index.js', () => ({
 }));
 
 vi.mock('../../../payments/index.js', () => ({
-  PartnerPayableBalanceCard: () => null,
+  // eslint-disable-next-line react/jsx-no-literals -- test stub
+  PartnerPayableBalanceCard: () => <p>payable-balance-card</p>,
 }));
 
 const mockNavigate = vi.fn();
@@ -97,7 +98,11 @@ describe('PartnerDashboardOverviewContent (apps/web/src/modules/partner)', () =>
     mockNavigate.mockReset();
     usePartnerContext.mockReturnValue({
       activePartnerId: 3,
-      activePartner: { partner_id: 3, display_name: 'Ararat Travel' },
+      activePartner: {
+        partner_id: 3,
+        display_name: 'Ararat Travel',
+        role: 'OWNER',
+      },
     });
   });
 
@@ -224,4 +229,48 @@ describe('PartnerDashboardOverviewContent (apps/web/src/modules/partner)', () =>
     );
     expect(mockNavigate).toHaveBeenCalledWith('/hy/partner/listings/new');
   });
+
+  // Phase 1.4 (D24): the payable balance is company finances (Owner only)
+  // and the listings panel is listing administration (Owner and Managers).
+  test.each([
+    ['OWNER', true, true],
+    ['MANAGER', false, true],
+    ['BOOKING_MANAGER', false, false],
+    ['EDITOR', false, false],
+    ['ANALYTICS_VIEWER', false, false],
+  ])(
+    'a %s sees finances=%s and the listings panel=%s',
+    (role, seesFinances, seesListings) => {
+      usePartnerContext.mockReturnValue({
+        activePartnerId: 3,
+        activePartner: { partner_id: 3, display_name: 'Ararat Travel', role },
+      });
+      useMyListingsQuery.mockReturnValue({
+        data: { pages: [{ results: [] }] },
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+      usePartnerBookingsQuery.mockReturnValue({
+        data: { pages: [{ results: [] }] },
+        isPending: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+      renderPage();
+
+      expect(Boolean(screen.queryByText('payable-balance-card'))).toBe(
+        seesFinances,
+      );
+      expect(
+        Boolean(
+          screen.queryByRole('button', { name: 'Ստեղծել հայտարարություն' }),
+        ),
+      ).toBe(seesListings);
+      // Bookings are every company role's work.
+      expect(
+        screen.getByText(/Ամրագրումներ|ամրագրումներ/, { selector: 'h2' }),
+      ).toBeInTheDocument();
+    },
+  );
 });

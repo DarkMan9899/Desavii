@@ -133,8 +133,29 @@
   padding: 0;
 }
 
+// Its width is given, so a label that does not fit wraps and the button gets
+// taller; at any other width it looks as its size says. `fit-content`, unlike
+// `auto`, is not stretched by a flex or grid row.
 .button--full-width {
   width: 100%;
+  height: fit-content;
+  padding-block: spacing.$space-1;
+
+  .label {
+    white-space: normal;
+  }
+
+  &.button--sm {
+    min-height: sizes.$button-height-sm;
+  }
+
+  &.button--md {
+    min-height: sizes.$button-height-md;
+  }
+
+  &.button--lg {
+    min-height: sizes.$button-height-lg;
+  }
 }
 
 // --- Loading state ---------------------------------------------------

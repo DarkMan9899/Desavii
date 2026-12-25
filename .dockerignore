@@ -1,0 +1,24 @@
+# What may enter an image. The build context of apps/api/Dockerfile is the
+# repository root, so Docker reads this file and not one in apps/api.
+#
+# An allow list: everything is left out unless it is named here. A local
+# secret, key, database dump, backup, upload or log therefore stays out
+# whatever it is called. Values reach a container when it starts
+# (docs/OPERATIONS_ENVIRONMENT_CONFIGURATION.md), never through an image.
+**
+!package.json
+!package-lock.json
+!packages/*/package.json
+!packages/*/src/**
+!apps/api/package.json
+!apps/api/src/**
+
+# Left out even inside the folders above.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.log
+**/node_modules

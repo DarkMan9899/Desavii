@@ -8,33 +8,17 @@
  * READ-ONLY: never writes `analytics_events` or any daily rollup table,
  * never triggers aggregation as a side effect of a request (brief §41).
  *
- * Workspace/capability check is a small LOCAL duplicate of
- * `partners/authorization/partnerAuthorization.js#assertPartnerCapability`
- * (identical shape: owner bypass, then `roleHasCapability`), built from
- * the same shared low-level primitives
- * (`infrastructure/database/repositories/partnerEmployeeRepository.js`,
- * `core/domain/partnerCapabilities.js`) — matching this codebase's own
- * established cross-module precedent
- * (`availabilityService.js#assertPartnerCapability` does the same thing
- * rather than importing the Partners module's own authorization helper
- * directly). A2.1's own lesson applies here too: `principal.partnerId`
- * is never read anywhere in this file — `partnerId` is always the
- * caller-supplied, freshly-reverified request parameter.
+ * Workspace/capability check: the shared company resolver
+ * (`partners/authorization/partnerAuthorization.js#assertPartnerCapability`,
+ * Phase 1.4 — owner, staff membership or assigned platform Manager, D24
+ * `VIEW_ANALYTICS`). A2.1's own lesson applies here too:
+ * `principal.partnerId` is never read anywhere in this file — `partnerId`
+ * is always the caller-supplied, freshly-reverified request parameter.
  */
 
-import {
-  AuthenticationError,
-  AuthorizationError,
-  NotFoundError,
-} from '../../../errors/AppError.js';
-import {
-  isPartnerOwner,
-  getPartnerEmployeeRoleCode,
-} from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import {
-  PARTNER_CAPABILITIES,
-  roleHasCapability,
-} from '../../../core/domain/partnerCapabilities.js';
+import { NotFoundError } from '../../../errors/AppError.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
+import { assertPartnerCapability } from '../../partners/authorization/partnerAuthorization.js';
 import {
   toPartnerOverviewResponse,
   toPartnerListingRowResponse,
@@ -107,16 +91,11 @@ export class PartnerAnalyticsService {
   }
 
   async #assertAnalyticsAccess(principal, partnerId) {
-    if (!principal) throw new AuthenticationError();
-    if (await isPartnerOwner(principal.userId, partnerId)) return;
-    const roleCode = await getPartnerEmployeeRoleCode(
-      principal.userId,
+    await assertPartnerCapability(
+      principal,
       partnerId,
+      PARTNER_CAPABILITIES.VIEW_ANALYTICS,
     );
-    if (roleHasCapability(roleCode, PARTNER_CAPABILITIES.VIEW_ANALYTICS)) {
-      return;
-    }
-    throw new AuthorizationError();
   }
 
   async #resolveRange(rangeDays) {

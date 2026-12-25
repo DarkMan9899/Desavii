@@ -1,0 +1,28 @@
+// SettingsSection — tokens only.
+
+@use 'tokens' as tokens;
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: tokens.$button-height-sm;
+  height: tokens.$button-height-sm;
+  flex-shrink: 0;
+  border-radius: tokens.$radius-full;
+  background-color: rgba(tokens.$color-royal-blue, 0.08);
+  color: tokens.$color-royal-blue;
+
+  svg {
+    width: tokens.$icon-size-md;
+    height: tokens.$icon-size-md;
+  }
+}
+
+.heading {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+  color: tokens.$color-gray-900;
+}

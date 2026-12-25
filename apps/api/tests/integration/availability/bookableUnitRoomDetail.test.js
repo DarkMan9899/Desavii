@@ -22,6 +22,7 @@ import {
   closeMysqlPool,
 } from '../../../src/infrastructure/database/mysqlPool.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
+import { createStorageProvider } from '../../../src/infrastructure/storage/createStorageProvider.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
@@ -255,13 +256,13 @@ describe('PATCH /availability/units/:id — structured room fields update', () =
     expect(res.body.data.smoking_policy).toBe('SMOKING_ALLOWED');
   });
 
-  test('a non-owner cannot update a room’s structured fields (403)', async () => {
+  test('a non-owner cannot update a room’s structured fields (404)', async () => {
     const unit = await registerUnit(listingId);
     const res = await request(app)
       .patch(`/api/v1/availability/units/${unit.id}`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ roomSizeSqm: 99 });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -308,13 +309,13 @@ describe('PATCH /availability/units/:id/description — multilingual room descri
     ]);
   });
 
-  test('a non-owner cannot set a room’s description (403)', async () => {
+  test('a non-owner cannot set a room’s description (404)', async () => {
     const unit = await registerUnit(listingId);
     const res = await request(app)
       .patch(`/api/v1/availability/units/${unit.id}/description`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ languageCode: 'en', description: 'Attacker text.' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -354,14 +355,14 @@ describe('PATCH /availability/units/:id/amenities — room-specific amenities', 
     expect(listingAmenityRow.count).toBe(0);
   });
 
-  test('a non-owner cannot replace a room’s amenities (403)', async () => {
+  test('a non-owner cannot replace a room’s amenities (404)', async () => {
     const unit = await registerUnit(listingId);
     const acId = await findAmenityId('Air Conditioning');
     const res = await request(app)
       .patch(`/api/v1/availability/units/${unit.id}/amenities`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ amenityIds: [acId] });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -432,7 +433,7 @@ describe('room media (POST/GET/DELETE /availability/units/:id/media)', () => {
     ]);
   });
 
-  test('a non-owner cannot attach media to a room they do not own (403)', async () => {
+  test('a non-owner cannot attach media to a room they do not own (404)', async () => {
     const unit = await registerUnit(listingId, {
       unitLabel: 'Protected Room',
     });
@@ -441,10 +442,10 @@ describe('room media (POST/GET/DELETE /availability/units/:id/media)', () => {
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .set('Content-Type', 'image/png')
       .send(ONE_PX_PNG);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
-  test('a non-owner cannot remove media from a room they do not own (403)', async () => {
+  test('a non-owner cannot remove media from a room they do not own (404)', async () => {
     const unit = await registerUnit(listingId, {
       unitLabel: 'Protected Removal Room',
     });
@@ -458,7 +459,7 @@ describe('room media (POST/GET/DELETE /availability/units/:id/media)', () => {
         `/api/v1/availability/units/${unit.id}/media/${upload.body.data.id}`,
       )
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a real bookable_unit_id used against another room’s media id is not found (mediable ownership is verified, not just the room owner)', async () => {
@@ -504,7 +505,7 @@ describe('Step L3.1 — room/unit media security hardening', () => {
 
   function localFilePathFromUrl(url) {
     const relative = url.replace(/^\/uploads\//, '');
-    return path.resolve('uploads', relative);
+    return path.resolve(createStorageProvider().rootDir, relative);
   }
 
   test('a genuine JPEG is accepted', async () => {

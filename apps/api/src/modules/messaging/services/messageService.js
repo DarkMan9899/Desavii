@@ -159,7 +159,13 @@ export class MessageService {
         principal.roles,
         MODERATE_PERMISSION,
       );
-      if (!canModerate) throw new AuthorizationError();
+      if (!canModerate) {
+        await this.#conversationService.assertCanRead(
+          principal,
+          message.conversationId,
+        );
+        throw new AuthorizationError();
+      }
     }
 
     const deleted = await this.#messageRepository.softDelete(
@@ -173,9 +179,7 @@ export class MessageService {
   async searchMessages(principal, query, filters = {}) {
     if (!principal) throw new AuthenticationError();
     const conversationIds =
-      await this.#conversationRepository.listConversationIdsForUser(
-        principal.userId,
-      );
+      await this.#conversationService.listReadableConversationIds(principal);
     return this.#messageRepository.search(conversationIds, query, filters);
   }
 }

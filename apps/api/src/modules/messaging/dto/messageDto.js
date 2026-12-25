@@ -3,10 +3,22 @@
  * (BACKEND_ARCHITECTURE.md Ch.9).
  */
 
-export function toAttachmentResponse(attachment) {
+/** Images shipped with the web app (demo conversations) — not uploads. */
+const WEB_ASSET_PREFIX = '/assets/';
+
+/**
+ * Phase 1.7 (TD-077): where an upload is stored is never disclosed. `url` is
+ * the endpoint that authorizes each download, and `requires_auth` tells the
+ * client it must send its credentials there (a plain `<img src>` cannot).
+ */
+export function toAttachmentResponse(attachment, conversationId) {
+  const isWebAsset = attachment.url.startsWith(WEB_ASSET_PREFIX);
   return {
     id: attachment.id,
-    url: attachment.url,
+    url: isWebAsset
+      ? attachment.url
+      : `/api/v1/messaging/conversations/${conversationId}/attachments/${attachment.id}`,
+    requires_auth: !isWebAsset,
     mime_type: attachment.mimeType,
     media_type: attachment.mediaTypeCode,
     file_size_bytes: attachment.fileSizeBytes,
@@ -30,7 +42,9 @@ export function toMessageResponse(message) {
     is_edited: message.isEdited,
     edited_at: message.editedAt,
     created_at: message.createdAt,
-    attachments: (message.attachments ?? []).map(toAttachmentResponse),
+    attachments: (message.attachments ?? []).map((attachment) =>
+      toAttachmentResponse(attachment, message.conversationId),
+    ),
     reactions: (message.reactions ?? []).map(toReactionResponse),
   };
 }

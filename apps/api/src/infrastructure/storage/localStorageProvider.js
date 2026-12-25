@@ -78,6 +78,22 @@ export class LocalStorageProvider extends StorageProvider {
     return url.slice(prefix.length);
   }
 
+  async openReadStream(key) {
+    let handle;
+    try {
+      handle = await fs.open(this.#resolvePath(key), 'r');
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+    const stats = await handle.stat();
+    if (!stats.isFile()) {
+      await handle.close();
+      return null;
+    }
+    return { stream: handle.createReadStream(), sizeBytes: stats.size };
+  }
+
   async delete(key) {
     const filePath = this.#resolvePath(key);
     await fs.rm(filePath, { force: true });

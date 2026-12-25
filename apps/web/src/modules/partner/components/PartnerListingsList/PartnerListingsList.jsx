@@ -62,11 +62,10 @@ export default function PartnerListingsList({
   // Sprint F (Manager Workspace): this list is reused unmodified by
   // `ManagerListingsPageContent` — only the Edit/Manage-rooms navigation
   // targets differ (`/manager/...` vs `/partner/...`), and whether the
-  // destructive Delete action is offered at all (Manager never gets it,
-  // see `PartnerListingRowActions`'s own `canDelete` doc comment).
-  // Defaults preserve every existing Partner caller's behavior exactly.
+  // Owner-only unpublish/archive/delete actions are offered at all (see
+  // `PartnerListingRowActions`'s own `canWithdraw` doc comment).
   basePath = 'partner',
-  canDelete = true,
+  canWithdraw = true,
 }) {
   const { t, i18n } = useTranslation();
   const { locale } = useParams();
@@ -307,7 +306,7 @@ export default function PartnerListingsList({
                 onDelete={(row) => handleDelete(row)}
                 canRenew={isRenewEligible(listing)}
                 onRenew={(row) => setRenewingListing(row)}
-                canDelete={canDelete}
+                canWithdraw={canWithdraw}
               />
             }
           />
@@ -346,5 +345,5 @@ PartnerListingsList.propTypes = {
   isFetchingNextPage: PropTypes.bool.isRequired,
   onLoadMore: PropTypes.func.isRequired,
   basePath: PropTypes.string,
-  canDelete: PropTypes.bool,
+  canWithdraw: PropTypes.bool,
 };

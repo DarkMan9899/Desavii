@@ -8,6 +8,8 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API_BASE_URL = 'http://localhost:4000/api/v1';
 
@@ -18,7 +20,7 @@ async function loginAsDemoCustomer(
   page,
   email = 'anna.harutyunyan@example.com',
 ) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/account'));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -26,7 +28,7 @@ async function loginAsDemoCustomer(
 }
 
 async function loginAsDemoPartner(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill('partner.hotels@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -253,16 +255,12 @@ test.describe('Admin announcement pipeline', () => {
   }) => {
     const uniqueTitle = `E2E announcement ${Date.now()}`;
 
-    const loginResponse = await request.post(`${API_BASE_URL}/auth/login`, {
-      data: { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' },
-    });
-    expect(loginResponse.ok()).toBe(true);
-    const { data: authData } = await loginResponse.json();
+    const adminToken = await apiAccessToken(ADMIN);
 
     const announcementResponse = await request.post(
       `${API_BASE_URL}/notifications/announcements`,
       {
-        headers: { Authorization: `Bearer ${authData.access_token}` },
+        headers: { Authorization: `Bearer ${adminToken}` },
         data: {
           audience: { type: 'ALL' },
           priorityCode: 'HIGH',

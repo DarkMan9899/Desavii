@@ -18,6 +18,7 @@ export default function NotFoundPage() {
 
   return (
     <EmptyState
+      headingLevel={1}
       title={t('errors.notFound.title')}
       description={t('errors.notFound.description')}
       actionLabel={t('errors.notFound.action')}

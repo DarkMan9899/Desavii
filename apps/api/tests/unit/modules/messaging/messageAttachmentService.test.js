@@ -3,10 +3,12 @@ import { MessageAttachmentService } from '../../../../src/modules/messaging/serv
 import {
   AuthenticationError,
   AuthorizationError,
+  NotFoundError,
   ValidationError,
 } from '../../../../src/errors/AppError.js';
 
 const PARTICIPANT = { userId: 1, roles: ['CUSTOMER'] };
+const STORED_FILE = { stream: 'stream', sizeBytes: 100 };
 
 function buildService(overrides = {}) {
   const messageAttachmentRepository = {
@@ -17,10 +19,18 @@ function buildService(overrides = {}) {
       mediaTypeCode: 'IMAGE',
       fileSizeBytes: 100,
     }),
+    findInConversation: jest.fn().mockResolvedValue({
+      id: 5,
+      mediableType: 'message',
+      url: '/uploads/messaging/1/123.png',
+      mimeType: 'image/png',
+      ownerUserId: 2,
+    }),
     ...overrides.messageAttachmentRepository,
   };
   const conversationService = {
     assertCanWrite: jest.fn().mockResolvedValue(undefined),
+    assertCanRead: jest.fn().mockResolvedValue(undefined),
     ...overrides.conversationService,
   };
   const storageProvider = {
@@ -28,6 +38,10 @@ function buildService(overrides = {}) {
       key: 'messaging/1/123.png',
       url: '/uploads/messaging/1/123.png',
     }),
+    getKeyFromUrl: jest.fn((url) =>
+      url.startsWith('/uploads/') ? url.slice('/uploads/'.length) : null,
+    ),
+    openReadStream: jest.fn().mockResolvedValue(STORED_FILE),
     ...overrides.storageProvider,
   };
   const eventBus = { publish: jest.fn().mockResolvedValue(undefined) };
@@ -100,8 +114,12 @@ describe('MessageAttachmentService', () => {
       'image/png',
     );
 
+    // Phase 1.7: an unguessable random (UUID v4) name — never the old
+    // timestamp + uploader id, which could be guessed from outside.
     expect(storageProvider.put).toHaveBeenCalledWith(
-      expect.stringMatching(/^messaging\/1\/\d+-1\.png$/),
+      expect.stringMatching(
+        /^messaging\/1\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.png$/,
+      ),
       buffer,
       { contentType: 'image/png' },
     );
@@ -120,5 +138,96 @@ describe('MessageAttachmentService', () => {
       }),
     );
     expect(media.id).toBe(5);
+  });
+
+  describe('openAttachment (TD-077)', () => {
+    const attachmentRow = (overrides) => ({
+      messageAttachmentRepository: {
+        findInConversation: jest.fn().mockResolvedValue(
+          overrides && {
+            id: 5,
+            mediableType: 'message',
+            url: '/uploads/messaging/1/123.png',
+            mimeType: 'image/png',
+            ownerUserId: 2,
+            ...overrides,
+          },
+        ),
+      },
+    });
+
+    test('rejects an anonymous reader', async () => {
+      const { service } = buildService();
+      await expect(service.openAttachment(null, 1, 5)).rejects.toBeInstanceOf(
+        AuthenticationError,
+      );
+    });
+
+    test('asks for the conversation first; a refusal reaches neither the row nor the file', async () => {
+      const refusal = new AuthorizationError();
+      const { service, messageAttachmentRepository, storageProvider } =
+        buildService({
+          conversationService: {
+            assertCanRead: jest.fn().mockRejectedValue(refusal),
+          },
+        });
+      await expect(service.openAttachment(PARTICIPANT, 1, 5)).rejects.toBe(
+        refusal,
+      );
+      expect(
+        messageAttachmentRepository.findInConversation,
+      ).not.toHaveBeenCalled();
+      expect(storageProvider.openReadStream).not.toHaveBeenCalled();
+    });
+
+    test('opens a sent attachment of that conversation', async () => {
+      const { service, messageAttachmentRepository, storageProvider } =
+        buildService();
+      await expect(service.openAttachment(PARTICIPANT, 1, 5)).resolves.toEqual({
+        ...STORED_FILE,
+        mimeType: 'image/png',
+      });
+      expect(
+        messageAttachmentRepository.findInConversation,
+      ).toHaveBeenCalledWith(5, 1);
+      expect(storageProvider.openReadStream).toHaveBeenCalledWith(
+        'messaging/1/123.png',
+      );
+    });
+
+    test('an unsent upload opens for its uploader only', async () => {
+      const own = buildService(
+        attachmentRow({ mediableType: 'conversation', ownerUserId: 1 }),
+      );
+      await expect(
+        own.service.openAttachment(PARTICIPANT, 1, 5),
+      ).resolves.toMatchObject(STORED_FILE);
+
+      const foreign = buildService(
+        attachmentRow({ mediableType: 'conversation', ownerUserId: 2 }),
+      );
+      await expect(
+        foreign.service.openAttachment(PARTICIPANT, 1, 5),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(foreign.storageProvider.openReadStream).not.toHaveBeenCalled();
+    });
+
+    test('an unknown row, a URL that is not ours and a missing file are all not found', async () => {
+      const cases = [
+        buildService(attachmentRow(null)),
+        buildService(attachmentRow({ url: 'https://elsewhere.example/a.png' })),
+        buildService({
+          storageProvider: {
+            openReadStream: jest.fn().mockResolvedValue(null),
+          },
+        }),
+      ];
+      const results = await Promise.allSettled(
+        cases.map(({ service }) => service.openAttachment(PARTICIPANT, 1, 5)),
+      );
+      results.forEach((result) =>
+        expect(result.reason).toBeInstanceOf(NotFoundError),
+      );
+    });
   });
 });

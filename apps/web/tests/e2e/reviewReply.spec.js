@@ -22,9 +22,9 @@
  *
  * Reuses the existing seeded review on listing 37 ("Modern Sevan Tour",
  * owned by `caucasus-trail-tours`) rather than building a fresh
- * booking-to-review chain through the UI — the same fixture
- * `reviewModeration.spec.js` already reuses, restored to its original
- * (no-reply) state at the end of this test.
+ * booking-to-review chain through the UI, restored to its original
+ * (no-reply) state at the end of this test. `reviewModeration.spec.js`
+ * uses another listing, because it hides its review for a while.
  */
 
 import {
@@ -33,6 +33,8 @@ import {
   resetRateLimits,
   resolveSeededReview,
 } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, passSecondFactor } from './secondFactor.js';
 
 const REVIEW_OWNER = {
   email: 'partner.tours@example.com',
@@ -46,7 +48,6 @@ const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
 };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const REVIEW_LISTING_ID = 37;
@@ -63,10 +64,11 @@ let resolvedReviewId;
 
 async function login(page, { email, password }, expectedUrlPattern) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).toHaveURL(expectedUrlPattern);
 }
 
@@ -240,8 +242,8 @@ test.describe('Partner reply to a review — end to end', () => {
     await logout(page);
 
     // Restore the shared seeded fixture: the OWNER edits then deletes
-    // their own reply, leaving listing 37's review back the way this
-    // test (and reviewModeration.spec.js) found it.
+    // their own reply, leaving listing 37's review the way this test
+    // found it.
     await login(page, REVIEW_OWNER, /\/en\/partner$/);
     await page.goto(`/en/listings/${REVIEW_LISTING_ID}`);
     await reviewCard(page, REVIEW_TEXT)

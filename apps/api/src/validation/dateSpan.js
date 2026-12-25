@@ -6,8 +6,6 @@
  * leap-safe. Crosscutting (`src/validation/*`), like `isoDate.js`.
  */
 
-import { z } from 'zod';
-
 export const MAX_DATE_SPAN_DAYS = 366;
 
 const MS_PER_DAY = 86_400_000;
@@ -29,7 +27,7 @@ export function refineDateSpan(fromKey, toKey) {
       MS_PER_DAY;
     if (spanDays > MAX_DATE_SPAN_DAYS) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `The date range cannot exceed ${MAX_DATE_SPAN_DAYS} days.`,
         path: [toKey],
         params: { issue: 'DATE_SPAN_TOO_LONG', maximum: MAX_DATE_SPAN_DAYS },

@@ -119,6 +119,15 @@ export class ExtrasPriceChangedError extends AppError {
   }
 }
 
+/** An idempotency key reused for a different request, or by a different user. */
+export class IdempotencyKeyConflictError extends AppError {
+  constructor(
+    message = 'This idempotency key was already used for a different request.',
+  ) {
+    super(message, { code: 'IDEMPOTENCY_KEY_CONFLICT', httpStatus: 422 });
+  }
+}
+
 export class LockedError extends AppError {
   constructor(
     message = 'This account is temporarily locked. Please try again later.',
@@ -129,8 +138,11 @@ export class LockedError extends AppError {
 }
 
 export class RateLimitError extends AppError {
-  constructor(message = 'Too many requests. Please try again shortly.') {
-    super(message, { code: 'RATE_LIMITED', httpStatus: 429 });
+  constructor(
+    message = 'Too many requests. Please try again shortly.',
+    code = 'RATE_LIMITED',
+  ) {
+    super(message, { code, httpStatus: 429 });
   }
 }
 

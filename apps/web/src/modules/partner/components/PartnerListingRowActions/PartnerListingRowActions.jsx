@@ -57,13 +57,12 @@ export default function PartnerListingRowActions({
   // is actually eligible.
   canRenew = false,
   onRenew = undefined,
-  // Sprint F (Manager Workspace): a company-assigned Manager may
-  // create/edit/publish a listing but never hard-delete one (that stays
-  // owner/admin-only server-side, `listingService.js`'s
-  // `MANAGER_ALLOWED_PERMISSION_KEYS`) — offering a button that always
-  // 403s is worse than not offering it. Defaults to `true` so every
-  // existing Partner caller is unaffected.
-  canDelete = true,
+  // Phase 1.4 (D24): taking a listing off the marketplace — unpublish,
+  // archive, delete — is the Owner-only `ARCHIVE_LISTINGS` capability
+  // (enforced by `listingService.js`); a Manager may create, edit and
+  // submit, so these three actions are only offered when the caller says
+  // the current role holds it. Defaults to `true` for the Owner.
+  canWithdraw = true,
 }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -100,8 +99,10 @@ export default function PartnerListingRowActions({
     PRESENTATION_GROUPS.EXPERIENCE,
   ].includes(resolvePresentationGroup(listing.listing_type));
   const canPublish = PUBLISHABLE_STATUSES.includes(listing.status);
-  const canUnpublish = UNPUBLISHABLE_STATUSES.includes(listing.status);
-  const canArchive = ARCHIVABLE_STATUSES.includes(listing.status);
+  const canUnpublish =
+    canWithdraw && UNPUBLISHABLE_STATUSES.includes(listing.status);
+  const canArchive =
+    canWithdraw && ARCHIVABLE_STATUSES.includes(listing.status);
 
   function runAndClose(action) {
     setIsOpen(false);
@@ -215,7 +216,7 @@ export default function PartnerListingRowActions({
               {t('partner.listings.actions.archive')}
             </button>
           )}
-          {canDelete && (
+          {canWithdraw && (
             <button
               type="button"
               role="menuitem"
@@ -257,5 +258,5 @@ PartnerListingRowActions.propTypes = {
   onDelete: PropTypes.func.isRequired,
   canRenew: PropTypes.bool,
   onRenew: PropTypes.func,
-  canDelete: PropTypes.bool,
+  canWithdraw: PropTypes.bool,
 };

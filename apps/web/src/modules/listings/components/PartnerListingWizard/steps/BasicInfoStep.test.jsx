@@ -32,6 +32,7 @@ const PARTNERSHIPS = [
 function Harness({
   startLocale = 'en',
   partnerships = PARTNERSHIPS,
+  defaultPartnerId = null,
   listingId = null,
   categoryId = null,
   initialTranslations = [],
@@ -42,6 +43,7 @@ function Harness({
   return (
     <BasicInfoStep
       partnerships={partnerships}
+      defaultPartnerId={defaultPartnerId}
       listingId={listingId}
       categoryId={categoryId}
       initialTranslations={initialTranslations}
@@ -57,6 +59,7 @@ Harness.propTypes = {
   startLocale: PropTypes.string,
   // eslint-disable-next-line react/forbid-prop-types -- test harness passthrough
   partnerships: PropTypes.array,
+  defaultPartnerId: PropTypes.number,
   listingId: PropTypes.number,
   categoryId: PropTypes.number,
   // eslint-disable-next-line react/forbid-prop-types -- test harness passthrough
@@ -68,6 +71,7 @@ Harness.propTypes = {
 function renderStep({
   startLocale = 'en',
   partnerships = PARTNERSHIPS,
+  defaultPartnerId = null,
   listingId = null,
   categoryId = null,
   initialTranslations = [],
@@ -84,6 +88,7 @@ function renderStep({
               <Harness
                 startLocale={startLocale}
                 partnerships={partnerships}
+                defaultPartnerId={defaultPartnerId}
                 listingId={listingId}
                 categoryId={categoryId}
                 initialTranslations={initialTranslations}
@@ -229,6 +234,47 @@ describe('BasicInfoStep (PartnerListingWizard)', () => {
     expect(createMutateAsync.mock.calls[0][0]).not.toHaveProperty(
       'listingType',
     );
+  });
+
+  describe('target company (Phase 1.5, multi-company)', () => {
+    const TWO_COMPANIES = [
+      ...PARTNERSHIPS,
+      { partner_id: 2, slug: 'second-partner', display_name: 'Second Partner' },
+    ];
+
+    test('a new listing is created for the workspace active company, not the first one', async () => {
+      const user = userEvent.setup();
+      renderStep({
+        categoryId: 3,
+        partnerships: TWO_COMPANIES,
+        defaultPartnerId: 2,
+      });
+
+      await user.type(screen.getByLabelText(/Վերնագիր/), 'Second company stay');
+      await user.click(screen.getByRole('button', { name: 'Շարունակել' }));
+
+      await waitFor(() => expect(createMutateAsync).toHaveBeenCalled());
+      expect(createMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ partnerId: 2 }),
+      );
+    });
+
+    test('an active company the user cannot create listings for is never used as the target', async () => {
+      const user = userEvent.setup();
+      renderStep({
+        categoryId: 3,
+        partnerships: TWO_COMPANIES,
+        defaultPartnerId: 9,
+      });
+
+      await user.type(screen.getByLabelText(/Վերնագիր/), 'Fallback stay');
+      await user.click(screen.getByRole('button', { name: 'Շարունակել' }));
+
+      await waitFor(() => expect(createMutateAsync).toHaveBeenCalled());
+      expect(createMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ partnerId: 1 }),
+      );
+    });
   });
 
   test('once a listing exists, only translations are editable; Continue saves the active locale and advances', async () => {

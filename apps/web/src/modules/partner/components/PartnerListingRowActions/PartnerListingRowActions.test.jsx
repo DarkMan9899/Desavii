@@ -63,6 +63,7 @@ function renderActions(overrides = {}) {
     onDelete: vi.fn(),
     canRenew: false,
     onRenew: vi.fn(),
+    canWithdraw: true,
     ...overrides,
   };
   render(
@@ -85,6 +86,7 @@ function renderActions(overrides = {}) {
       onDelete={props.onDelete}
       canRenew={props.canRenew}
       onRenew={props.onRenew}
+      canWithdraw={props.canWithdraw}
     />,
   );
   return props;
@@ -209,5 +211,45 @@ describe('PartnerListingRowActions (apps/web/src/modules/partner)', () => {
     const deleteItem = screen.getByRole('menuitem', { name: 'Ջնջել' });
     expect(deleteItem).toBeInTheDocument();
     expect(deleteItem.className).toMatch(/menuItem--danger/);
+  });
+
+  // Phase 1.4 (D24): unpublish, archive and delete are the Owner-only
+  // ARCHIVE_LISTINGS capability; a Manager still edits and submits.
+  test('with canWithdraw, a published listing offers Unpublish, Archive and Delete', async () => {
+    const user = userEvent.setup();
+    renderActions({ listing: listing({ status: 'PUBLISHED' }) });
+    await user.click(
+      screen.getByRole('button', { name: 'Լրացուցիչ գործողություններ' }),
+    );
+    expect(
+      screen.getByRole('menuitem', { name: 'Հանել հրապարակումից' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', { name: 'Արխիվացնել' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Ջնջել' })).toBeInTheDocument();
+  });
+
+  test('without canWithdraw, a published listing offers none of them but keeps View and Edit', async () => {
+    const user = userEvent.setup();
+    const props = renderActions({
+      listing: listing({ status: 'PUBLISHED' }),
+      canWithdraw: false,
+    });
+    await user.click(
+      screen.getByRole('button', { name: 'Լրացուցիչ գործողություններ' }),
+    );
+    expect(
+      screen.queryByRole('menuitem', { name: 'Հանել հրապարակումից' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Արխիվացնել' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Ջնջել' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Դիտել' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Խմբագրել' })).toBeEnabled();
+    expect(props.onUnpublish).not.toHaveBeenCalled();
   });
 });

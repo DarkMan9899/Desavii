@@ -17,6 +17,8 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { v4 as uuid } from 'uuid';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let publishFixtureListing;
 let app;
@@ -50,16 +52,17 @@ const ONE_PX_PNG = Buffer.from(
 );
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
 async function register(email, password, firstName, lastName) {
-  const res = await request(app)
-    .post('/api/v1/auth/register')
-    .send({ email, password, firstName, lastName });
+  const res = await registerAccount(app, {
+    email,
+    password,
+    firstName,
+    lastName,
+  });
   return res.body.data.user.id;
 }
 
@@ -178,7 +181,7 @@ beforeAll(async () => {
   const superAdminEmail = `a21-super-admin-${Date.now()}@example.com`;
   const superAdminUserId = await register(
     superAdminEmail,
-    'SuperAdmin!2024',
+    'SuperAdmin!Fixture2024',
     'Super',
     'Admin',
   );
@@ -187,7 +190,7 @@ beforeAll(async () => {
      SELECT id, ? FROM roles WHERE code = 'SUPER_ADMIN'`,
     [superAdminUserId],
   );
-  superAdmin = await login(superAdminEmail, 'SuperAdmin!2024');
+  superAdmin = await login(superAdminEmail, 'SuperAdmin!Fixture2024');
 
   // --- A REAL active partner_employees row for partner A, non-owner
   // (EDITOR), through the real auth path: register, insert the
@@ -195,7 +198,12 @@ beforeAll(async () => {
   // partner_employees pattern tests/integration/listings/
   // listingCrud.test.js already uses), then log in normally. ---
   const staffEmail = `a21-staff-a-${Date.now()}@example.com`;
-  const staffUserId = await register(staffEmail, 'StaffA!2024', 'Staff', 'A');
+  const staffUserId = await register(
+    staffEmail,
+    'StaffA!Fixture2024',
+    'Staff',
+    'A',
+  );
   const [[editorRole]] = await pool.query(
     "SELECT id FROM partner_employee_roles WHERE code = 'EDITOR'",
   );
@@ -203,7 +211,7 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerAId, staffUserId, editorRole.id],
   );
-  staffA = await login(staffEmail, 'StaffA!2024');
+  staffA = await login(staffEmail, 'StaffA!Fixture2024');
 
   // --- Partner B: a second, independently-owned APPROVED partner (same
   // direct-SQL creation pattern as listingCrud.test.js's "To Be Flagged"
@@ -218,7 +226,7 @@ beforeAll(async () => {
   const vendorBEmail = `a21-vendor-b-${Date.now()}@example.com`;
   const vendorBUserId = await register(
     vendorBEmail,
-    'VendorB!2024',
+    'VendorB!Fixture2024',
     'Vendor',
     'B',
   );
@@ -240,7 +248,7 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerBId, vendorBUserId, ownerRole.id],
   );
-  vendorB = await login(vendorBEmail, 'VendorB!2024');
+  vendorB = await login(vendorBEmail, 'VendorB!Fixture2024');
 
   listingAId = await publishListing(
     vendor,

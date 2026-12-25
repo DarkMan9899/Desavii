@@ -112,6 +112,9 @@ describe('validateAndProcessImage (Step L3)', () => {
     expect(result.width).toBe(MAX_IMAGE_WIDTH_PX);
   }, 20_000);
 
+  // Tag 0x8825 in little-endian: the EXIF entry that points to GPS data.
+  const GPS_POINTER_TAG = Buffer.from([0x25, 0x88]);
+
   test('EXIF/GPS metadata is stripped and visual orientation is preserved', async () => {
     const withExif = await sharp({
       create: {
@@ -126,13 +129,15 @@ describe('validateAndProcessImage (Step L3)', () => {
         orientation: 6, // 90° rotation — swaps width/height once baked in
         exif: {
           IFD0: { Make: 'TestCam' },
-          GPS: { GPSLatitude: '40/1 11/1 0/1', GPSLatitudeRef: 'N' },
+          // IFD3 is where EXIF keeps GPS.
+          IFD3: { GPSLatitude: '40/1 11/1 0/1', GPSLatitudeRef: 'N' },
         },
       })
       .toBuffer();
 
     const inputMeta = await sharp(withExif).metadata();
-    expect(inputMeta.exif).toBeDefined();
+    expect(inputMeta.exif.includes('TestCam')).toBe(true);
+    expect(inputMeta.exif.includes(GPS_POINTER_TAG)).toBe(true);
     expect(inputMeta.orientation).toBe(6);
 
     const result = await validateAndProcessImage(withExif, 'image/jpeg');

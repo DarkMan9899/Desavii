@@ -22,13 +22,14 @@ import {
   resetRateLimits,
   request as playwrightRequest,
 } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
 
 async function login(page, credentials, expectedUrlPattern) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -91,11 +92,11 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
     await page.goto(`/en/partner/listings/${listingId}/rooms`);
 
     // No units yet — one click opens the (always-explicit) register form.
-    await page.getByRole('button', { name: 'Register unit' }).click();
-    await page.getByLabel('Room/unit name').fill('Standard Room');
-    await page.getByLabel('Inventory quantity').fill('5');
+    await page.getByRole('button', { name: 'Add room type' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Standard Room');
+    await page.getByLabel('Rooms of this type').fill('5');
     await page.getByLabel('Max guests per room').fill('2');
-    await page.getByRole('button', { name: 'Register unit' }).last().click();
+    await page.getByRole('button', { name: 'Add room type' }).last().click();
 
     await expect(page.getByText('Standard Room')).toBeVisible({
       timeout: 10_000,
@@ -106,15 +107,15 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
     // The exact behavior the audit found broken: this button used to
     // never appear once a unit existed.
     const addAnother = page.getByRole('button', {
-      name: 'Add another room type',
+      name: 'Add room type',
     });
     await expect(addAnother).toBeVisible();
     await addAnother.click();
 
-    await page.getByLabel('Room/unit name').fill('Deluxe Suite');
-    await page.getByLabel('Inventory quantity').fill('2');
+    await page.getByLabel('Name', { exact: true }).fill('Deluxe Suite');
+    await page.getByLabel('Rooms of this type').fill('2');
     await page.getByLabel('Max guests per room').fill('4');
-    await page.getByRole('button', { name: 'Register unit' }).click();
+    await page.getByRole('button', { name: 'Add room type' }).click();
 
     // Both room types now coexist, independently.
     await expect(page.getByText('Standard Room')).toBeVisible({
@@ -155,11 +156,11 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
     await login(page, VENDOR, /\/en\/partner$/);
     await page.goto(`/en/partner/listings/${listingId}/rooms`);
 
-    await page.getByRole('button', { name: 'Register unit' }).click();
-    await page.getByLabel('Room/unit name').fill('Entire apartment');
-    await page.getByLabel('Inventory quantity').fill('1');
+    await page.getByRole('button', { name: 'Add room type' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Entire apartment');
+    await page.getByLabel('Rooms of this type').fill('1');
     await page.getByLabel('Max guests per room').fill('4');
-    await page.getByRole('button', { name: 'Register unit' }).last().click();
+    await page.getByRole('button', { name: 'Add room type' }).last().click();
 
     await expect(page.getByText('Entire apartment')).toBeVisible({
       timeout: 10_000,
@@ -167,7 +168,7 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
     // No forced multi-unit complexity — the same "add another" action is
     // offered, never a mandatory second row.
     await expect(
-      page.getByRole('button', { name: 'Add another room type' }),
+      page.getByRole('button', { name: 'Add room type' }),
     ).toBeVisible();
   });
 });

@@ -31,7 +31,6 @@ function buildService(overrides = {}) {
   };
   const conversationRepository = {
     touchLastMessageAt: jest.fn().mockResolvedValue(undefined),
-    listConversationIdsForUser: jest.fn().mockResolvedValue([1, 2]),
     ...overrides.conversationRepository,
   };
   const messageAttachmentRepository = {
@@ -46,6 +45,7 @@ function buildService(overrides = {}) {
   const conversationService = {
     assertCanWrite: jest.fn().mockResolvedValue(undefined),
     assertCanRead: jest.fn().mockResolvedValue(undefined),
+    listReadableConversationIds: jest.fn().mockResolvedValue([1, 2]),
     ...overrides.conversationService,
   };
   const permissionResolver = {

@@ -9,7 +9,6 @@ const BASE_USER = {
   phone: '+37411000000',
   preferred_language_id: 2,
   preferred_currency_id: 1,
-  is_email_verified: true,
 };
 
 describe('ProfileForm (apps/web/src/modules/profile)', () => {
@@ -54,17 +53,5 @@ describe('ProfileForm (apps/web/src/modules/profile)', () => {
         phone: '+37411000000',
       }),
     );
-  });
-
-  test('shows an unverified-email warning when the user has not verified their email', () => {
-    render(
-      <ProfileForm
-        user={{ ...BASE_USER, is_email_verified: false }}
-        onSave={vi.fn()}
-      />,
-    );
-    expect(
-      screen.getByText('Ձեր էլ. փոստի հասցեն դեռ հաստատված չէ։'),
-    ).toBeInTheDocument();
   });
 });

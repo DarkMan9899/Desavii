@@ -19,6 +19,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
@@ -26,9 +28,7 @@ let moderator;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -47,9 +47,9 @@ beforeAll(async () => {
     DEV_CREDENTIALS.customer.password,
   );
 
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'health.moderator@example.com',
-    password: 'HealthModerator!2024',
+    password: 'HealthModerator!Fixture2024',
     firstName: 'Health',
     lastName: 'Moderator',
   });
@@ -60,7 +60,7 @@ beforeAll(async () => {
   );
   moderator = await login(
     'health.moderator@example.com',
-    'HealthModerator!2024',
+    'HealthModerator!Fixture2024',
   );
 }, 60_000);
 
@@ -89,7 +89,7 @@ describe('GET /admin/system-health', () => {
     expect(res.status).toBe(200);
   });
 
-  test('ADMIN sees database/cache up, four queues, and environment/version', async () => {
+  test('ADMIN sees database/cache up, five queues, and environment/version', async () => {
     const res = await request(app)
       .get('/api/v1/admin/system-health')
       .set('Authorization', `Bearer ${admin.accessToken}`);
@@ -103,14 +103,16 @@ describe('GET /admin/system-health', () => {
       }),
     );
     // Phase 13 adds `notifications.delivery`, Phase 17 adds
-    // `availability.inventory-reconciliation-sweep`, alongside the two
-    // original sweep-job queues.
-    expect(res.body.data.queues).toHaveLength(4);
+    // `availability.inventory-reconciliation-sweep`, the Phase 01 closure
+    // `notifications.email-outbox-sweep`, alongside the two original
+    // sweep-job queues.
+    expect(res.body.data.queues).toHaveLength(5);
     expect(res.body.data.queues.map((queue) => queue.name)).toEqual(
       expect.arrayContaining([
         'booking-holds.expiry-sweep',
         'bookings.pending-vendor-sla-sweep',
         'notifications.delivery',
+        'notifications.email-outbox-sweep',
         'availability.inventory-reconciliation-sweep',
       ]),
     );

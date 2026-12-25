@@ -24,11 +24,22 @@ import {
   hashPassword,
   verifyPassword,
 } from '../../../core/domain/passwordHasher.js';
+import { ACCOUNT_SECURITY_CHANGE } from '../../../core/domain/accountSecurityChange.js';
+import { SESSION_END_REASON } from '../../../core/domain/sessionEndReason.js';
+import { isAccountBlocked } from '../../../core/domain/twoFactorPolicy.js';
+import { assertPasswordNotBlocklisted } from '../../../validation/newPassword.js';
 import {
   isAllowedMimeType,
   isWithinSizeLimit,
   classifyMimeType,
 } from '../../media/validators/mediaConstraints.js';
+
+function emailAlreadyExists() {
+  return new ConflictError(
+    'An account with this email already exists.',
+    'EMAIL_ALREADY_EXISTS',
+  );
+}
 
 export class UserService {
   #userRepository;
@@ -39,16 +50,24 @@ export class UserService {
 
   #permissionResolver;
 
+  #sessionService;
+
+  #accountSecurityNotifier;
+
   constructor({
     userRepository,
     storageProvider,
     auditLogger,
     permissionResolver,
+    sessionService,
+    accountSecurityNotifier,
   }) {
     this.#userRepository = userRepository;
     this.#storageProvider = storageProvider;
     this.#auditLogger = auditLogger;
     this.#permissionResolver = permissionResolver;
+    this.#sessionService = sessionService;
+    this.#accountSecurityNotifier = accountSecurityNotifier;
   }
 
   /** "Owner or `{permissionKey}`" (API_SPECIFICATION.md §5). */
@@ -76,41 +95,69 @@ export class UserService {
   }
 
   /**
-   * Used by AuthenticationService.register — Auth depends on this public
-   * method, never the Users module's Repository directly.
+   * Used by Auth's RegistrationService once a new address is proven — Auth
+   * depends on this public method, never the Users module's Repository
+   * directly.
+   *
+   * The account, its verified address and its one default global role
+   * (`roleCode`) are written in the caller's transaction, so a failure
+   * part-way never leaves an account without a role. The lookup below
+   * answers the common case; when two confirmations for the same address
+   * race past it, the active-email unique index
+   * (`uq_users_active_normalized_email`) rejects the second insert — the
+   * only unique constraint this write can hit — and it is reported with the
+   * same `EMAIL_ALREADY_EXISTS` code as the ordinary duplicate.
    */
-  async createUser({
-    email,
-    passwordHash,
-    firstName,
-    lastName,
-    phone = null,
-    preferredLanguageId = null,
-    preferredCurrencyId = null,
-  }) {
-    const normalizedEmail = email.trim().toLowerCase();
-    const existing =
-      await this.#userRepository.findByNormalizedEmail(normalizedEmail);
-    if (existing) {
-      throw new ConflictError(
-        'An account with this email already exists.',
-        'EMAIL_ALREADY_EXISTS',
-      );
-    }
-    return this.#userRepository.create({
+  async createVerifiedUser(
+    {
       email,
-      normalizedEmail,
       passwordHash,
       firstName,
       lastName,
-      phone,
-      preferredLanguageId,
-      preferredCurrencyId,
-    });
+      roleCode,
+      phone = null,
+      preferredLanguageId = null,
+    },
+    connection,
+  ) {
+    const normalizedEmail = email.trim().toLowerCase();
+    try {
+      const existing = await this.#userRepository.findByNormalizedEmail(
+        normalizedEmail,
+        connection,
+      );
+      if (existing) throw emailAlreadyExists();
+      const user = await this.#userRepository.create(
+        {
+          email,
+          normalizedEmail,
+          passwordHash,
+          firstName,
+          lastName,
+          phone,
+          preferredLanguageId,
+        },
+        connection,
+      );
+      await this.#userRepository.markEmailVerified(user.id, connection);
+      await this.#userRepository.assignRole(user.id, roleCode, connection);
+      return { ...user, isEmailVerified: true };
+    } catch (err) {
+      if (err instanceof ConflictError) throw emailAlreadyExists();
+      throw err;
+    }
   }
 
   async findById(id) {
     return this.#userRepository.findById(id);
+  }
+
+  /**
+   * Records that the account's address was proven. Auth calls it after it
+   * checked a link from that mailbox — never exposed on any route.
+   */
+  async markEmailVerifiedSystemInternal(userId, connection) {
+    await this.#userRepository.markEmailVerified(userId, connection);
   }
 
   async findByNormalizedEmail(normalizedEmail) {
@@ -180,8 +227,18 @@ export class UserService {
    * this endpoint's permission as exactly "Owner", never "Owner or
    * `{permission}`". Even an admin cannot set another user's password
    * outside a proper reset flow.
+   *
+   * Phase 1.8: whoever knew the old password loses access — every other
+   * session of the account ends; the one making the change continues. The
+   * owner is told by email (TD-086).
    */
-  async changePassword(principal, targetUserId, currentPassword, newPassword) {
+  async changePassword(
+    principal,
+    targetUserId,
+    currentPassword,
+    newPassword,
+    { locale } = {},
+  ) {
     if (principal.userId !== targetUserId) {
       throw new AuthorizationError();
     }
@@ -200,10 +257,18 @@ export class UserService {
       );
     }
 
+    assertPasswordNotBlocklisted(newPassword, user, 'body.newPassword');
     const newPasswordHash = await hashPassword(newPassword);
     await this.#userRepository.updatePasswordHash(
       targetUserId,
       newPasswordHash,
+    );
+    await this.#sessionService.endAllForUser(
+      targetUserId,
+      SESSION_END_REASON.PASSWORD_CHANGED,
+      {
+        exceptSessionId: principal.sessionId,
+      },
     );
 
     await this.#auditLogger.record({
@@ -211,6 +276,11 @@ export class UserService {
       action: 'user.password_changed',
       targetType: 'user',
       targetId: targetUserId,
+    });
+    this.#accountSecurityNotifier.notify({
+      user,
+      change: ACCOUNT_SECURITY_CHANGE.PASSWORD_CHANGED,
+      locale,
     });
   }
 
@@ -312,7 +382,8 @@ export class UserService {
    * activate/ban. `PENDING_DELETION` is deliberately excluded (a
    * self-service account-deletion state, not an admin action) — see
    * `userValidators.js`'s `ADMIN_SETTABLE_USER_STATUSES` for the
-   * enforced allow-list.
+   * enforced allow-list. Phase 1.8: suspending or banning also ends every
+   * session, so none of them comes back if the account is reactivated.
    */
   async updateStatus(principal, targetUserId, statusCode) {
     await this.#assertPermission(principal, 'user.suspend');
@@ -324,6 +395,12 @@ export class UserService {
       targetUserId,
       statusCode,
     );
+    if (isAccountBlocked(statusCode)) {
+      await this.#sessionService.endAllForUser(
+        targetUserId,
+        SESSION_END_REASON.ACCOUNT_BLOCKED,
+      );
+    }
 
     await this.#auditLogger.record({
       actorId: principal.userId,

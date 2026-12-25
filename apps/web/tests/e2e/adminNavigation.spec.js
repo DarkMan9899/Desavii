@@ -18,21 +18,16 @@
  * unit tests (`UserMenu`, `AdminLayout`, `authDestinations`).
  */
 
-import {
-  test,
-  expect,
-  resetRateLimits,
-  request as playwrightRequest,
-} from './fixtures.js';
+import { test, expect, resetRateLimits } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { createPromotedAccount } from './promotedAccounts.js';
+import { ADMIN, passSecondFactor } from './secondFactor.js';
 
-const API_BASE = 'http://localhost:4000/api/v1/';
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
 };
 const PARTNER = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const DISPOSABLE_PASSWORD = 'Synthetic!Pass2026';
 // Every Admin section a SUPER_ADMIN sees, with the heading of its page.
 const ADMIN_SECTIONS = [
   ['Dashboard', '/en/admin', 'Marketplace overview'],
@@ -62,48 +57,15 @@ const ADMIN_SECTIONS = [
   ['Notifications', '/en/admin/notifications', 'Notifications'],
 ];
 
-async function login(page, { email, password }) {
+async function login(page, { email, password }, workspace) {
   await resetRateLimits();
   await page.context().clearCookies();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(workspace));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).not.toHaveURL(/\/auth\/login/);
-}
-
-async function apiToken(credentials) {
-  const ctx = await playwrightRequest.newContext({ baseURL: API_BASE });
-  const res = await ctx.post('auth/login', { data: credentials });
-  const token = (await res.json()).data.access_token;
-  await ctx.dispose();
-  return token;
-}
-
-/** A disposable account the admin promotes through the real admin API. */
-async function createPromotedAccount(promotePath) {
-  const credentials = {
-    email: `e2e.nav.${Date.now()}.${Math.random().toString(36).slice(2, 7)}@example.test`,
-    password: DISPOSABLE_PASSWORD,
-  };
-  const ctx = await playwrightRequest.newContext({ baseURL: API_BASE });
-  const registered = await ctx.post('auth/register', {
-    data: { ...credentials, firstName: 'E2E', lastName: 'Workspace' },
-  });
-  expect(registered.status()).toBe(201);
-  const me = await ctx.get('auth/me', {
-    headers: {
-      Authorization: `Bearer ${(await registered.json()).data.access_token}`,
-    },
-  });
-  const userId = (await me.json()).data.user.id;
-  const promoted = await ctx.post(promotePath, {
-    headers: { Authorization: `Bearer ${await apiToken(ADMIN)}` },
-    data: { userId },
-  });
-  expect(promoted.ok()).toBe(true);
-  await ctx.dispose();
-  return credentials;
 }
 
 /** Logo -> public Home -> account menu -> "My account". */
@@ -122,6 +84,21 @@ async function myAccountFromHome(page, { menuLabel, accountLabel, locale }) {
   await page.getByRole('menuitem', { name: accountLabel }).click();
 }
 
+/**
+ * The bottom bar scrolls its active entry into view after a page change and
+ * once more when the web fonts have loaded. A tap aimed before that lands on
+ * a neighbour, so wait until `link` is the active entry and the bar is still.
+ */
+async function waitForSettledBar(page, link) {
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+  });
+}
+
 test.describe('Admin navigation and role-aware "My account"', () => {
   test.describe('desktop (1440px)', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
@@ -129,7 +106,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('an admin who steps out to Home via the logo returns to /admin from "My account"', async ({
       page,
     }) => {
-      await login(page, ADMIN);
+      await login(page, ADMIN, '/en/admin');
       await expect(page).toHaveURL(/\/en\/admin$/);
       await page.goto('/en/admin/users');
 
@@ -152,7 +129,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
       test(`"My account" from Home returns ${who} to their own workspace`, async ({
         page,
       }) => {
-        await login(page, account);
+        await login(page, account, workspace);
         await expect(page).toHaveURL(workspace);
         await myAccountFromHome(page, {
           menuLabel: 'Account menu',
@@ -171,7 +148,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
         page,
       }) => {
         const account = await createPromotedAccount(promotePath);
-        await login(page, account);
+        await login(page, account, workspace);
         await expect(page).toHaveURL(workspace);
         await myAccountFromHome(page, {
           menuLabel: 'Account menu',
@@ -185,7 +162,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('every Admin sidebar entry opens its own page and is the one highlighted item', async ({
       page,
     }) => {
-      await login(page, ADMIN);
+      await login(page, ADMIN, '/en/admin');
       const sidebar = page.getByRole('navigation', { name: 'Admin' });
       await expect(sidebar.getByRole('link')).toHaveCount(
         ADMIN_SECTIONS.length,
@@ -213,7 +190,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('back, forward and a reload on a nested page keep the URL, page and highlighted section together; the locale is kept', async ({
       page,
     }) => {
-      await login(page, ADMIN);
+      await login(page, ADMIN, '/en/admin');
       await page.goto('/ru/admin/users');
       const sidebar = page.getByRole('navigation', { name: 'Администратор' });
       const current = sidebar.locator('a[aria-current="page"]');
@@ -241,7 +218,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('a customer typing an /admin URL gets the forbidden page, not admin content', async ({
       page,
     }) => {
-      await login(page, CUSTOMER);
+      await login(page, CUSTOMER, '/en/account');
       await page.goto('/en/admin/users');
 
       await expect(page.getByText('Access restricted')).toBeVisible();
@@ -257,7 +234,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('HY: every bottom-bar entry opens its own page when tapped where it is drawn', async ({
       page,
     }) => {
-      await login(page, ADMIN);
+      await login(page, ADMIN, '/en/admin');
       await page.goto('/hy/admin');
       const bar = page.getByRole('navigation', { name: 'Ադմինիստրատոր' });
       await expect(bar.getByRole('link')).toHaveCount(ADMIN_SECTIONS.length);
@@ -265,6 +242,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
         .getByRole('link')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
       expect(hrefs).toHaveLength(ADMIN_SECTIONS.length);
+      await waitForSettledBar(page, bar.locator('a[href="/hy/admin"]'));
 
       // One entry after another: bring it into the bar's view, prove the
       // spot a finger would press is the entry itself, then tap it.
@@ -286,6 +264,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
             expect(hitsItself, href).toBe(true);
             await link.tap();
             await expect(page).toHaveURL(new RegExp(`${href}$`));
+            await waitForSettledBar(page, link);
           }),
         Promise.resolve(),
       );
@@ -300,7 +279,7 @@ test.describe('Admin navigation and role-aware "My account"', () => {
     test('HY: from Home, "My account" in the phone menu returns the admin to /hy/admin', async ({
       page,
     }) => {
-      await login(page, ADMIN);
+      await login(page, ADMIN, '/en/admin');
       await page.goto('/hy/admin/settings');
       await page
         .locator('header')

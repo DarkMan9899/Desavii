@@ -1,7 +1,10 @@
 /**
  * Phase 14 (Messaging Platform): the Conversation module's real
  * endpoints — participant-scoped access, `messaging.view_all` read
- * visibility for admins, and archive/unarchive.
+ * visibility for admins, and archive/unarchive. Since Phase 1.7 every
+ * conversation here is opened along a real relationship (a customer
+ * asking the vendor's company about a published listing); who may start
+ * a conversation with whom is covered by `conversationRelationships.test.js`.
  */
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
@@ -16,6 +19,13 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import {
+  loadDevVendorCompany,
+  createPublishedListing,
+  openListingConversation,
+} from '../helpers/messagingRelationships.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let vendor;
@@ -23,11 +33,10 @@ let customer;
 let vendorUserId;
 let customerUserId;
 let outsider;
+let company;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -50,7 +59,7 @@ beforeAll(async () => {
   );
 
   const outsiderEmail = 'messaging-outsider@example.com';
-  await request(app).post('/api/v1/auth/register').send({
+  await registerAccount(app, {
     email: outsiderEmail,
     password: 'StrongPass!2024',
     firstName: 'Out',
@@ -69,7 +78,17 @@ beforeAll(async () => {
     [DEV_CREDENTIALS.customer.email],
   );
   customerUserId = customerRow.id;
+  company = await loadDevVendorCompany();
 }, 60_000);
+
+/** The customer asks the vendor's company about a fresh published listing. */
+function customerAsksVendor() {
+  return openListingConversation(customer.accessToken, {
+    vendorToken: vendor.accessToken,
+    company,
+    participantUserIds: [vendorUserId],
+  });
+}
 
 afterAll(async () => {
   await closeMysqlPool();
@@ -78,10 +97,7 @@ afterAll(async () => {
 
 describe('Conversations', () => {
   test('a participant can create a conversation and see it in their list', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorUserId] });
+    const createRes = await customerAsksVendor();
 
     expect(createRes.status).toBe(201);
     expect(createRes.body.data.created_by).toBe(customerUserId);
@@ -118,13 +134,18 @@ describe('Conversations', () => {
   });
 
   test('creating a conversation with a context reuses the existing thread instead of duplicating it', async () => {
+    const listingId = await createPublishedListing(vendor.accessToken, company);
+    const otherListingId = await createPublishedListing(
+      vendor.accessToken,
+      company,
+    );
     const firstRes = await request(app)
       .post('/api/v1/messaging/conversations')
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({
         participantUserIds: [vendorUserId],
-        contextType: 'booking',
-        contextId: 999001,
+        contextType: 'listing',
+        contextId: listingId,
       });
     expect(firstRes.status).toBe(201);
     const firstConversationId = firstRes.body.data.id;
@@ -134,13 +155,13 @@ describe('Conversations', () => {
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({
         participantUserIds: [vendorUserId],
-        contextType: 'booking',
-        contextId: 999001,
+        contextType: 'listing',
+        contextId: listingId,
       });
     // Same status code as a fresh create (this is a real, usable
     // conversation resource either way) — but the SAME id, proving the
-    // "message the partner about this booking" entry point is safe to
-    // click more than once.
+    // "message the partner about this listing/booking" entry point is safe
+    // to click more than once.
     expect(secondRes.status).toBe(201);
     expect(secondRes.body.data.id).toBe(firstConversationId);
 
@@ -149,8 +170,8 @@ describe('Conversations', () => {
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({
         participantUserIds: [vendorUserId],
-        contextType: 'booking',
-        contextId: 999002,
+        contextType: 'listing',
+        contextId: otherListingId,
       });
     // A different contextId is a genuinely different thread.
     expect(otherContextRes.status).toBe(201);
@@ -166,23 +187,17 @@ describe('Conversations', () => {
   });
 
   test('a non-participant cannot read a conversation', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorUserId] });
+    const createRes = await customerAsksVendor();
     const conversationId = createRes.body.data.id;
 
     const res = await request(app)
       .get(`/api/v1/messaging/conversations/${conversationId}`)
       .set('Authorization', `Bearer ${outsider.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an admin with messaging.view_all can read a conversation they do not participate in', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorUserId] });
+    const createRes = await customerAsksVendor();
     const conversationId = createRes.body.data.id;
 
     const res = await request(app)
@@ -193,10 +208,7 @@ describe('Conversations', () => {
   });
 
   test('archiving a conversation hides it from that participant only', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorUserId] });
+    const createRes = await customerAsksVendor();
     const conversationId = createRes.body.data.id;
 
     const archiveRes = await request(app)
@@ -227,16 +239,13 @@ describe('Conversations', () => {
   });
 
   test('a non-participant cannot archive a conversation', async () => {
-    const createRes = await request(app)
-      .post('/api/v1/messaging/conversations')
-      .set('Authorization', `Bearer ${customer.accessToken}`)
-      .send({ participantUserIds: [vendorUserId] });
+    const createRes = await customerAsksVendor();
     const conversationId = createRes.body.data.id;
 
     const res = await request(app)
       .patch(`/api/v1/messaging/conversations/${conversationId}/archive`)
       .set('Authorization', `Bearer ${outsider.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('unread-count reflects real unread conversations for a participant', async () => {

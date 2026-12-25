@@ -16,6 +16,8 @@ import jwt from 'jsonwebtoken';
 import config from '../../config/index.js';
 import { AuthenticationError } from '../../errors/AppError.js';
 
+const MS_PER_SECOND = 1000;
+
 /**
  * Signs a short-lived access token.
  * @param {object} payload - minimal claims only: user id, role ids,
@@ -32,11 +34,12 @@ export function signAccessToken(payload) {
  * once implemented) is responsible for persisting a hashed reference to
  * this token server-side to support rotation and reuse detection
  * (API_SPECIFICATION.md §7).
+ * @param {object} payload
+ * @param {Date} expiresAt - the end of the session (`sessionLifetime.js`)
  */
-export function signRefreshToken(payload) {
-  return jwt.sign(payload, config.jwt.refreshSecret, {
-    expiresIn: config.jwt.refreshExpiry,
-  });
+export function signRefreshToken(payload, expiresAt) {
+  const exp = Math.floor(expiresAt.getTime() / MS_PER_SECOND);
+  return jwt.sign({ ...payload, exp }, config.jwt.refreshSecret);
 }
 
 /**
@@ -70,10 +73,8 @@ export function verifyRefreshToken(token) {
  * to read a claim (e.g. `exp`) off a token this process just signed
  * itself, never to trust an externally-supplied token's contents.
  * Callers that need to trust the payload must use `verifyAccessToken`/
- * `verifyRefreshToken` instead (Sprint 6: `AuthenticationService` uses
- * this right after `signRefreshToken` to persist the same `exp` the
- * token itself carries, instead of re-deriving it from
- * `config.jwt.refreshExpiry`'s duration string a second time).
+ * `verifyRefreshToken` instead (`sessionCookies.js` uses this to let the
+ * cookie end together with the token it holds).
  */
 export function decodeToken(token) {
   return jwt.decode(token);

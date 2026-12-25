@@ -8,8 +8,8 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=20",
-    "npm": ">=10"
+    "node": "^24.24.0",
+    "npm": ">=11"
   },
   "scripts": {
     "prepare": "husky",

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ReviewsList from './ReviewsList.jsx';
 import { listListingReviews } from '../../../../api/reviews.js';
+import { getMyManagedCompanies } from '../../../../api/managers.js';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
 import { useReportReviewMutation } from '../../mutations/useReportReviewMutation.js';
@@ -13,6 +14,9 @@ import { useDeleteReviewReplyMutation } from '../../mutations/useDeleteReviewRep
 
 vi.mock('../../../../api/reviews.js', () => ({
   listListingReviews: vi.fn(),
+}));
+vi.mock('../../../../api/managers.js', () => ({
+  getMyManagedCompanies: vi.fn(),
 }));
 vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
 vi.mock('../../../../contexts/ConfirmContext.jsx', () => ({
@@ -59,6 +63,7 @@ describe('ReviewsList (apps/web/src/modules/reviews)', () => {
 
   beforeEach(() => {
     listListingReviews.mockReset();
+    getMyManagedCompanies.mockReset();
     reportMutateAsync = vi.fn().mockResolvedValue({});
     replyMutateAsync = vi.fn().mockResolvedValue({});
     deleteReplyMutateAsync = vi.fn().mockResolvedValue({});
@@ -241,5 +246,69 @@ describe('ReviewsList (apps/web/src/modules/reviews)', () => {
       expect(confirmMock).toHaveBeenCalled();
       expect(deleteReplyMutateAsync).toHaveBeenCalledWith(1);
     });
+  });
+
+  // Phase 1.4 (D24): RESPOND_TO_REVIEWS belongs to the company's Owner and
+  // Managers — including a platform Manager assigned to that company — and
+  // never to an Employee (EDITOR is an Employee).
+  test('a platform Manager assigned to the owning company sees the Reply action', async () => {
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      roles: ['MANAGER'],
+      partnerships: [],
+    });
+    getMyManagedCompanies.mockResolvedValue({
+      data: [{ id: 1, partner_id: 42, slug: 'ararat-stays' }],
+    });
+    listListingReviews.mockResolvedValue({
+      data: [REVIEW_ROW],
+      meta: { has_more: false, rating_average: 5, review_count: 1 },
+    });
+    renderList(3, 'ararat-stays');
+
+    expect(
+      await screen.findByRole('button', { name: 'Պատասխանել' }),
+    ).toBeInTheDocument();
+  });
+
+  test('a platform Manager assigned only to another company sees no Reply action', async () => {
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      roles: ['MANAGER'],
+      partnerships: [],
+    });
+    getMyManagedCompanies.mockResolvedValue({
+      data: [{ id: 1, partner_id: 9, slug: 'other-company' }],
+    });
+    listListingReviews.mockResolvedValue({
+      data: [REVIEW_ROW],
+      meta: { has_more: false, rating_average: 5, review_count: 1 },
+    });
+    renderList(3, 'ararat-stays');
+
+    await screen.findByText('Anna K.');
+    await waitFor(() => expect(getMyManagedCompanies).toHaveBeenCalled());
+    expect(
+      screen.queryByRole('button', { name: 'Պատասխանել' }),
+    ).not.toBeInTheDocument();
+  });
+
+  test('an EDITOR (an Employee under D24) of the owning partner sees no Reply action', async () => {
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      roles: ['CUSTOMER'],
+      partnerships: [{ partner_id: 42, slug: 'ararat-stays', role: 'EDITOR' }],
+    });
+    listListingReviews.mockResolvedValue({
+      data: [REVIEW_ROW],
+      meta: { has_more: false, rating_average: 5, review_count: 1 },
+    });
+    renderList(3, 'ararat-stays');
+
+    await screen.findByText('Anna K.');
+    expect(getMyManagedCompanies).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: 'Պատասխանել' }),
+    ).not.toBeInTheDocument();
   });
 });

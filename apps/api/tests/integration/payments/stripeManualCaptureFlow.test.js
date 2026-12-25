@@ -31,6 +31,7 @@ import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let publishFixtureListing;
 let app;
@@ -67,7 +68,7 @@ async function login(email, password) {
 
 async function registerCustomer(label) {
   const email = `stripe-flow-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'StripeFlowFixture!2024',
     firstName: 'StripeFlow',

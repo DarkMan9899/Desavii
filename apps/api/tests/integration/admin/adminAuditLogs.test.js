@@ -22,6 +22,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
@@ -31,9 +33,7 @@ let pool;
 let adminUserId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -58,35 +58,37 @@ beforeAll(async () => {
   );
   adminUserId = adminRow.id;
 
-  const supportRegisterRes = await request(app)
-    .post('/api/v1/auth/register')
-    .send({
-      email: 'audit.support@example.com',
-      password: 'AuditSupport!2024',
-      firstName: 'Audit',
-      lastName: 'Support',
-    });
+  const supportRegisterRes = await registerAccount(app, {
+    email: 'audit.support@example.com',
+    password: 'AuditSupport!Fixture2024',
+    firstName: 'Audit',
+    lastName: 'Support',
+  });
   await pool.query(
     `INSERT IGNORE INTO role_user (role_id, user_id)
      SELECT id, ? FROM roles WHERE code = 'SUPPORT'`,
     [supportRegisterRes.body.data.user.id],
   );
-  support = await login('audit.support@example.com', 'AuditSupport!2024');
+  support = await login(
+    'audit.support@example.com',
+    'AuditSupport!Fixture2024',
+  );
 
-  const moderatorRegisterRes = await request(app)
-    .post('/api/v1/auth/register')
-    .send({
-      email: 'audit.moderator@example.com',
-      password: 'AuditModerator!2024',
-      firstName: 'Audit',
-      lastName: 'Moderator',
-    });
+  const moderatorRegisterRes = await registerAccount(app, {
+    email: 'audit.moderator@example.com',
+    password: 'AuditModerator!Fixture2024',
+    firstName: 'Audit',
+    lastName: 'Moderator',
+  });
   await pool.query(
     `INSERT IGNORE INTO role_user (role_id, user_id)
      SELECT id, ? FROM roles WHERE code = 'MODERATOR'`,
     [moderatorRegisterRes.body.data.user.id],
   );
-  moderator = await login('audit.moderator@example.com', 'AuditModerator!2024');
+  moderator = await login(
+    'audit.moderator@example.com',
+    'AuditModerator!Fixture2024',
+  );
 }, 60_000);
 
 afterAll(async () => {

@@ -151,4 +151,29 @@ describe('AcceptInvitationPageContent (apps/web/src/modules/partner)', () => {
     expect(robotsTag).not.toBeNull();
     expect(robotsTag.getAttribute('content')).toBe('noindex, nofollow');
   });
+
+  // Phase 1.4 (D24): the invitation names the D24 role — an Employee code
+  // (BOOKING_MANAGER) reads "Employee", never the stored "Booking Manager".
+  test.each([
+    [{ role: 'BOOKING_MANAGER', role_name: 'Booking Manager' }, 'Աշխատակից'],
+    [{ role: 'MANAGER', role_name: 'Manager' }, 'Ղեկավար'],
+    [{ role_name: 'Booking Manager' }, 'Booking Manager'],
+  ])('the invitation for %o reads as %s', (roleFields, label) => {
+    useInvitationPreviewQuery.mockReturnValue({
+      data: { ...PREVIEW, ...roleFields },
+      isPending: false,
+      isError: false,
+    });
+    useAcceptInvitationMutation.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+    renderPage();
+
+    expect(
+      screen.getByText(
+        `Ձեզ հրավիրել են միանալու «Dilijan Adventures»֊ին որպես ${label}։`,
+      ),
+    ).toBeInTheDocument();
+  });
 });

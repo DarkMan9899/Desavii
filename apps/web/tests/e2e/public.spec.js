@@ -72,7 +72,9 @@ test.describe('Listing detail', () => {
     // Amenities/pricing/location sections all render from the demo
     // listing's real backend data. `.first()`: the page also renders a
     // "related listings" section with its own priced cards further down.
-    await expect(page.getByText(/֏|AMD/).first()).toBeVisible();
+    // English shows prices in US dollars unless the visitor picks another
+    // currency (`currencyPolicy.js`).
+    await expect(page.getByText(/\$\d/).first()).toBeVisible();
   });
 });
 
@@ -81,14 +83,20 @@ test.describe('Companies directory', () => {
     page,
   }) => {
     await page.goto('/en/companies');
-    await expect(
-      page.getByRole('heading', { name: 'Ararat Grand Hotels' }),
-    ).toBeVisible();
+    await expect(page.locator('main h3').first()).toBeVisible();
+    // Newest first: companies that other specs register push the seeded ones
+    // to later pages, so load them the way a visitor does.
+    const loadMore = page.getByRole('button', { name: 'Load more' });
+    const oldest = page.getByRole('heading', { name: 'Ararat Grand Hotels' });
+    await expect(async () => {
+      if (await loadMore.isVisible()) await loadMore.click();
+      await expect(oldest).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     await expect(
       page.getByRole('heading', { name: 'Highland Experiences' }),
     ).toBeVisible();
 
-    await page.getByRole('heading', { name: 'Ararat Grand Hotels' }).click();
+    await oldest.click();
     await expect(page).toHaveURL(/\/en\/companies\/ararat-grand-hotels/);
     await expect(page.locator('h1')).toContainText('Ararat Grand Hotels');
   });
@@ -128,6 +136,10 @@ test.describe('404', () => {
   test('an unknown route shows the 404 page', async ({ page }) => {
     const response = await page.goto('/en/this-route-does-not-exist');
     expect(response.ok()).toBe(true);
-    await expect(page.getByRole('heading', { level: 3 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The page and its way home stay in the language of the address.
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.getByRole('button', { name: 'Back to home' }).click();
+    await expect(page).toHaveURL(/\/en$/);
   });
 });

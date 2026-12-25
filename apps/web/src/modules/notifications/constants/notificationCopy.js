@@ -16,12 +16,22 @@ const REGISTRY = {
     key: 'notifications.copy.bookingCreated',
     params: { reference: payload.bookingReference },
   }),
+  // To the customer; `booking.created` above is the partner's.
+  'booking.requested': (payload) => ({
+    key: 'notifications.copy.bookingRequested',
+    params: { reference: payload.bookingReference },
+  }),
   'booking.confirmed': (payload) => ({
     key: 'notifications.copy.bookingConfirmed',
     params: { reference: payload.bookingReference },
   }),
   'booking.rejected': (payload) => ({
     key: 'notifications.copy.bookingRejected',
+    params: { reference: payload.bookingReference },
+  }),
+  // To the customer: the partner did not answer in time.
+  'booking.expired': (payload) => ({
+    key: 'notifications.copy.bookingExpired',
     params: { reference: payload.bookingReference },
   }),
   'booking.cancelled': (payload) => ({

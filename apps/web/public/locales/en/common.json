@@ -99,6 +99,9 @@
     "partnerDashboard": "Partner Dashboard",
     "admin": "Admin",
     "customerAccount": "Customer Account",
+    "managerDashboard": "Manager Dashboard",
+    "adminDashboard": "Admin Dashboard",
+    "marketingDashboard": "Marketing Dashboard",
     "login": "Log in",
     "register": "Sign up",
     "logout": "Log out",
@@ -939,7 +942,8 @@
       "extraNotApplicable": "This extra doesn’t apply to this booking.",
       "extraGuestCountRequired": "Choose the number of guests to request this extra.",
       "extraCurrencyMismatch": "These extras use different currencies and can’t be requested together.",
-      "extrasNotSupported": "This booking can’t include optional extras."
+      "extrasNotSupported": "This booking can’t include optional extras.",
+      "passwordTooCommon": "This password is too common or easy to guess. Choose a different one."
     },
     "codes": {
       "PARTNER_NOT_VERIFIED": "Your company must be verified before it can create listings.",
@@ -957,7 +961,26 @@
       "ALREADY_RELEASED": "This block has already been removed.",
       "ALREADY_CANCELLED": "This reservation has already been cancelled.",
       "INVALID_STATUS_TRANSITION": "This can't be done in the listing's current status. Refresh to see its latest status.",
-      "EXTRAS_PRICE_CHANGED": "The prices of your extras changed. Review them to continue."
+      "EXTRAS_PRICE_CHANGED": "The prices of your extras changed. Review them to continue.",
+      "EMAIL_ALREADY_EXISTS": "An account with this email already exists. Log in, or use a different email.",
+      "INVALID_CREDENTIALS": "Invalid email or password.",
+      "ACCOUNT_LOCKED": "Too many failed attempts. Wait 15 minutes and try again, or reset your password.",
+      "ACCOUNT_SUSPENDED": "This account is suspended. Contact support for help.",
+      "TWO_FACTOR_CODE_INVALID": "That code is incorrect or was already used. Wait for a new one and try again.",
+      "TWO_FACTOR_CHALLENGE_EXPIRED": "This step has expired. Start again with your password.",
+      "TWO_FACTOR_ATTEMPTS_EXCEEDED": "Too many incorrect codes. Start again with your password.",
+      "TWO_FACTOR_LOCKED": "Too many incorrect codes. Use a recovery code or try again later.",
+      "TWO_FACTOR_ALREADY_ENABLED": "Two-factor authentication is already on. Reload the page.",
+      "TWO_FACTOR_NOT_ENABLED": "Two-factor authentication is off. Reload the page.",
+      "TWO_FACTOR_MANDATORY": "Your role requires two-factor authentication, so it can't be turned off.",
+      "TWO_FACTOR_SETUP_CODE_INVALID": "This setup code is incorrect or has expired. Check it, or ask for a new one.",
+      "EMAIL_NOT_VERIFIED": "Confirm your email address first.",
+      "EMAIL_LIMIT_REACHED": "Too many emails were sent to this address. Try again in an hour.",
+      "EMAIL_DELIVERY_UNAVAILABLE": "We can’t send emails right now, so this isn’t possible at the moment. Try again later.",
+      "EMAIL_DELIVERY_FAILED": "The email could not be sent. Try again later.",
+      "VERIFICATION_LINK_INVALID": "This link has expired, was already used or was replaced by a newer one.",
+      "REGISTRATION_OVER": "This registration has expired. Go back and sign up again.",
+      "REGISTRATION_PASSWORD_INCORRECT": "This is not the password you chose when you signed up."
     }
   },
   "auth": {
@@ -969,7 +992,7 @@
       "noAccount": "Don't have an account?",
       "registerLink": "Sign up",
       "forgotPasswordLink": "Forgot your password?",
-      "genericError": "We couldn't log you in. Check your details and try again."
+      "unconfirmedHint": "Signed up recently? Your account is ready once you open the link in the email we sent you."
     },
     "forgotPassword": {
       "title": "Reset your password",
@@ -977,8 +1000,7 @@
       "email": "Email",
       "submit": "Send reset link",
       "success": "If an account exists for that email, we've sent a password reset link. Check your inbox.",
-      "backToLogin": "Back to log in",
-      "genericError": "Something went wrong. Please try again."
+      "backToLogin": "Back to log in"
     },
     "resetPassword": {
       "title": "Choose a new password",
@@ -1002,19 +1024,132 @@
       "submit": "Create account",
       "haveAccount": "Already have an account?",
       "loginLink": "Log in",
-      "genericError": "We couldn't create your account. Please check your details and try again."
+      "success": "Your account has been created."
+    },
+    "checkEmail": {
+      "title": "Check your email",
+      "body": "We sent an email to {{email}}. Follow the instructions in it to continue.",
+      "help": "A sign-up link works for 24 hours. If you can’t find the email, look in your spam folder.",
+      "resend": "Send the email again",
+      "resendIn": "Send again in {{seconds}} s",
+      "resent": "We sent the email again. Use the newest one: an earlier link no longer works.",
+      "changeDetails": "Change my details"
+    },
+    "verifyEmail": {
+      "title": "Finish creating your account",
+      "lead": "Enter the password you chose when you signed up. This confirms that the account is yours.",
+      "registerAgain": "Sign up again",
+      "logIn": "Log in",
+      "accountTitle": "Confirm your email address",
+      "accountLead": "Confirm that you use {{email}}.",
+      "accountSubmit": "Confirm address",
+      "confirmed": "{{email}} is confirmed. You can now book and apply as a partner."
+    },
+    "emailNotice": {
+      "title": "Confirm your email address",
+      "body": "Before you can book or apply as a partner, confirm that you use {{email}}. Everything else works as usual.",
+      "send": "Email me a link",
+      "sent": "We sent a link to {{email}}. It works for 24 hours."
     },
     "validation": {
       "emailRequired": "Enter your email address.",
       "emailInvalid": "Enter a valid email address.",
       "passwordRequired": "Enter your password.",
-      "passwordWeak": "Use at least 10 characters, with at least 3 of: lowercase, uppercase, digit, symbol.",
       "firstNameRequired": "Enter your first name.",
-      "lastNameRequired": "Enter your last name."
+      "lastNameRequired": "Enter your last name.",
+      "passwordRule": "Use {{minimum}} to {{maximum}} characters. A phrase of several words works well.",
+      "codeRequired": "Enter the 6-digit code.",
+      "recoveryCodeRequired": "Enter one of your recovery codes.",
+      "setupCodeRequired": "Enter your setup code."
     },
     "partnerRegister": {
       "title": "Create your partner account",
       "subtitle": "Step 1 of 2: your personal sign-in. Next, you’ll tell us about your business and send it for review."
+    },
+    "logout": {
+      "notConfirmed": "You're signed out in this browser, but the server hasn't confirmed it yet. We'll keep trying while Desavii is open.",
+      "allNotConfirmed": "You're signed out in this browser, but the server didn't confirm signing out your other devices. Sign in again and check your active sessions.",
+      "confirmedLater": "The server has now confirmed that you're signed out."
+    },
+    "sessionNotice": {
+      "ended": "Your session has ended. Please sign in again.",
+      "unreachable": "We couldn't reach the server to keep you signed in. Check your connection, then reload the page or sign in again.",
+      "endedInOtherTab": "You were signed out in another tab."
+    },
+    "twoFactor": {
+      "verifyTitle": "Confirm it's you",
+      "code": "Code from your authenticator app",
+      "codeHint": "Open the app and enter the 6-digit code shown for Desavii.",
+      "recoveryCode": "Recovery code",
+      "recoveryCodeHint": "Each saved code works only once.",
+      "useRecoveryCode": "Use a recovery code instead",
+      "useAuthenticator": "Use the authenticator app instead",
+      "verify": "Confirm",
+      "startOver": "Back to log in",
+      "enrollTitle": "Set up two-factor authentication",
+      "enrollReason": "Your role requires a second step at every login. Set it up now to continue.",
+      "scanHeading": "Add Desavii to an authenticator app",
+      "scanHint": "Scan this QR code with an app such as Google Authenticator, Microsoft Authenticator or 1Password.",
+      "qrLabel": "QR code for your authenticator app",
+      "manualHint": "Can't scan it? Enter this key in the app instead:",
+      "openApp": "Open an authenticator app on this device",
+      "copyKey": "Copy key",
+      "copyCodes": "Copy codes",
+      "copied": "Copied.",
+      "copyFailed": "Couldn't copy. Select the text and copy it yourself.",
+      "confirmSetup": "Turn on",
+      "recoveryTitle": "Save your recovery codes",
+      "recoveryHint": "If you lose your phone, one of these codes lets you in. Each works once. Keep them somewhere safe, away from this device: they won't be shown again.",
+      "recoveryListLabel": "Recovery codes",
+      "recoverySaved": "I've saved these codes",
+      "continue": "Continue",
+      "recoveryCodesLeft_one": "You signed in with a recovery code. {{count}} code is left.",
+      "recoveryCodesLeft_other": "You signed in with a recovery code. {{count}} codes are left.",
+      "settings": {
+        "heading": "Two-factor authentication",
+        "description": "With this on, logging in takes your password and a code from an authenticator app.",
+        "on": "On",
+        "off": "Off",
+        "since": "On since {{date}}.",
+        "codesLeft_one": "{{count}} unused recovery code left.",
+        "codesLeft_other": "{{count}} unused recovery codes left.",
+        "mandatory": "Your role requires it, so it can't be turned off.",
+        "enable": "Set up",
+        "replace": "Change authenticator app",
+        "regenerate": "Get new recovery codes",
+        "disable": "Turn off",
+        "enableHint": "Enter your password to begin.",
+        "replaceHint": "Confirm it's you. Your current app keeps working until the new one is confirmed.",
+        "regenerateHint": "Confirm it's you. Your old recovery codes will stop working.",
+        "disableHint": "Confirm it's you. Afterwards your password alone will be enough to log in.",
+        "password": "Your password",
+        "wrongPassword": "That password is incorrect.",
+        "enabled": "Two-factor authentication is on. Your other devices were signed out.",
+        "regenerated": "Your new recovery codes are active.",
+        "disabled": "Two-factor authentication is off.",
+        "loadFailed": "We couldn't load your two-factor settings."
+      },
+      "setupCode": "Setup code",
+      "setupCodeReason": "Your role requires a second step at every login. To set it up, you need a one-time setup code.",
+      "setupCodeHint": "Ask the person who runs the Desavii server for it.",
+      "setupCodeSubmit": "Continue"
+    },
+    "sessions": {
+      "heading": "Active sessions",
+      "description": "Devices where you're logged in now. If you don't recognize one, sign it out and change your password.",
+      "device": "{{browser}} on {{system}}",
+      "unknownDevice": "Unknown device",
+      "current": "This device",
+      "lastUsed": "Last active: {{date}}",
+      "end": "Sign out",
+      "endNamed": "Sign out: {{device}}",
+      "ended": "That device is signed out.",
+      "endFailed": "We couldn't sign out that device. It may still be logged in. Please try again.",
+      "endAll": "Sign out everywhere",
+      "endAllTitle": "Sign out everywhere?",
+      "endAllMessage": "You'll be signed out on every device, including this one.",
+      "loadFailed": "We couldn't load your sessions.",
+      "retry": "Try again"
     }
   },
   "account": {
@@ -1076,7 +1211,6 @@
       "preferredLanguage": "Preferred language",
       "preferredCurrency": "Preferred currency",
       "selectPlaceholder": "Select…",
-      "emailUnverified": "Your email address is not verified yet.",
       "save": "Save changes",
       "saveSuccess": "Your profile has been updated.",
       "saveError": "We couldn't save your changes. Please try again.",
@@ -1120,6 +1254,9 @@
     }
   },
   "partner": {
+    "companySwitcher": {
+      "label": "Active company"
+    },
     "nav": {
       "dashboard": "Overview",
       "listings": "Listings",
@@ -1309,6 +1446,7 @@
       "heading": "Staff",
       "inviteAction": "Invite staff member",
       "inviteSuccess": "Invitation sent.",
+      "inviteEmailFailed": "The invitation was created, but the email could not be sent. Invite the same address again in a few minutes.",
       "inviteError": "Something went wrong. Please try again.",
       "roleChangeSuccess": "Role updated.",
       "roleChangeError": "Something went wrong. Please try again.",
@@ -1337,9 +1475,9 @@
       "roles": {
         "OWNER": "Owner",
         "MANAGER": "Manager",
-        "BOOKING_MANAGER": "Booking Manager",
-        "EDITOR": "Editor",
-        "ANALYTICS_VIEWER": "Analytics Viewer"
+        "BOOKING_MANAGER": "Employee",
+        "EDITOR": "Employee",
+        "ANALYTICS_VIEWER": "Employee"
       },
       "inviteModal": {
         "title": "Invite a staff member",
@@ -4834,8 +4972,7 @@
     "toast": {
       "createSuccess": "Application started. You can continue filling it in anytime.",
       "draftSaved": "Draft saved.",
-      "submitSuccess": "Application submitted for review.",
-      "error": "Something went wrong. Please try again."
+      "submitSuccess": "Application submitted for review."
     }
   },
   "cms": {
@@ -5257,6 +5394,8 @@
     },
     "copy": {
       "bookingCreated": "New booking {{reference}} received",
+      "bookingRequested": "Your booking request {{reference}} was received and is awaiting confirmation",
+      "bookingExpired": "Your booking request {{reference}} expired without an answer and was not confirmed",
       "bookingConfirmed": "Your booking {{reference}} was confirmed",
       "bookingRejected": "Your booking {{reference}} was rejected",
       "bookingCancelled": "Booking {{reference}} was cancelled",
@@ -5334,6 +5473,8 @@
       "attach": "Attach a file",
       "loadEarlier": "Load earlier messages",
       "attachmentAlt": "Attachment",
+      "attachmentDownload": "Download file",
+      "attachmentUnavailable": "File unavailable",
       "errorTitle": "Couldn't load this conversation",
       "errorRetry": "Retry",
       "emptyTitle": "No messages yet",
@@ -5368,7 +5509,8 @@
       "companies": "Companies",
       "listings": "Listings",
       "bookings": "Bookings",
-      "analytics": "Analytics"
+      "analytics": "Analytics",
+      "messages": "Messages"
     },
     "companySwitcher": {
       "label": "Company"

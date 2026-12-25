@@ -13,7 +13,8 @@
  * module's Repository).
  */
 
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { hasCompanyCapability } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { resolveSortOption } from '../../../core/domain/sortOptions.js';
 import { toBusinessDateTime } from '../../../core/domain/bookingTimebase.js';
 import { isoDateSchema } from '../../../validation/isoDate.js';
@@ -165,7 +166,13 @@ export class SearchService {
   async #resolveVisibility(principal, { partnerId, status }) {
     let elevated = false;
     if (principal && partnerId !== undefined) {
-      elevated = await isPartnerOwner(principal.userId, partnerId);
+      // Phase 1.4 (D24): any role of THAT company (Owner, Manager incl. an
+      // assigned platform Manager, Employee) sees its own all-status view.
+      elevated = await hasCompanyCapability(
+        principal,
+        partnerId,
+        PARTNER_CAPABILITIES.VIEW_LISTINGS,
+      );
     }
     if (!elevated && principal) {
       elevated = await this.#permissionResolver.hasPermission(

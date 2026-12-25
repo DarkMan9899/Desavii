@@ -8,23 +8,17 @@
  * previous exact-match check would never highlight).
  *
  * Composed behind `RequireAuth` + `RequirePartner` (`routes/index.jsx`).
- * Phase 5 added the `partners` backend module and `AuthContext`'s
- * `partnerships` field specifically to make `RequirePartner` a real
- * partner-membership check — this layout previously flagged that no such
- * check was possible yet; that limitation is resolved.
+ * Phase 1.5 (multi-company): `PartnerCompanySwitcher` sits under the
+ * identity card, and the routed page is keyed by the active company id
+ * so changing company remounts it: no page-local state (filters, open
+ * forms, a selected listing) carries over into another company.
  *
- * 2026 Partner Workspace redesign: each nav item now carries a
- * `lucide-react` icon (`Sidebar` already supported `item.icon`, unused
- * here until now) and `PartnerWorkspaceIdentity` sits above the nav —
- * the same structural placement as `CustomerAccountLayout`'s
- * `AccountIdentityCard`, but its own component with its own restrained
- * navy styling rather than that card's soft-elevation "premium" look
- * (see the component's own header for why). `Sidebar` intentionally does
- * NOT get `variant="premium"` here — that variant is the Customer
- * Account visual language; Partner Workspace's brief calls for a calmer,
- * denser, more operational register, which the component's *default*
- * (white surface, thin border, royal-blue active state) already reads
- * as, so no variant override is needed.
+ * 2026 Partner Workspace redesign: each nav item carries a `lucide-react`
+ * icon, and `PartnerWorkspaceIdentity` sits above the nav (the placement
+ * of `CustomerAccountLayout`'s `AccountIdentityCard`, with its own
+ * restrained navy styling; see that component's header). `Sidebar` keeps
+ * its default variant, not `premium` (the Customer Account language):
+ * this workspace's calmer, denser, operational register is that default.
  */
 
 import { Outlet, useParams, useLocation } from 'react-router-dom';
@@ -52,9 +46,12 @@ import RouterLink from '../components/RouterLink.jsx';
 import { NotificationBell } from '../modules/notifications/index.js';
 import { MessagingBell } from '../modules/messaging/index.js';
 import { AiAssistantTrigger } from '../modules/ai/index.js';
-import { PartnerWorkspaceIdentity } from '../modules/partner/index.js';
 import {
-  usePartnerCapability,
+  PartnerCompanySwitcher,
+  PartnerWorkspaceIdentity,
+} from '../modules/partner/index.js';
+import {
+  roleHasCapability,
   PARTNER_CAPABILITIES,
 } from '../modules/availability/index.js';
 import { usePartnerContext } from '../contexts/PartnerContext.jsx';
@@ -67,11 +64,12 @@ export default function PartnerLayout() {
   const { locale } = useParams();
   const location = useLocation();
   const { activePartner } = usePartnerContext();
-  const canViewAnalytics = usePartnerCapability(
-    PARTNER_CAPABILITIES.VIEW_ANALYTICS,
-  );
   useNoIndex();
 
+  // Phase 1.4 (D24): an item with a `capability` is offered only to a
+  // company role that holds it — the same matrix the API enforces and
+  // `RequirePartnerCapability` applies to a direct visit, so the nav never
+  // leads a Manager or Employee to a page that would be refused.
   const navItems = [
     {
       id: 'dashboard',
@@ -84,38 +82,35 @@ export default function PartnerLayout() {
       label: t('partner.nav.listings'),
       href: `/${locale}/partner/listings`,
       icon: <ListChecks aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.MANAGE_LISTINGS,
     },
     {
       id: 'bookings',
       label: t('partner.nav.bookings'),
       href: `/${locale}/partner/bookings`,
       icon: <CalendarCheck aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.VIEW_BOOKINGS,
     },
     {
       id: 'calendar',
       label: t('partner.nav.calendar'),
       href: `/${locale}/partner/calendar`,
       icon: <CalendarRange aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
     },
-    // Step A6 (Partner Analytics Dashboard UI): discoverable only to a
-    // membership whose role grants VIEW_ANALYTICS (brief §5) — server
-    // remains the real authority (`PartnerAnalyticsService`'s own gate);
-    // this only keeps the nav from inviting a role that would 403.
-    ...(canViewAnalytics
-      ? [
-          {
-            id: 'analytics',
-            label: t('partner.nav.analytics'),
-            href: `/${locale}/partner/analytics`,
-            icon: <LineChart aria-hidden="true" focusable="false" />,
-          },
-        ]
-      : []),
+    {
+      id: 'analytics',
+      label: t('partner.nav.analytics'),
+      href: `/${locale}/partner/analytics`,
+      icon: <LineChart aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.VIEW_ANALYTICS,
+    },
     {
       id: 'connections',
       label: t('partner.nav.connections'),
       href: `/${locale}/partner/connections`,
       icon: <Plug aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.MANAGE_CONNECTIONS,
     },
     {
       id: 'profile',
@@ -146,8 +141,15 @@ export default function PartnerLayout() {
       label: t('partner.nav.aiUsage'),
       href: `/${locale}/partner/ai/usage`,
       icon: <Sparkles aria-hidden="true" focusable="false" />,
+      capability: PARTNER_CAPABILITIES.VIEW_FINANCES,
     },
-  ];
+  ]
+    .filter(
+      (item) =>
+        !item.capability ||
+        roleHasCapability(activePartner?.role, item.capability),
+    )
+    .map(({ capability, ...item }) => item);
 
   // The section owning the current page: the longest matching href, so a
   // nested route still highlights its parent item (`findActiveNavItemId`).
@@ -177,6 +179,7 @@ export default function PartnerLayout() {
             activePartner={activePartner}
             locale={locale}
           />
+          <PartnerCompanySwitcher />
           <Sidebar
             items={[{ id: 'partner', items: navItems }]}
             activeItemId={activeItemId}
@@ -186,7 +189,7 @@ export default function PartnerLayout() {
           />
         </div>
         <div className={styles.content}>
-          <Outlet />
+          <Outlet key={activePartner?.partner_id} />
         </div>
       </Container>
     </AppLayout>

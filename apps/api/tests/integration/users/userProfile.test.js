@@ -13,6 +13,7 @@ import app from '../../../src/app.js';
 import { closeMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 function uniqueEmail(prefix) {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
@@ -21,9 +22,12 @@ function uniqueEmail(prefix) {
 async function registerUser(prefix) {
   const email = uniqueEmail(prefix);
   const password = 'StrongPass!2024';
-  const res = await request(app)
-    .post('/api/v1/auth/register')
-    .send({ email, password, firstName: 'Test', lastName: prefix });
+  const res = await registerAccount(app, {
+    email,
+    password,
+    firstName: 'Test',
+    lastName: prefix,
+  });
   return {
     email,
     password,

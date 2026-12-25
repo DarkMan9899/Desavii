@@ -18,6 +18,7 @@ import {
   closeMysqlPool,
 } from '../../../src/infrastructure/database/mysqlPool.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
+import { createStorageProvider } from '../../../src/infrastructure/storage/createStorageProvider.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 
@@ -105,7 +106,7 @@ describe('POST /listings/:id/media — attach', () => {
     expect(res.body.data.moderation_status).toBe('PENDING');
   });
 
-  test('a non-owner cannot attach media (403)', async () => {
+  test('a non-owner cannot attach media (404)', async () => {
     const listingId = await createDraftListing();
 
     const res = await request(app)
@@ -114,7 +115,7 @@ describe('POST /listings/:id/media — attach', () => {
       .set('Content-Type', 'image/png')
       .send(ONE_PX_PNG);
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('rejects an unsupported content type', async () => {
@@ -401,7 +402,7 @@ describe('Step L3 — media upload security hardening', () => {
       .set('Content-Type', 'image/png')
       .send(await makeImage('png'));
     const filePath = path.resolve(
-      'uploads',
+      createStorageProvider().rootDir,
       attachRes.body.data.url.replace(/^\/uploads\//, ''),
     );
     await expect(fs.access(filePath)).resolves.toBeUndefined();

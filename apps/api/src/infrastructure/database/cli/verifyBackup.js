@@ -39,16 +39,10 @@ function parseArgs(argv) {
 async function main() {
   const { file } = parseArgs(process.argv.slice(2));
   const { default: config } = await import('../../../config/index.js');
+  const { connectionOptions } = await import('../connectionOptions.js');
 
   const scratchDatabase = `travelhub_backup_verify_${randomBytes(4).toString('hex')}`;
-  const connectionOpts = {
-    host: config.database.host,
-    port: config.database.port,
-    user: config.database.user,
-    password: config.database.password,
-  };
-
-  const adminConnection = await mysql.createConnection(connectionOpts);
+  const adminConnection = await mysql.createConnection(connectionOptions());
   try {
     log.info(
       { file, scratchDatabase },

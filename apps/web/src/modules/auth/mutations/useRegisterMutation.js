@@ -1,13 +1,13 @@
 /**
- * `useRegisterMutation` — wraps `AuthContext.register`, same rationale
- * as `useLoginMutation.js`.
+ * `useRegisterMutation` — asks for an account (Phase 1.8 closure). It opens
+ * no session: the account is created once the emailed link is confirmed
+ * (`useConfirmRegistrationMutation`).
  */
 
 import { useMutation } from '@tanstack/react-query';
-import { useAuth } from '../../../contexts/AuthContext.jsx';
+import { register } from '../../../api/auth.js';
 
 export function useRegisterMutation() {
-  const { register } = useAuth();
   return useMutation({ mutationFn: register });
 }
 

@@ -28,6 +28,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -65,9 +67,7 @@ function ensure(res, status) {
 }
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -77,7 +77,7 @@ const as = (principal, req) =>
 async function registerWithRole(prefix, roleCode) {
   const email = `${prefix}-${SUFFIX}@example.com`;
   const password = 'A1Security!2024';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'A1',
@@ -93,9 +93,9 @@ async function registerWithRole(prefix, roleCode) {
 
 async function registerApprovedPartner() {
   const email = `a1-other-vendor-${SUFFIX}@example.com`;
-  const registered = await request(app).post('/api/v1/auth/register').send({
+  const registered = await registerAccount(app, {
     email,
-    password: 'OtherVendor!2024',
+    password: 'OtherVendor!Fixture2024',
     firstName: 'Other',
     lastName: 'Vendor',
   });
@@ -588,12 +588,12 @@ describe('tenants and staff', () => {
   });
 
   test('another tenant cannot read readiness, the private preview, submit or edit', async () => {
-    expect((await readiness(draft.id, otherVendor)).status).toBe(403);
+    expect((await readiness(draft.id, otherVendor)).status).toBe(404);
     expect(
       (await as(otherVendor, request(app).get(`/api/v1/listings/${draft.id}`)))
         .status,
     ).toBe(404);
-    expect((await submit(draft.id, otherVendor)).status).toBe(403);
+    expect((await submit(draft.id, otherVendor)).status).toBe(404);
     expect(
       (
         await as(
@@ -601,14 +601,12 @@ describe('tenants and staff', () => {
           request(app).patch(`/api/v1/listings/${draft.id}`),
         ).send({ location: { cityId: cityIds.yerevan, ...POINT } })
       ).status,
-    ).toBe(403);
-    // A unit of a listing the caller can't see is 404 (existence is never
-    // revealed, `ListingService#getListing`); either way it is refused.
+    ).toBe(404);
     const unitEdit = await as(
       otherVendor,
       request(app).patch(`/api/v1/availability/units/${ids.unitId}`),
     ).send({ capacity: 9 });
-    expect([403, 404]).toContain(unitEdit.status);
+    expect(unitEdit.status).toBe(404);
     const [[unitRow]] = await pool.query(
       'SELECT capacity FROM bookable_units WHERE id = ?',
       [ids.unitId],
@@ -630,14 +628,14 @@ describe('tenants and staff', () => {
   });
 
   test.each([
-    ['a moderator', () => moderator],
-    ['support staff', () => support],
-    ['a customer', () => customer],
+    ['a moderator', () => moderator, 403],
+    ['support staff', () => support, 403],
+    ['a customer', () => customer, 404],
   ])(
     '%s cannot read readiness or submit for review',
-    async (_name, principal) => {
-      expect((await readiness(draft.id, principal())).status).toBe(403);
-      expect((await submit(draft.id, principal())).status).toBe(403);
+    async (_name, principal, status) => {
+      expect((await readiness(draft.id, principal())).status).toBe(status);
+      expect((await submit(draft.id, principal())).status).toBe(status);
     },
   );
 

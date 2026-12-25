@@ -58,8 +58,7 @@ import {
   updateFeatureFlagSchema,
 } from './validators/settingsValidators.js';
 import { validate } from '../../validation/validate.js';
-
-const ADMIN_AREA_ROLES = ['ADMIN', 'SUPER_ADMIN', 'MODERATOR', 'SUPPORT'];
+import { ADMIN_AREA_ROLES } from '../../core/domain/adminAreaRoles.js';
 
 export default function createAdminRoutes({
   adminController,

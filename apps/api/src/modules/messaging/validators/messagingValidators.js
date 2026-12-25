@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod';
+import { CONVERSATION_CONTEXT_TYPES } from '../../../core/domain/conversationContext.js';
 
 const passthroughQuery = z.object({}).passthrough();
 const passthroughParams = z.object({}).passthrough();
@@ -12,11 +13,35 @@ const passthroughParams = z.object({}).passthrough();
 export const createConversationSchema = z.object({
   params: passthroughParams,
   query: passthroughQuery,
-  body: z.object({
-    participantUserIds: z.array(z.number().int().positive()).min(1).max(20),
-    contextType: z.string().trim().max(50).optional(),
-    contextId: z.number().int().positive().optional(),
-  }),
+  // Phase 1.7: a context is either fully given or absent, and only a
+  // `listing` inquiry may omit the recipients — the server then chooses
+  // the company's owner (ConversationAccessPolicy).
+  body: z
+    .object({
+      participantUserIds: z
+        .array(z.number().int().positive())
+        .max(20)
+        .optional(),
+      contextType: z.enum(Object.values(CONVERSATION_CONTEXT_TYPES)).optional(),
+      contextId: z.number().int().positive().optional(),
+    })
+    .refine(
+      (body) =>
+        (body.contextType === undefined) === (body.contextId === undefined),
+      {
+        message: 'contextType and contextId go together.',
+        path: ['contextId'],
+      },
+    )
+    .refine(
+      (body) =>
+        body.contextType === CONVERSATION_CONTEXT_TYPES.LISTING ||
+        (body.participantUserIds?.length ?? 0) > 0,
+      {
+        message: 'At least one participant is required.',
+        path: ['participantUserIds'],
+      },
+    ),
 });
 
 export const listConversationsQuerySchema = z.object({
@@ -86,6 +111,15 @@ export const messageIdParamsSchema = z.object({
   params: z.object({
     id: z.coerce.number().int().positive(),
     messageId: z.coerce.number().int().positive(),
+  }),
+  query: passthroughQuery,
+  body: z.any(),
+});
+
+export const attachmentParamsSchema = z.object({
+  params: z.object({
+    id: z.coerce.number().int().positive(),
+    attachmentId: z.coerce.number().int().positive(),
   }),
   query: passthroughQuery,
   body: z.any(),

@@ -26,6 +26,7 @@ import {
   publishFixtureListing,
   setFixtureUnitPrices,
 } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -42,9 +43,7 @@ let categoryId;
 let listingId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 

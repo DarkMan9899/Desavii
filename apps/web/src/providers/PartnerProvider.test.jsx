@@ -1,4 +1,4 @@
-import { describe, test, expect, vi } from 'vitest';
+import { afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PartnerProvider from './PartnerProvider.jsx';
@@ -73,5 +73,72 @@ describe('PartnerProvider (apps/web/src/providers)', () => {
     );
     expect(screen.getByTestId('active-id')).toHaveTextContent('');
     expect(screen.getByTestId('active-name')).toHaveTextContent('');
+  });
+
+  describe('multi-company context (Phase 1.5)', () => {
+    const ALPHA = {
+      partner_id: 1,
+      slug: 'a',
+      display_name: 'Alpha',
+      role: 'OWNER',
+    };
+    const BETA = {
+      partner_id: 2,
+      slug: 'b',
+      display_name: 'Beta',
+      role: 'MANAGER',
+    };
+
+    afterEach(() => window.localStorage.clear());
+
+    test('a refresh keeps the company the user chose', async () => {
+      useAuth.mockReturnValue({
+        user: { id: 41 },
+        partnerships: [ALPHA, BETA],
+      });
+      const user = userEvent.setup();
+      const first = render(
+        <PartnerProvider>
+          <Consumer />
+        </PartnerProvider>,
+      );
+      await user.click(screen.getByRole('button', { name: 'Beta' }));
+      first.unmount();
+
+      render(
+        <PartnerProvider>
+          <Consumer />
+        </PartnerProvider>,
+      );
+      expect(screen.getByTestId('active-name')).toHaveTextContent('Beta');
+    });
+
+    test('a company removed since the last visit is not restored', () => {
+      window.localStorage.setItem('desavii:activeCompany:v1:partner:41', '2');
+      useAuth.mockReturnValue({ user: { id: 41 }, partnerships: [ALPHA] });
+      render(
+        <PartnerProvider>
+          <Consumer />
+        </PartnerProvider>,
+      );
+      expect(screen.getByTestId('active-id')).toHaveTextContent('1');
+    });
+
+    test('a stored id for a company the user never belonged to is ignored', () => {
+      window.localStorage.setItem('desavii:activeCompany:v1:partner:41', '777');
+      useAuth.mockReturnValue({
+        user: { id: 41 },
+        partnerships: [ALPHA, BETA],
+      });
+      render(
+        <PartnerProvider>
+          <Consumer />
+        </PartnerProvider>,
+      );
+      expect(screen.getByTestId('active-id')).toHaveTextContent('1');
+      expect(
+        window.localStorage.getItem('desavii:activeCompany:v1:partner:41'),
+      ).toBeNull();
+    });
   });
 });

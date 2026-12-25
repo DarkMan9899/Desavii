@@ -19,22 +19,9 @@
  */
 
 import { test, expect, resetRateLimits } from './fixtures.js';
-
-function uniqueEmail(prefix) {
-  return `${prefix}-${Date.now()}@example.com`;
-}
-
-async function registerNewUser(page, prefix) {
-  const email = uniqueEmail(prefix);
-  await page.goto('/en/auth/register');
-  await page.getByLabel('First name').fill('Test');
-  await page.getByLabel('Last name').fill('User');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel(/^Password/).fill('StrongPass!2024');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/en\/account$/);
-  return email;
-}
+import { NEW_ACCOUNT_PASSWORD, registerNewUser } from './accounts.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 async function logout(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();
@@ -43,15 +30,16 @@ async function logout(page) {
 }
 
 async function loginAsDevAdmin(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 
-async function login(page, email, password) {
-  await page.goto('/en/auth/login');
+async function login(page, email, password, workspace) {
+  await page.goto(loginPageReturningTo(workspace));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -91,7 +79,7 @@ test.describe('Partner company profile — happy path', () => {
     await resetRateLimits();
 
     // Back as the (now-approved) owner.
-    await login(page, ownerEmail, 'StrongPass!2024');
+    await login(page, ownerEmail, NEW_ACCOUNT_PASSWORD, /\/en\/partner$/);
     await expect(page).toHaveURL(/\/en\/partner$/);
     await page.getByRole('link', { name: 'Company profile' }).click();
     await expect(page).toHaveURL(/\/en\/partner\/profile$/);

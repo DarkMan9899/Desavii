@@ -9,7 +9,7 @@
  * Response shape matches API_SPECIFICATION.md §8-9 exactly.
  */
 
-import { AppError } from '../errors/AppError.js';
+import { AppError, NotFoundError } from '../errors/AppError.js';
 import config from '../config/index.js';
 import { createErrorTracker } from '../infrastructure/observability/createErrorTracker.js';
 
@@ -31,6 +31,10 @@ const errorTracker = createErrorTracker();
 // safely under.
 const PAYLOAD_TOO_LARGE_MESSAGE =
   'The uploaded file is larger than the maximum allowed size for this type of file.';
+
+// What a missing record and another company's record both answer (TD-078).
+// The specific message ("Booking not found.") stays in the log.
+const NOT_FOUND = new NotFoundError();
 
 // eslint-disable-next-line no-unused-vars
 export default function errorHandler(err, req, res, next) {
@@ -70,6 +74,8 @@ export default function errorHandler(err, req, res, next) {
   let message = 'An unexpected error occurred.';
   if (isPayloadTooLarge) {
     message = PAYLOAD_TOO_LARGE_MESSAGE;
+  } else if (code === NOT_FOUND.code) {
+    message = NOT_FOUND.message;
   } else if (isAppError || !config.isProduction) {
     message = err.message;
   }

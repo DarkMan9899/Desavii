@@ -22,6 +22,7 @@ import {
   clickNextMonthUntil,
   monthsFromToday,
 } from './calendarHelpers.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const WIDTHS = [390, 430, 768, 1024, 1280, 1440, 1920];
 const LOCALES = ['hy', 'en', 'ru'];
@@ -108,7 +109,7 @@ async function openPanel(page, width, ctaLabel) {
 }
 
 async function login(page, { email, password }, landing) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(landing));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();

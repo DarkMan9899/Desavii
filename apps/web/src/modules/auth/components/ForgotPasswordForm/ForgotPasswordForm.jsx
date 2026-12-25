@@ -18,6 +18,7 @@ import { Input } from '@desavii/ui/components/form-controls';
 import { Button } from '@desavii/ui/components/primitives';
 import { Alert } from '@desavii/ui/components/feedback-overlays';
 import { Stack } from '@desavii/ui/components/layout';
+import ApiErrorAlert from '../../../../components/ApiErrorAlert/ApiErrorAlert.jsx';
 import { useRequestPasswordResetMutation } from '../../mutations/useRequestPasswordResetMutation.js';
 
 export default function ForgotPasswordForm() {
@@ -29,6 +30,7 @@ export default function ForgotPasswordForm() {
   const {
     control,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm({ defaultValues: { email: '' } });
 
@@ -43,6 +45,8 @@ export default function ForgotPasswordForm() {
       // Surfaced below via the mutation's `error` state — a genuine
       // request failure (network/validation), never an
       // account-not-found signal, which this endpoint never produces.
+      // The submit button, disabled meanwhile, has lost the keyboard focus.
+      setFocus('email');
     }
   }
 
@@ -64,11 +68,7 @@ export default function ForgotPasswordForm() {
       <Stack gap="4">
         <p>{t('auth.forgotPassword.description')}</p>
 
-        {error && (
-          <Alert variant="danger">
-            {t('auth.forgotPassword.genericError')}
-          </Alert>
-        )}
+        <ApiErrorAlert error={error} />
 
         <Controller
           name="email"

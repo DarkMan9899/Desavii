@@ -1,19 +1,22 @@
 /**
  * RegisterPage — thin route-entry composing `AuthLayout` (route level)
- * with the `auth` module's real `RegisterForm`.
+ * with the `auth` module's `RegistrationFlow`. The form card is the
+ * page's `main` landmark (Phase 1.2, TD-005's registration part):
+ * `AuthLayout` itself has none yet.
  */
 
 import { useTranslation } from 'react-i18next';
-import { RegisterForm } from '../../modules/auth/index.js';
+import { RegistrationFlow } from '../../modules/auth/index.js';
 import styles from './AuthPages.module.scss';
 
 export default function RegisterPage() {
   const { t } = useTranslation();
 
   return (
-    <div className={styles.card}>
-      <h1 className={styles.title}>{t('auth.register.title')}</h1>
-      <RegisterForm />
-    </div>
+    <main className={styles.card}>
+      <RegistrationFlow headingClassName={styles.title}>
+        <h1 className={styles.title}>{t('auth.register.title')}</h1>
+      </RegistrationFlow>
+    </main>
   );
 }

@@ -1,0 +1,19 @@
+/** Addresses on the website that emails point to, in the recipient's language. */
+
+import config from '../../../config/index.js';
+
+export function siteUrl(locale, path = '') {
+  return `${config.webAppUrl}/${locale}${path && `/${path}`}`;
+}
+
+/** The booking page of whoever receives the email; `null` without an id. */
+export function bookingUrl(locale, bookingId, audience = 'account') {
+  return bookingId
+    ? siteUrl(locale, `${audience}/bookings/${bookingId}`)
+    : null;
+}
+
+/** A link on its own line, or nothing when there is nowhere to point to. */
+export function linkLine(label, url) {
+  return url ? `\n\n${label}\n${url}` : '';
+}

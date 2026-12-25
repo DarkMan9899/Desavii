@@ -833,6 +833,13 @@ implementation and the published contract can never silently drift apart.
 - Maximum size and allowed-type constraints per context (image vs. video,
   per-partner-tier limits) are configuration-driven (Chapter 18), not
   hardcoded per module.
+- **Public and private files (Phase 1.7, TD-077).** Public media (listing,
+  unit, company, blog and profile images) goes through
+  `createStorageProvider()`; private files (message attachments) through
+  `createPrivateStorageProvider()`. A private file has no public address:
+  its module streams it with `openReadStream(key)` after its Service has
+  authorized the reader. Local public folders are an allow-list
+  (`publicStorageFolders.js`), so a new folder is private until listed.
 
 ## 31. Image Processing Pipeline
 

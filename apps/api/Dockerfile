@@ -1,10 +1,12 @@
 # Desavii Armenia — apps/api production image.
 # Per BACKEND_ARCHITECTURE.md §7/§58: the application runs OUTSIDE Docker
 # during local development (nodemon, fast hot-reload against the Docker
-# Compose backing services); this Dockerfile is validated in CI
-# (.github/workflows/ci.yml) and used for staging/production deploys only.
+# Compose backing services); this Dockerfile is for staging/production
+# deploys only, and CI does not build it. Build it from the repository root:
+#   docker build -f apps/api/Dockerfile .
 
-FROM node:20-alpine AS base
+# The version in .nvmrc.
+FROM node:24.24.0-alpine AS base
 WORKDIR /app
 
 # Install dependencies for the whole workspace (npm workspaces need the
@@ -15,12 +17,16 @@ COPY apps/api/package.json apps/api/package.json
 COPY packages/config/package.json packages/config/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/types/package.json packages/types/package.json
-RUN npm ci --workspace apps/api --include-workspace-root
+# Production packages only. The root `prepare` script sets up git hooks with a
+# development package, so it is dropped here.
+RUN npm pkg delete scripts.prepare \
+  && npm ci --omit=dev --workspace apps/api --include-workspace-root
 
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
+# Everything npm installed: apps/api has a node_modules of its own only when a
+# version differs from the one at the root.
+COPY --from=deps /app ./
 COPY packages ./packages
 COPY apps/api ./apps/api
 

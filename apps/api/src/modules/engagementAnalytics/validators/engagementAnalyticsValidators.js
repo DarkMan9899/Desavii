@@ -73,7 +73,7 @@ const engagementEventSchema = z
       for (const field of fields) {
         if (event[field] === undefined) {
           ctx.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: 'custom',
             path: [field],
             message: `"${field}" is required for event "${event.eventName}".`,
           });

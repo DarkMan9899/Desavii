@@ -183,6 +183,29 @@ Panel all import from and configure differently (different permission
 scopes, different available actions), rather than each maintaining its own
 copy of, say, booking-detail rendering logic.
 
+**Two more workspaces were added later, on the same pattern:**
+
+| Workspace | Audience | Route root | Layout and guard |
+|---|---|---|---|
+| **Manager Workspace** | The global MANAGER role, for the companies assigned to that person | `/{locale}/manager/` | `ManagerLayout`, `RequireManager` |
+| **Marketing Workspace** | The roles in `MARKETING_AREA_ROLES` (blog posts) | `/{locale}/marketing/` | `MarketingLayout`, `RequireRole` |
+
+`src/routes/index.jsx` is the current list of routes; the tree in §4.2 is the
+original plan.
+
+**Moving between workspaces.** The account menu lists every workspace the
+signed-in person may open (`WorkspaceMenuSection`, which asks
+`resolveAvailableWorkspaces` in `src/utils/authDestinations.js`, the same rules
+the guards use). It appears only when there are at least two. Switching never
+changes the session or the person's rights: every guard and the API still
+decide for themselves.
+
+**The active company.** The Partner Dashboard always works for one company at a
+time (`PartnerContext`, `useActiveCompany`). A direct link to a listing of
+another of the person's companies switches to that company first
+(`AlignListingCompany`). The company comes from the listing the API returned,
+never from the address, and only when the person belongs to it.
+
 
 ## 3. Complete Folder Structure
 
@@ -521,6 +544,7 @@ explicitly declares as language alternates of one another.
 ├── /auth/                                 (AuthLayout)
 │   ├── /auth/login
 │   ├── /auth/register
+│   ├── /auth/verify-email                 Finish a registration from the emailed link
 │   ├── /auth/forgot-password
 │   └── /auth/reset-password
 │
@@ -630,9 +654,39 @@ applied at the route level:
   (`API_SPECIFICATION.md` §5's "Owner or `{permission}`" pattern) can only
   be resolved once the specific resource ID is loaded, so it is enforced
   at the **data-fetching layer** (Chapter 14): a query for
-  `/partner/listings/:id` that returns `403 FORBIDDEN` (the resource
-  belongs to a different partner) renders the 403 route from within the
+  `/partner/listings/:id` that returns `403 FORBIDDEN` (the action is not
+  allowed) or `404 NOT_FOUND` (the resource belongs to a different partner,
+  or does not exist: the API does not say which) is handled from within the
   page, not from the router.
+- **Access taken away during a session (Phase 1.7, TD-070).** Guards read
+  the session's roles, permissions and companies, so the tab re-reads them
+  (`GET /auth/me`) when the API refuses one of its requests (403, or 404:
+  to a removed member the company's records look missing); when
+  the tab is focused or visible again; on reconnect; and on navigation
+  (`providers/useAccessRevalidation.js`; the timing rules are in
+  `providers/accessRevalidationScheduler.js`). A refusal re-checks
+  immediately, or once 2 s have passed since the last check; the other
+  triggers re-check at most once every 15 s. If a role, permission or
+  company was lost, `providers/usePurgeOnAccessLoss.js` cancels in-flight
+  queries and resets the query cache, so nothing fetched under the old
+  access stays on screen. The guards then render "Access restricted". The
+  Manager company list (`ManagerProvider`) re-reads its assignments after
+  each re-check. Detection is prompt but not instant: an untouched tab
+  changes on its next trigger. The API always enforces the revocation on
+  the next request.
+- **A public page opened before the session is back.** Public pages do not
+  wait for the session, so their first requests may go out as a visitor's.
+  If one is refused (401, 403 or 404), `api/client.js` waits until the
+  session is restored (`api/sessionRestoration.js`) and asks once more with
+  it. The page stays in its loading state meanwhile: the owner of a listing
+  that is not public yet sees its preview, never "Page not found".
+- **Malformed record ids (Phase 1.7).** In the signed-in workspaces every
+  `:id` / `:somethingId` route parameter is a positive integer.
+  `guards/RequireValidRouteIds.jsx` sits inside each workspace's auth and
+  role guards and shows the 404 page for anything else, so such a URL
+  never leaves a page loading forever. A user without access still gets
+  the login or "Access restricted" page first. It is not used on the
+  public site, where `/listings/:id` also accepts a slug.
 
 ### 4.5 404, 403, and 500 Handling
 
@@ -1046,6 +1100,12 @@ endpoint file — no module ever creates its own Axios instance or calls
   security rationale) — the interceptor reads it from a module-level
   variable maintained by the Authentication Architecture (Chapter 11),
   never from `localStorage`.
+- **Private files (Phase 1.7, TD-077):** an `<img src>` or a plain link
+  cannot carry the token, so a private file (a message attachment) is
+  requested as a blob through the same client and shown from an object URL
+  that is released when its component goes away (`useObjectUrl`). An error
+  body that arrives as a blob is parsed first, so an expired session is
+  renewed and retried exactly as for JSON requests.
 
 ### 10.3 Refresh Token Rotation and Concurrent Refresh Protection
 
@@ -1071,6 +1131,14 @@ endpoint file — no module ever creates its own Axios instance or calls
 - A request is retried **at most once** after a refresh — a request that
   fails with 401 again immediately after a successful refresh is treated
   as a genuine auth failure, not looped indefinitely.
+- **A renewal outlives its page (TD-101).** The API retires the old token
+  when it answers, so a reload that cut the request off used to leave the
+  browser with a retired token, and the next page load signed the person
+  out as if the token had been stolen. `api/sessionRefresh.js` therefore
+  sends renewals with `fetch`'s `keepalive`, and notes when one starts. A
+  page that finds the note of an abandoned renewal gives its answer up to
+  three seconds to arrive before it sends the cookie itself. The API's
+  single-use rule and reuse detection are unchanged.
 
 ### 10.4 Locale, Currency, and Timezone Headers
 
@@ -1206,6 +1274,24 @@ distinguish "not logged in" from "still checking"), `login()`,
   34.1's decision, populates `AuthContext`, and redirects to the
   originally-intended route (captured by `RequireAuth`, Chapter 12) or
   the default post-login destination for that role.
+- **Second factor (Phase 1.8).** `login()` resolves to `{ challenge }`.
+  Without one the session is open; with one the login page
+  (`modules/auth` `SignInFlow`) continues with the code
+  (`verifyTwoFactor()`) or, for a role that must have a second factor, with
+  setting it up (`confirmTwoFactorEnrollment()`). `AuthContext` stays signed
+  out until that succeeds, so the return target of the login page is
+  followed only after the complete login. The challenge lives in component
+  state: reloading the page starts again from the password.
+- **Registration (Phase 1.8).** Sending the form does not sign anyone in:
+  `RegistrationFlow` shows "Check your email", worded the same for every
+  address. The emailed link opens `/auth/verify-email`, where the password
+  is asked for once and `confirmRegistration()` opens the session. The
+  return target is kept in `utils/registrationReturn.js` for this browser
+  only; a link opened on another device leads to the account page.
+- **Unconfirmed address.** `user.isEmailVerified` is false only for accounts
+  made before Phase 1.8. `EmailVerificationNotice` offers the link where a
+  confirmed address is needed (listing reservation, partner application,
+  profile); the API decides, the notice only explains.
 - `logout()` calls `POST /auth/logout`, clears the in-memory access
   token and `AuthContext` state, clears any client-persisted non-token
   state that should not survive a session boundary (Chapter 13's
@@ -1224,6 +1310,21 @@ older environments) synchronizes logout across browser tabs: logging out
 in one tab immediately clears `AuthContext` and redirects in every other
 open tab of the same browser, preventing a stale "still logged in" tab
 from issuing requests with a session the user believes has ended.
+
+### 11.5 Session Notices and Unconfirmed Sign-Outs
+
+- `sessionNotice` in `AuthContext` says why someone who did not sign out is
+  on the login page: the session ended, the server could not be reached, or
+  another tab signed out.
+- A sign-out always ends the session in this browser. From the click until
+  the server confirms it, `localStorage` holds a marker (no credential)
+  that keeps the session from being restored. If the server could not be
+  reached the person is told so, and the sign-out is sent again when the app
+  starts, the browser is back online or the window gets focus. While the
+  browser stays closed or offline the session remains valid on the server
+  until it expires; it can be ended from another device in the settings.
+- Requests that read or replace the refresh cookie run one at a time across
+  tabs: Web Locks, or a `localStorage` lease where they are missing.
 
 ## 12. Authorization and Route Guards
 
@@ -2509,6 +2610,11 @@ locale customers, for example, is visible rather than averaged away.
 
 - **Build tool:** Vite, for fast development builds and native support
   for the route-based code-splitting strategy (Chapter 4.3).
+- **Browser support:** set explicitly by `BROWSER_TARGETS` in
+  `apps/web/vite.config.js`, so a Vite upgrade cannot narrow it.
+- **Re-export files:** an `index.js` under `apps/web/src` may only
+  re-export or declare constants. The build treats these files as free of
+  side effects, so code that must run on import belongs elsewhere.
 - **CI pipeline, per pull request:** lint (Chapter 39) → type/PropTypes
   check → unit + component tests (Chapter 35) → bundle-size budget check
   (Chapter 32.1) → Lighthouse CI (Chapter 32.5) → accessibility scan

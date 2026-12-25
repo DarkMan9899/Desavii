@@ -19,6 +19,7 @@
  */
 
 import { test, expect, request as playwrightRequest } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
@@ -143,7 +144,7 @@ async function loginAsCustomer(page) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [CURRENCY_PREFERENCE_KEY, 'AMD'],
   );
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/account'));
   await page.getByLabel('Email').fill(CUSTOMER.email);
   await page.getByLabel(/^Password/).fill(CUSTOMER.password);
   await page.getByRole('button', { name: 'Log in' }).click();

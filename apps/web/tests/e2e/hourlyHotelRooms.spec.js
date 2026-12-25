@@ -30,10 +30,11 @@ import {
   request as playwrightRequest,
 } from './fixtures.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const PUBLICATION_PERIOD_DAYS = 90;
 const CUSTOMER = {
   email: 'customer@travelhub.dev',
@@ -103,14 +104,6 @@ async function pickDay(page, isoDate) {
       name: new RegExp(`^${accessibleDayName(isoDate)}`),
     })
     .click();
-}
-
-async function apiToken(credentials) {
-  const ctx = await playwrightRequest.newContext({ baseURL: API_BASE });
-  const res = await ctx.post('auth/login', { data: credentials });
-  const token = (await res.json()).data.access_token;
-  await ctx.dispose();
-  return token;
 }
 
 async function apiCall(method, path, token, body) {
@@ -218,7 +211,7 @@ async function login(page, credentials, expectedUrlPattern) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [CURRENCY_PREFERENCE_KEY, 'AMD'],
   );
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -283,9 +276,12 @@ test.describe('Step L6.3B — optional hourly hotel room booking', () => {
   let hourlyBookingId;
 
   test.beforeAll(async () => {
-    vendorToken = await apiToken(VENDOR);
-    customerToken = await apiToken(CUSTOMER);
-    hotel = await createThrowawayHotel(vendorToken, await apiToken(ADMIN));
+    vendorToken = await apiAccessToken(VENDOR);
+    customerToken = await apiAccessToken(CUSTOMER);
+    hotel = await createThrowawayHotel(
+      vendorToken,
+      await apiAccessToken(ADMIN),
+    );
   });
 
   test.afterAll(async () => {
