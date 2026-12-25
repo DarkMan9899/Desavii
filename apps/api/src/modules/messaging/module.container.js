@@ -14,6 +14,7 @@ import { MySqlMessageRepository } from './repositories/mysqlMessageRepository.js
 import { MySqlMessageReactionRepository } from './repositories/mysqlMessageReactionRepository.js';
 import { MySqlMessageAttachmentRepository } from './repositories/mysqlMessageAttachmentRepository.js';
 import { ConversationService } from './services/conversationService.js';
+import { ConversationAccessPolicy } from './services/conversationAccessPolicy.js';
 import { MessageService } from './services/messageService.js';
 import { MessageReactionService } from './services/messageReactionService.js';
 import { MessageAttachmentService } from './services/messageAttachmentService.js';
@@ -21,23 +22,38 @@ import { TypingIndicatorService } from './services/typingIndicatorService.js';
 import { createConversationController } from './controllers/conversationController.js';
 import { createMessageController } from './controllers/messageController.js';
 import { createTypingController } from './controllers/typingController.js';
-import { createStorageProvider } from '../../infrastructure/storage/createStorageProvider.js';
+import { createPrivateStorageProvider } from '../../infrastructure/storage/createStorageProvider.js';
 
 export default function createMessagingContainer({
   permissionResolver,
   auditLogger,
   eventBus,
+  bookingService,
+  listingService,
+  partnerService,
+  userService,
 }) {
   const conversationRepository = new MySqlConversationRepository();
   const messageRepository = new MySqlMessageRepository();
   const messageReactionRepository = new MySqlMessageReactionRepository();
   const messageAttachmentRepository = new MySqlMessageAttachmentRepository();
-  const storageProvider = createStorageProvider();
+  const storageProvider = createPrivateStorageProvider();
 
+  // Phase 1.7: who may start a conversation with whom — reads other
+  // modules only through their public Service interfaces.
+  const conversationAccessPolicy = new ConversationAccessPolicy({
+    bookingService,
+    listingService,
+    partnerService,
+    userService,
+    permissionResolver,
+    conversationRepository,
+  });
   const conversationService = new ConversationService({
     conversationRepository,
     permissionResolver,
     auditLogger,
+    accessPolicy: conversationAccessPolicy,
     eventBus,
   });
 

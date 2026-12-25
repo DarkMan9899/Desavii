@@ -20,6 +20,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import Redis from 'ioredis';
 import { test, expect, request as playwrightRequest } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, passSecondFactor } from './secondFactor.js';
 
 // See accessibility.spec.js's identical `test.use()` for why: every
 // packages/ui overlay/transition implements `reduced-motion-safe`, and
@@ -39,7 +41,6 @@ const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
 };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 
 const SLUGS = {
   hotel: 'demo-vendor-boutique-yerevan-hotel',
@@ -114,10 +115,11 @@ test.beforeEach(async () => {
 
 async function login(page, { email, password }, expectedUrlPattern) {
   await flushRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).toHaveURL(expectedUrlPattern);
 }
 
@@ -365,10 +367,12 @@ test.describe('Phase 17 accessibility — Customer-facing availability UI', () =
     // guide's only unit for a specific future date via a real API call
     // while the customer's page is already loaded, then submit anyway to
     // trigger the real conflict toast this scan targets.
+    // `inventory.spec.js` books this guide from day 155 on and keeps some of
+    // those bookings, so this test stays before them.
     const iso = (() => {
       const d = new Date();
       d.setHours(12, 0, 0, 0);
-      d.setDate(d.getDate() + 175 + (Date.now() % 20));
+      d.setDate(d.getDate() + 130 + (Date.now() % 20));
       return d.toISOString().slice(0, 10);
     })();
     const guideListingId = await resolveListingId(SLUGS.guide);
@@ -410,8 +414,9 @@ test.describe('Phase 17 accessibility — Customer-facing availability UI', () =
     const unitsRes = await loginCtx.get(`availability/${guideListingId}/units`);
     const unitsBody = await unitsRes.json();
     const guideUnitId = unitsBody.data[0].id;
-    await loginCtx.post('availability/external-reservations', {
-      headers: { Authorization: `Bearer ${vendorToken}` },
+    const headers = { Authorization: `Bearer ${vendorToken}` };
+    const reserved = await loginCtx.post('availability/external-reservations', {
+      headers,
       data: {
         unitId: guideUnitId,
         dateFrom: iso,
@@ -421,16 +426,25 @@ test.describe('Phase 17 accessibility — Customer-facing availability UI', () =
         guestName: 'Accessibility-scan conflict trigger',
       },
     });
-    await loginCtx.dispose();
+    expect(reserved.status(), await reserved.text()).toBe(201);
 
-    await page.getByRole('button', { name: BOOK_CTA_PATTERN }).click();
-    await expect(
-      page.getByText(
-        'These dates are no longer available. Please choose different dates.',
-      ),
-    ).toBeVisible({ timeout: 10_000 });
+    try {
+      await page.getByRole('button', { name: BOOK_CTA_PATTERN }).click();
+      await expect(
+        page.getByText(
+          'These dates are no longer available. Please choose different dates.',
+        ),
+      ).toBeVisible({ timeout: 10_000 });
 
-    const violations = await seriousOrCriticalViolations(page);
-    expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+      const violations = await seriousOrCriticalViolations(page);
+      expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+    } finally {
+      // Free the day again, so that a second run can book it.
+      const { id } = (await reserved.json()).data;
+      await loginCtx.delete(`availability/external-reservations/${id}`, {
+        headers,
+      });
+      await loginCtx.dispose();
+    }
   });
 });

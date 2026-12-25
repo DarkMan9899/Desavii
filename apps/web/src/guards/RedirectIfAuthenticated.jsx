@@ -5,19 +5,28 @@
  * signed-in user is sent where those screens would have sent them after
  * success, instead of being offered a second account:
  *
- *  - `destination="home"` (login, customer registration): a safe
- *    `?redirect=` if present, else the role-aware home
+ *  - `destination="login"` (login): the page that sent them here when it
+ *    is safe and they may open it, otherwise the public homepage
+ *    (`resolvePostLoginPath`, D07). This is also the ONE navigation after a
+ *    successful login: `LoginForm` only signs in, and the session it
+ *    hydrates re-renders this guard, so the user is moved exactly once,
+ *    with the freshly loaded roles and partner memberships.
+ *  - `destination="home"` (customer registration): the page that sent them
+ *    here when it is safe and they may open it, else the role-aware home
  *    (`resolvePostAuthPath`).
  *  - `destination="partnerStart"` (partner registration): the Partner
  *    "Start" target for this user — their partner workspace, or the
  *    partner application with the account they already have
  *    (`resolvePartnerStartPath`).
  *
- * The forms navigate to the same place themselves after a successful
- * submit (both read `authDestinations.js`), so whichever runs first the
- * user ends up on one destination. Renders `PageLoader` while the session
- * is still restoring, like `RequireAuth`, so a signed-in user reloading a
- * deep link never sees the form flash first.
+ *  - `destination="confirmed"` (the link in the registration email): where
+ *    the registration started from (`utils/registrationReturn.js`), under
+ *    the same rule as `home`. Like login, this is the one navigation after
+ *    the account is confirmed (Phase 1.8 closure).
+ *
+ * Renders `PageLoader` while the session is still restoring, like
+ * `RequireAuth`, so a signed-in user reloading a deep link never sees the
+ * form flash first.
  */
 
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
@@ -27,9 +36,17 @@ import PageLoader from '../components/PageLoader/PageLoader.jsx';
 import {
   resolvePartnerStartPath,
   resolvePostAuthPath,
+  resolvePostLoginPath,
 } from '../utils/authDestinations.js';
+import { getRegistrationReturn } from '../utils/registrationReturn.js';
 
-const DESTINATIONS = ['home', 'partnerStart'];
+const DESTINATIONS = ['home', 'login', 'partnerStart', 'confirmed'];
+
+const RESOLVERS = {
+  home: resolvePostAuthPath,
+  login: resolvePostLoginPath,
+  confirmed: resolvePostAuthPath,
+};
 
 export default function RedirectIfAuthenticated({
   destination = 'home',
@@ -47,8 +64,11 @@ export default function RedirectIfAuthenticated({
     const to =
       destination === 'partnerStart'
         ? resolvePartnerStartPath({ isAuthenticated, partnerships, locale })
-        : resolvePostAuthPath({
-            redirect: searchParams.get('redirect'),
+        : RESOLVERS[destination]({
+            redirect:
+              destination === 'confirmed'
+                ? getRegistrationReturn()
+                : searchParams.get('redirect'),
             roles,
             partnerships,
             locale,

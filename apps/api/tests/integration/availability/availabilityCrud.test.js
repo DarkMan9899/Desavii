@@ -26,6 +26,7 @@ import { addIsoDays } from '../helpers/isoDates.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
 
 let pool;
 let vendor;
@@ -37,9 +38,7 @@ let listingId;
 let unitId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -186,12 +185,12 @@ describe('POST /availability/units — inventory-agnostic unit registration', ()
     expect(res.status).toBe(404);
   });
 
-  test('a non-owner without listing.update is rejected with 403', async () => {
+  test('a non-owner without listing.update is rejected with 404', async () => {
     const res = await request(app)
       .post('/api/v1/availability/units')
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ listingId, bookableUnitType: 'HOTEL_ROOM' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an admin can register via the listing.moderate permission fallback', async () => {
@@ -402,12 +401,12 @@ describe('PATCH /availability/units/:id — edit an existing unit (P2.2A)', () =
     expect(res.status).toBe(422);
   });
 
-  test('a non-owner cannot update it (403)', async () => {
+  test('a non-owner cannot update it (404)', async () => {
     const res = await request(app)
       .patch(`/api/v1/availability/units/${editableUnitId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ maxGuests: 9 });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a nonexistent unit id 404s', async () => {
@@ -551,11 +550,11 @@ describe('GET /availability/units — management list', () => {
     expect(res.body.data.length).toBeGreaterThan(0);
   });
 
-  test('a non-owner cannot list them (403)', async () => {
+  test('a non-owner cannot list them (404)', async () => {
     const res = await request(app)
       .get(`/api/v1/availability/units?listingId=${listingId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -572,7 +571,7 @@ describe('DELETE /availability/units/:id — retire a unit', () => {
     expect(res.status).toBe(200);
   });
 
-  test('a non-owner cannot retire it (403)', async () => {
+  test('a non-owner cannot retire it (404)', async () => {
     const idToRetire = await registerUnit(
       listingId,
       'HOTEL_ROOM',
@@ -581,7 +580,7 @@ describe('DELETE /availability/units/:id — retire a unit', () => {
     const res = await request(app)
       .delete(`/api/v1/availability/units/${idToRetire}`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a nonexistent unit id 404s', async () => {
@@ -659,12 +658,12 @@ describe('POST /availability — set calendar range (consumes an existing unitId
     expect(res.status).toBe(404);
   });
 
-  test('a non-owner without listing.update is rejected with 403', async () => {
+  test('a non-owner without listing.update is rejected with 404', async () => {
     const res = await request(app)
       .post('/api/v1/availability')
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ unitId, dateFrom: '2026-12-20', dateTo: '2026-12-20' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an admin can write via the listing.moderate permission fallback', async () => {
@@ -713,12 +712,12 @@ describe('PATCH/DELETE /availability/:id — single calendar entry', () => {
     expect(res.status).toBe(422);
   });
 
-  test('a non-owner cannot update (403)', async () => {
+  test('a non-owner cannot update (404)', async () => {
     const res = await request(app)
       .patch(`/api/v1/availability/${entryId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ status: 'AVAILABLE' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a nonexistent entry id 404s', async () => {
@@ -801,12 +800,12 @@ describe('POST/PATCH/DELETE /availability/blackouts — complementary veto layer
     expect(res.body.error.code).toBe('OVERLAPPING_RANGE');
   });
 
-  test('a non-owner cannot create a blackout (403)', async () => {
+  test('a non-owner cannot create a blackout (404)', async () => {
     const res = await request(app)
       .post('/api/v1/availability/blackouts')
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ listingId, dateFrom: '2026-06-01', dateTo: '2026-06-02' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('the owner can update and then delete a blackout range', async () => {

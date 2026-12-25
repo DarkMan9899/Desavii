@@ -10,12 +10,13 @@ import { useManagerContext } from '../../contexts/ManagerContext.jsx';
 
 export default function ManagerListingWizardPage() {
   const { locale } = useParams();
-  const { companies } = useManagerContext();
+  const { companies, activeCompanyId } = useManagerContext();
   // After publishing, a manager returns to their own listings, never the
   // partner workspace they have no access to.
   return (
     <PartnerListingWizard
       partnerships={companies}
+      defaultPartnerId={activeCompanyId}
       exitPath={`/${locale}/manager/listings`}
     />
   );

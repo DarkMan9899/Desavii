@@ -20,6 +20,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
@@ -28,9 +30,7 @@ let pool;
 let vendorUserId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -58,9 +58,9 @@ beforeAll(async () => {
   // No dev account is seeded with SUPPORT — assign it directly to a
   // throwaway registered user, same pattern `005_dev_accounts.js`'s
   // `assignRole` uses.
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'support.agent@example.com',
-    password: 'SupportAgent!2024',
+    password: 'SupportAgent!Fixture2024',
     firstName: 'Support',
     lastName: 'Agent',
   });
@@ -69,7 +69,10 @@ beforeAll(async () => {
      SELECT id, ? FROM roles WHERE code = 'SUPPORT'`,
     [registerRes.body.data.user.id],
   );
-  support = await login('support.agent@example.com', 'SupportAgent!2024');
+  support = await login(
+    'support.agent@example.com',
+    'SupportAgent!Fixture2024',
+  );
 }, 60_000);
 
 afterAll(async () => {

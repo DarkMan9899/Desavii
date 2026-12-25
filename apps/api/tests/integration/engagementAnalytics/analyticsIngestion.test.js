@@ -13,6 +13,7 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { v4 as uuid } from 'uuid';
+import { signIn } from '../helpers/signIn.js';
 
 let publishFixtureListing;
 let app;
@@ -38,9 +39,7 @@ const ONE_PX_PNG = Buffer.from(
 );
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 

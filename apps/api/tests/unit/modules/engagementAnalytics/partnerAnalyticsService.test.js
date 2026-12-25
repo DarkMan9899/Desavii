@@ -13,6 +13,8 @@ jest.unstable_mockModule(
     isPartnerOwner: (...args) => isPartnerOwnerMock(...args),
     getPartnerEmployeeRoleCode: (...args) =>
       getPartnerEmployeeRoleCodeMock(...args),
+    // Phase 1.7: the shared company resolver also imports this listing.
+    listActivePartnerIdsForUser: async () => [],
   }),
 );
 
@@ -113,7 +115,18 @@ describe('PartnerAnalyticsService — workspace/capability access (brief §4/§2
     expect(getPartnerEmployeeRoleCodeMock).not.toHaveBeenCalled();
   });
 
-  test('a role granted VIEW_ANALYTICS (ANALYTICS_VIEWER) passes', async () => {
+  test('a role granted VIEW_ANALYTICS (company MANAGER) passes', async () => {
+    isPartnerOwnerMock = jest.fn().mockResolvedValue(false);
+    getPartnerEmployeeRoleCodeMock = jest.fn().mockResolvedValue('MANAGER');
+    const { service } = buildServices();
+    await expect(
+      service.getOverview(PRINCIPAL, { partnerId: 7, rangeDays: 30 }),
+    ).resolves.toBeDefined();
+  });
+
+  // Phase 1.4 owner decision: ANALYTICS_VIEWER is an Employee under D24,
+  // and Employees are not granted analytics.
+  test('ANALYTICS_VIEWER (an Employee under D24) is rejected with AuthorizationError', async () => {
     isPartnerOwnerMock = jest.fn().mockResolvedValue(false);
     getPartnerEmployeeRoleCodeMock = jest
       .fn()
@@ -121,7 +134,7 @@ describe('PartnerAnalyticsService — workspace/capability access (brief §4/§2
     const { service } = buildServices();
     await expect(
       service.getOverview(PRINCIPAL, { partnerId: 7, rangeDays: 30 }),
-    ).resolves.toBeDefined();
+    ).rejects.toBeInstanceOf(AuthorizationError);
   });
 
   test('a role WITHOUT VIEW_ANALYTICS (EDITOR) is rejected with AuthorizationError', async () => {
@@ -133,13 +146,13 @@ describe('PartnerAnalyticsService — workspace/capability access (brief §4/§2
     ).rejects.toBeInstanceOf(AuthorizationError);
   });
 
-  test('no partner_employees membership at all is rejected', async () => {
+  test('no partner_employees membership at all is answered like a missing company', async () => {
     isPartnerOwnerMock = jest.fn().mockResolvedValue(false);
     getPartnerEmployeeRoleCodeMock = jest.fn().mockResolvedValue(null);
     const { service } = buildServices();
     await expect(
       service.getOverview(PRINCIPAL, { partnerId: 7, rangeDays: 30 }),
-    ).rejects.toBeInstanceOf(AuthorizationError);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   test('listPromotions goes through the same access gate as every other method (Step A6.1)', async () => {

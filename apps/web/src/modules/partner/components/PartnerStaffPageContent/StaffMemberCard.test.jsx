@@ -2,13 +2,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import StaffMemberCard from './StaffMemberCard.jsx';
-
-const ASSIGNABLE_ROLES = [
-  'MANAGER',
-  'BOOKING_MANAGER',
-  'EDITOR',
-  'ANALYTICS_VIEWER',
-];
+import { ASSIGNABLE_STAFF_ROLES as ASSIGNABLE_ROLES } from '../../constants/staffRoles.js';
 
 function staff(overrides) {
   return {
@@ -78,7 +72,8 @@ describe('StaffMemberCard (apps/web/src/modules/partner)', () => {
       screen.queryByRole('combobox', { name: 'Դեր' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Editor')).not.toBeInTheDocument();
-    expect(screen.getByText('Խմբագիր')).toBeInTheDocument();
+    // Phase 1.4 (D24): a legacy EDITOR member is an Employee.
+    expect(screen.getByText('Աշխատակից')).toBeInTheDocument();
   });
 
   test('an unmapped role code falls back to the raw role_name rather than rendering nothing', () => {
@@ -94,4 +89,30 @@ describe('StaffMemberCard (apps/web/src/modules/partner)', () => {
 
     expect(screen.getByText('Future Role')).toBeInTheDocument();
   });
+
+  // Phase 1.4 (D24): an Owner assigns only Manager or Employee, and a legacy
+  // EDITOR/ANALYTICS_VIEWER member is shown as the Employee they now are.
+  test.each(['EDITOR', 'ANALYTICS_VIEWER', 'BOOKING_MANAGER'])(
+    'a %s member is offered as Employee, with only Manager and Employee to choose from',
+    async (role) => {
+      const user = userEvent.setup();
+      render(
+        <StaffMemberCard
+          staff={staff({ role })}
+          assignableRoles={ASSIGNABLE_ROLES}
+          canManage
+          onRoleChange={vi.fn()}
+          onRemove={vi.fn()}
+        />,
+      );
+
+      const select = screen.getByRole('combobox', { name: 'Դեր' });
+      expect(select).toHaveTextContent('Աշխատակից');
+      await user.click(select);
+      const options = screen
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+      expect(options).toEqual(['Ղեկավար', 'Աշխատակից']);
+    },
+  );
 });

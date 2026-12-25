@@ -10,6 +10,8 @@ import { getNotificationCopy } from './notificationCopy.js';
 // leaking its raw code — this list is what catches the gap early.
 const KNOWN_EVENT_TYPES = [
   'booking.created',
+  'booking.requested',
+  'booking.expired',
   'booking.confirmed',
   'booking.rejected',
   'booking.cancelled',

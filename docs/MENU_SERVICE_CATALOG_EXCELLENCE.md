@@ -201,8 +201,8 @@ countable items go up to the partner's own limit.
 
 ## 10. Email notification behaviour
 
-- `booking.created` (to the partner) and `booking.confirmed` (to the
-  customer) append the requested dishes / extras: quantity × title (basis),
+- `booking.created` (to the partner), `booking.requested` and
+  `booking.confirmed` (both to the customer) append the requested dishes / extras: quantity × title (basis),
   line total and currency, then "Payable at the venue and subject to the
   partner's confirmation. Nothing was charged online." — HY/EN/RU.
 - Payload carries titles, quantities, amounts only — no guest names, contact

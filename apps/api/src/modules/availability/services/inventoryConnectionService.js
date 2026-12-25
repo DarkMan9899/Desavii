@@ -19,14 +19,8 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../../errors/AppError.js';
-import {
-  isPartnerOwner,
-  getPartnerEmployeeRoleCode,
-} from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import {
-  roleHasCapability,
-  PARTNER_CAPABILITIES,
-} from '../../../core/domain/partnerCapabilities.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
@@ -101,23 +95,13 @@ export class InventoryConnectionService {
   }
 
   async #assertCapability(principal, partnerId, capability, adminPermission) {
-    if (!principal) throw new AuthenticationError();
-    if (await isPartnerOwner(principal.userId, partnerId)) return;
-    const roleCode = await getPartnerEmployeeRoleCode(
-      principal.userId,
+    await assertCompanyCapabilityOrPermission({
+      principal,
       partnerId,
-    );
-    if (roleHasCapability(roleCode, capability)) return;
-    if (
-      adminPermission &&
-      (await this.#permissionResolver.hasPermission(
-        principal.roles,
-        adminPermission,
-      ))
-    ) {
-      return;
-    }
-    throw new AuthorizationError();
+      capability,
+      permissionKey: adminPermission,
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   async #loadConnectionForCapability(
@@ -297,7 +281,7 @@ export class InventoryConnectionService {
       unit.listingId,
     );
     if (unitListing.partnerId !== connection.partnerId) {
-      throw new AuthorizationError();
+      throw new NotFoundError('Bookable unit not found.');
     }
     return this.#inventoryConnectionRepository.upsertMapping({
       connectionId: connection.id,

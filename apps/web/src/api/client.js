@@ -15,10 +15,14 @@ import axios from 'axios';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from '../translations/i18n.js';
 import {
   getAccessToken,
+  getSessionEpoch,
   setAccessToken,
   clearAccessToken,
 } from './tokenStore.js';
-import { emitSessionExpired } from './authEvents.js';
+import { emitSessionExpired, emitAccessDenied } from './authEvents.js';
+import { withRefreshLock } from './refreshLock.js';
+import { sendSessionRefresh } from './sessionRefresh.js';
+import { whenSessionRestored } from './sessionRestoration.js';
 import { normalizeError } from './ApiError.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -54,6 +58,12 @@ apiClient.interceptors.request.use((requestConfig) => {
   if (accessToken) {
     requestConfig.headers.Authorization = `Bearer ${accessToken}`;
   }
+  // Phase 1.3: which session sent this request. Only a request that went
+  // out WITH a token, under the session that is still current, may trigger
+  // a refresh — a request sent after logout (no token) or under a session
+  // that has since ended is a genuine "not signed in", not an expiry.
+  requestConfig.sessionEpoch = getSessionEpoch();
+  requestConfig.sentWithToken = Boolean(accessToken);
 
   return requestConfig;
 });
@@ -65,22 +75,68 @@ apiClient.interceptors.request.use((requestConfig) => {
 // token's single-use rotation).
 let refreshPromise = null;
 
+const HTTP_UNAUTHORIZED = 401;
+// Both can mean that access was taken away: a company's staff are told an
+// action is not allowed (403), but someone who no longer belongs to it gets
+// the answer a missing record gets (404, TD-078).
+const REFUSED_STATUSES = new Set([403, 404]);
+
+// Endpoints with nothing to renew: the public ones carry no session, and
+// `/auth/logout` is authorized by the refresh cookie itself (Phase 1.8) — it
+// also holds the refresh lock, which a renewal would wait for. The other
+// protected ones (`/auth/logout-all`, `/auth/me`) are renewed like any
+// other request.
+const NEVER_RENEWED_PATHS = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/register/resend',
+  '/auth/register/confirm',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/password-reset/request',
+  '/auth/password-reset/confirm',
+  '/auth/two-factor/verify',
+  '/auth/two-factor/enrollment/start',
+  '/auth/two-factor/enrollment/confirm',
+]);
+
+/** Thrown when a refresh completes after the session it served has ended. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super('The session ended while it was being refreshed.');
+    this.name = 'SessionEndedError';
+  }
+}
+
 function refreshAccessToken() {
   if (!refreshPromise) {
-    refreshPromise = axios
-      .post(
-        `${API_BASE_URL}/auth/refresh`,
-        {},
-        { withCredentials: true, headers: { 'X-Client': 'web' } },
-      )
+    const epoch = getSessionEpoch();
+    refreshPromise = withRefreshLock(() =>
+      sendSessionRefresh((config) =>
+        axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          {},
+          {
+            ...config,
+            withCredentials: true,
+            headers: { 'X-Client': 'web' },
+          },
+        ),
+      ),
+    )
       .then((response) => {
         const token = response.data.data.access_token;
-        setAccessToken(token);
+        if (!setAccessToken(token, epoch)) throw new SessionEndedError();
         return token;
       })
       .catch((error) => {
+        if (error instanceof SessionEndedError || epoch !== getSessionEpoch()) {
+          throw new SessionEndedError();
+        }
         clearAccessToken();
-        emitSessionExpired();
+        emitSessionExpired({
+          rejectedByServer: error.response?.status === HTTP_UNAUTHORIZED,
+        });
         throw error;
       })
       .finally(() => {
@@ -90,23 +146,64 @@ function refreshAccessToken() {
   return refreshPromise;
 }
 
+function canRenewSession(originalRequest, status, code) {
+  return (
+    status === HTTP_UNAUTHORIZED &&
+    code === 'UNAUTHENTICATED' &&
+    Boolean(originalRequest) &&
+    !NEVER_RENEWED_PATHS.has(originalRequest.url) &&
+    !originalRequest.retried &&
+    originalRequest.sentWithToken &&
+    originalRequest.sessionEpoch === getSessionEpoch()
+  );
+}
+
+function isCurrentSessionRefused(originalRequest, status) {
+  return (
+    REFUSED_STATUSES.has(status) &&
+    Boolean(originalRequest?.sentWithToken) &&
+    originalRequest.sessionEpoch === getSessionEpoch()
+  );
+}
+
+// Sent as a visitor and refused: the answer may be different for the person
+// whose session was still being restored at that moment.
+function mayBeAskedTooEarly(originalRequest, status) {
+  return (
+    (status === HTTP_UNAUTHORIZED || REFUSED_STATUSES.has(status)) &&
+    originalRequest?.sentWithToken === false &&
+    !originalRequest.retried &&
+    !NEVER_RENEWED_PATHS.has(originalRequest.url)
+  );
+}
+
+/**
+ * A request for a file (`responseType: 'blob'`) gets its error envelope as a
+ * blob too. Reading it back lets an expired session be renewed, and the
+ * error be described, exactly as for any other request.
+ */
+async function readBlobErrorBody(response) {
+  if (!(response?.data instanceof Blob)) return;
+  try {
+    response.data = JSON.parse(await response.data.text());
+  } catch {
+    // Not our envelope (a proxy's own error page) — handled by status alone.
+    response.data = undefined;
+  }
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
+    await readBlobErrorBody(error.response);
     const originalRequest = error.config;
     const status = error.response?.status;
     const code = error.response?.data?.error?.code;
-    const isAuthEndpoint = originalRequest?.url?.startsWith('/auth/');
 
     // §10.3: retried at most once — a request that fails 401 again
     // immediately after a successful refresh is a genuine auth failure,
     // never looped.
-    if (
-      status === 401 &&
-      code === 'UNAUTHENTICATED' &&
-      !isAuthEndpoint &&
-      !originalRequest.retried
-    ) {
+    if (canRenewSession(originalRequest, status, code)) {
       originalRequest.retried = true;
       try {
         const token = await refreshAccessToken();
@@ -115,6 +212,24 @@ apiClient.interceptors.response.use(
       } catch {
         return Promise.reject(normalizeError(error));
       }
+    }
+
+    if (mayBeAskedTooEarly(originalRequest, status)) {
+      await whenSessionRestored();
+      if (
+        getAccessToken() &&
+        originalRequest.sessionEpoch === getSessionEpoch()
+      ) {
+        originalRequest.retried = true;
+        return apiClient(originalRequest);
+      }
+    }
+
+    // Phase 1.7 (TD-070): a refusal of this session's own request may mean
+    // its access just shrank (a revoked membership or role) — let the
+    // session re-check what it may still reach.
+    if (isCurrentSessionRefused(originalRequest, status)) {
+      emitAccessDenied();
     }
 
     return Promise.reject(normalizeError(error));

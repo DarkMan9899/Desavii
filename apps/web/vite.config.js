@@ -11,12 +11,29 @@
  * meaningful baseline (see .github/workflows/ci.yml's Sprint 1 scope note).
  */
 
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// The browsers the site already supported before Vite 8, whose own default
+// (Chrome 111, Firefox 114, Safari 16.4) would drop visitors on older ones.
+// Applies to JavaScript and CSS; raising it is a product decision.
+const BROWSER_TARGETS = [
+  'es2020',
+  'chrome87',
+  'edge88',
+  'firefox78',
+  'safari14',
+];
+
+// The `index.js` files under src/ only re-export. Rolldown (Vite 8's
+// bundler) keeps everything such a file names unless it is declared free of
+// side effects, which would pull whole feature modules, and the chart
+// library with them, into the first download.
+const RE_EXPORT_FILES = /[\\/]apps[\\/]web[\\/]src[\\/](.*[\\/])?index\.js$/;
 
 export default defineConfig({
   plugins: [react()],
@@ -28,7 +45,6 @@ export default defineConfig({
   css: {
     preprocessorOptions: {
       scss: {
-        api: 'modern-compiler',
         // Lets any component do `@use 'tokens' as tokens;` without a long
         // relative path back into packages/ui — FRONTEND_ARCHITECTURE.md
         // §9.2's design-token single-entry-point rule.
@@ -66,7 +82,17 @@ export default defineConfig({
     },
   },
   build: {
+    target: BROWSER_TARGETS,
+    // Vite 8's default minifier (Lightning CSS) drops the standard
+    // `backdrop-filter` when the `-webkit-` one follows it, which removes the
+    // blur in Chrome and Firefox. esbuild keeps every declaration.
+    cssMinify: 'esbuild',
     sourcemap: true,
+    rolldownOptions: {
+      treeshake: {
+        moduleSideEffects: [{ test: RE_EXPORT_FILES, sideEffects: false }],
+      },
+    },
   },
   test: {
     // Vitest configuration (FRONTEND_ARCHITECTURE.md §35). Sprint 1 has

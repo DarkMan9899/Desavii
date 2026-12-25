@@ -47,7 +47,7 @@
     "@testing-library/react": "^16.0.1",
     "@testing-library/user-event": "^14.5.2",
     "@desavii/config": "*",
-    "@vitejs/plugin-react": "^4.3.3",
+    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^8.57.1",
     "eslint-config-airbnb": "^19.0.4",
     "eslint-config-prettier": "^9.1.0",
@@ -63,8 +63,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "sass-embedded": "^1.80.6",
-    "vite": "^5.4.10",
-    "vitest": "^2.1.4"
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
   },
   "license": "UNLICENSED"
 }

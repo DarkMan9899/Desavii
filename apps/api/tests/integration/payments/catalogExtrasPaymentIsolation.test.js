@@ -14,6 +14,7 @@ import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let up;
 let seedAll;
@@ -64,7 +65,7 @@ beforeAll(async () => {
     DEV_CREDENTIALS.vendor.password,
   );
   const email = `extras-payment-${Date.now()}@example.test`;
-  const reg = await request(app).post('/api/v1/auth/register').send({
+  const reg = await registerAccount(app, {
     email,
     password: 'ExtrasPay-Pass1!',
     firstName: 'Extras',

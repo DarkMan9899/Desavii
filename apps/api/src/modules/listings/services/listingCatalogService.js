@@ -10,7 +10,7 @@
  *   #getListing`'s visibility rule (published, or the owner's private
  *   preview, else a masked 404). The management read returns everything
  *   with every translation, to the owner / assigned manager / `listing.update`
- *   only (`ListingService#canManageListing`, the one shared rule).
+ *   only (`ListingService#assertCanManageListing`, the one shared rule).
  * - Writes: same authorization, the Phase A1 under-review lock, the
  *   category applicability matrix (`core/domain/listingCatalog.js`), and
  *   listing-owned media only.
@@ -19,8 +19,6 @@
  */
 
 import {
-  AuthenticationError,
-  AuthorizationError,
   ConflictError,
   NotFoundError,
   ValidationError,
@@ -106,18 +104,9 @@ export class ListingCatalogService {
     return listing;
   }
 
-  async #assertCanManage(principal, listing) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#listingService.canManageListing(
-      principal,
-      listing,
-    );
-    if (!allowed) throw new AuthorizationError();
-  }
-
   /** Authorization + under-review lock + category support, for every write. */
   async #assertWritable(principal, listing) {
-    await this.#assertCanManage(principal, listing);
+    await this.#listingService.assertCanManageListing(principal, listing);
     this.#listingService.assertNotUnderReview(listing);
     if (!getCatalogApplicability(listing.listingTypeCode)) {
       throw issue(
@@ -271,7 +260,7 @@ export class ListingCatalogService {
 
   async getManagementCatalog(principal, listingId) {
     const listing = await this.#getListingOrThrow(listingId);
-    await this.#assertCanManage(principal, listing);
+    await this.#listingService.assertCanManageListing(principal, listing);
     const applicability = getCatalogApplicability(listing.listingTypeCode);
     const sections = applicability
       ? await this.#catalogRepository.listCatalogTree(listingId, {

@@ -2,7 +2,8 @@
  * Users module DI container (BACKEND_ARCHITECTURE.md §17): constructs
  * this module's own Repository + Service, wiring concrete infrastructure
  * to the core ports/services it depends on. Shared, cross-module
- * singletons (`auditLogger`, `permissionResolver`) are constructed once
+ * singletons (`auditLogger`, `permissionResolver`, Auth's public
+ * `sessionService` and `accountSecurityNotifier`) are constructed once
  * at the true composition root (`src/app.js`) and passed in here, never
  * re-constructed per module — a second `PermissionResolver` instance
  * would mean a second, redundant Redis-caching layer.
@@ -16,6 +17,8 @@ import { createStorageProvider } from '../../infrastructure/storage/createStorag
 export default function createUsersContainer({
   auditLogger,
   permissionResolver,
+  sessionService,
+  accountSecurityNotifier,
 }) {
   const userRepository = new MySqlUserRepository();
   const storageProvider = createStorageProvider();
@@ -25,6 +28,8 @@ export default function createUsersContainer({
     storageProvider,
     auditLogger,
     permissionResolver,
+    sessionService,
+    accountSecurityNotifier,
   });
   const userController = createUserController(userService);
 

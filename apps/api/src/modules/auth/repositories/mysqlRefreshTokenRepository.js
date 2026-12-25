@@ -72,24 +72,35 @@ export class MySqlRefreshTokenRepository extends RefreshTokenRepositoryPort {
     return toDomain(rows[0]);
   }
 
-  async revoke(id, replacedByTokenId = null, connection = this.#pool) {
-    await connection.query(
-      'UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3), replaced_by_token_id = ? WHERE id = ?',
+  /**
+   * Phase 1.3: revokes `id` only if nothing revoked it first, recording its
+   * successor. Returns whether this call was the one that revoked it, so a
+   * rotation racing a logout (or another rotation) can tell it lost.
+   */
+  async rotate(id, replacedByTokenId, connection = this.#pool) {
+    const [result] = await connection.query(
+      'UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3), replaced_by_token_id = ? WHERE id = ? AND revoked_at IS NULL',
       [replacedByTokenId, id],
     );
+    return result.affectedRows === 1;
   }
 
   async revokeFamily(familyId, connection = this.#pool) {
-    await connection.query(
+    const [result] = await connection.query(
       'UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE family_id = ? AND revoked_at IS NULL',
       [familyId],
     );
+    return result.affectedRows;
   }
 
-  async revokeAllForUser(userId, connection = this.#pool) {
+  async revokeAllForUser(
+    userId,
+    { exceptFamilyId = null } = {},
+    connection = this.#pool,
+  ) {
     const [result] = await connection.query(
-      'UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL',
-      [userId],
+      'UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL AND family_id <> ?',
+      [userId, exceptFamilyId ?? ''],
     );
     return result.affectedRows;
   }

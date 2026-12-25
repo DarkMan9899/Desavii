@@ -15,6 +15,11 @@
  * components that need to raise a toast or ask for confirmation).
  * `LocaleContext`, `CurrencyContext`, `ThemeContext` are still deferred —
  * still no consumer needing them yet.
+ *
+ * Phase 1.3: `ToastProvider` wraps `AuthProvider` (it depends on nothing
+ * auth-related) so the session layer can tell the user when a sign-out
+ * could not be confirmed by the server. `AuthProvider` sits inside
+ * `QueryClientProvider` so it can clear cached data when a session ends.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -59,17 +64,12 @@ const queryClient = new QueryClient({
 export default function AppProviders({ children }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter
-        future={{
-          v7_startTransition: true,
-          v7_relativeSplatPath: true,
-        }}
-      >
-        <AuthProvider>
-          <ToastProvider>
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
             <ConfirmProvider>{children}</ConfirmProvider>
-          </ToastProvider>
-        </AuthProvider>
+          </AuthProvider>
+        </ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

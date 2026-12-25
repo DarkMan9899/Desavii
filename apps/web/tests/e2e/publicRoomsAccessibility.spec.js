@@ -17,6 +17,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, request as playwrightRequest } from './fixtures.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { publishAsAdmin } from './listingFixtures.js';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -180,7 +181,7 @@ async function createStayAwareHotel() {
     // eslint-disable-next-line no-await-in-loop -- sequential setup
     unitIdByLabel[unit.unitLabel] = (await unitRes.json()).data.id;
   }
-  await ctx.post(`listings/${listing.id}/publish`, { headers: authHeaders });
+  await publishAsAdmin(ctx, listing.id);
 
   const checkIn = futureDate(170);
   const checkOut = futureDate(173);

@@ -18,49 +18,56 @@
  */
 
 import { ValidationError } from '../errors/AppError.js';
+import { toIssueDetail } from './issueDetail.js';
 
-// Only the bounded, non-sensitive context a client needs to explain the
-// problem ("at most 255 characters", "required") — never the rejected
-// value itself or Zod's free-text message.
-const CONTEXT_KEYS = ['minimum', 'maximum', 'type', 'validation'];
+// The largest list any endpoint accepts is a 500-row price import. The schema
+// library reports every wrong element of a list, however long, so a 1 MB body
+// of wrong elements would cost hundreds of megabytes.
+const MAX_BODY_LIST_ITEMS = 5_000;
 
-function toDetail(issue) {
-  // A refine can name its own domain issue (e.g. `DATE_SPAN_TOO_LONG`) and
-  // context through `params` — Zod's `custom` code alone tells a client
-  // nothing about what to fix.
-  const params = issue.code === 'custom' ? (issue.params ?? {}) : {};
-  const detail = {
-    field: issue.path.join('.'),
-    issue: typeof params.issue === 'string' ? params.issue : issue.code,
-  };
-  CONTEXT_KEYS.forEach((key) => {
-    const value = issue[key] ?? params[key];
-    if (typeof value === 'number' || typeof value === 'string') {
-      detail[key] = value;
+/** @returns {boolean} whether all lists in `body` together stay within the cap. */
+function isWithinListCap(body) {
+  let items = 0;
+  const pending = [body];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (Array.isArray(value)) items += value.length;
+    if (items > MAX_BODY_LIST_ITEMS) return false;
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !Buffer.isBuffer(value)
+    ) {
+      Object.values(value).forEach((child) => pending.push(child));
     }
-  });
-  // `received` is a type name ("undefined", "string") only for
-  // `invalid_type`; on other issues (e.g. `invalid_enum_value`) Zod puts
-  // the rejected input itself there, which must not be echoed back.
-  if (issue.code === 'invalid_type' && typeof issue.received === 'string') {
-    detail.received = issue.received;
   }
-  return detail;
+  return true;
 }
 
 /**
- * @param {import('zod').ZodSchema} schema - validates { body, query, params }
+ * @param {import('zod').ZodType} schema - validates { body, query, params }
  */
 export function validate(schema) {
   return (req, res, next) => {
-    const result = schema.safeParse({
-      body: req.body,
-      query: req.query,
-      params: req.params,
-    });
+    if (!isWithinListCap(req.body)) {
+      next(
+        new ValidationError('The request contains too many list items.', [
+          {
+            field: 'body',
+            issue: 'TOO_MANY_LIST_ITEMS',
+            maximum: MAX_BODY_LIST_ITEMS,
+          },
+        ]),
+      );
+      return;
+    }
+    const result = schema.safeParse(
+      { body: req.body, query: req.query, params: req.params },
+      { reportInput: true },
+    );
 
     if (!result.success) {
-      const details = result.error.issues.map(toDetail);
+      const details = result.error.issues.map(toIssueDetail);
       next(new ValidationError('One or more fields are invalid.', details));
       return;
     }

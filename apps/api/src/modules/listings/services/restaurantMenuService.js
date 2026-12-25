@@ -1,12 +1,10 @@
 /**
  * RestaurantMenuService — Pass 3 remediation (Restaurant vertical).
  *
- * Same "Owner or `listing.update`" authorization shape `ListingService`
- * already uses for highlights/itinerary/FAQs (API_SPECIFICATION.md §5/§38)
- * — reimplemented here rather than imported, since `ListingService`'s own
- * `#isOwnerOrHasPermission` is a private class method; this mirrors it
- * exactly against the same `isPartnerOwner`/`isManagerAssignedToPartner`
- * primitives, not a divergent rule.
+ * Authorization (Phase 1.4, D24): the shared company resolver
+ * (`partners/authorization/partnerAuthorization.js`) — the listing
+ * company's `MANAGE_MENUS` capability (Owner and Managers, never
+ * Employees) or the global `listing.update` permission.
  *
  * A menu may only be created on a RESTAURANT-type listing — sections/items
  * don't re-check this (they're always reached through an existing menu,
@@ -14,19 +12,15 @@
  */
 
 import {
-  AuthenticationError,
-  AuthorizationError,
   ConflictError,
   NotFoundError,
   ValidationError,
 } from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { resolveLocaleIds } from '../../../infrastructure/database/repositories/languageRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
-
-const MANAGER_ALLOWED_PERMISSION_KEYS = new Set(['listing.update']);
 
 /** Phase B5: `undefined` keeps a stored value, `null` clears it. */
 function keepOrClear(value, current) {
@@ -69,34 +63,15 @@ export class RestaurantMenuService {
     this.#permissionResolver = permissionResolver;
   }
 
-  async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    if (
-      MANAGER_ALLOWED_PERMISSION_KEYS.has(permissionKey) &&
-      principal.roles.includes('MANAGER')
-    ) {
-      const isAssignedManager = await isManagerAssignedToPartner(
-        principal.userId,
-        partnerId,
-      );
-      if (isAssignedManager) return true;
-    }
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
-      permissionKey,
-    );
-  }
-
+  /** Company `MANAGE_MENUS` (D24) or the global `listing.update` permission. */
   async #assertOwnerOrPermission(principal, partnerId) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+    await assertCompanyCapabilityOrPermission({
       principal,
       partnerId,
-      'listing.update',
-    );
-    if (!allowed) throw new AuthorizationError();
+      capability: PARTNER_CAPABILITIES.MANAGE_MENUS,
+      permissionKey: 'listing.update',
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   async #getListingOrThrow(listingId) {

@@ -20,17 +20,18 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
 let moderator;
+let moderatorUserId;
 let pool;
 let vendorPartnerId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -58,9 +59,9 @@ beforeAll(async () => {
   // No dev account is seeded with MODERATOR — assign it directly to a
   // throwaway registered user, same pattern the Stage 11.1 SUPPORT test
   // uses.
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'moderator.agent@example.com',
-    password: 'ModeratorAgent!2024',
+    password: 'ModeratorAgent!Fixture2024',
     firstName: 'Moderator',
     lastName: 'Agent',
   });
@@ -69,7 +70,11 @@ beforeAll(async () => {
      SELECT id, ? FROM roles WHERE code = 'MODERATOR'`,
     [registerRes.body.data.user.id],
   );
-  moderator = await login('moderator.agent@example.com', 'ModeratorAgent!2024');
+  moderator = await login(
+    'moderator.agent@example.com',
+    'ModeratorAgent!Fixture2024',
+  );
+  moderatorUserId = registerRes.body.data.user.id;
 }, 60_000);
 
 afterAll(async () => {
@@ -178,10 +183,40 @@ describe('PATCH /partners/admin/:id/verification-status (approve/reject)', () =>
     expect(logs.length).toBe(2);
   });
 
-  test('MODERATOR is rejected with 403 — cannot make verification decisions', async () => {
-    const res = await request(app)
+  // Phase 1.4 (D24 / TD-035): company approval is a Moderator right — the
+  // MODERATOR role now holds `partner.verify`. The decision is audited
+  // against the Moderator, and the seeded partner is restored to APPROVED.
+  test('MODERATOR can reject, then re-approve, verification — each decision audited against the moderator', async () => {
+    const rejectRes = await request(app)
       .patch(`/api/v1/partners/admin/${vendorPartnerId}/verification-status`)
       .set('Authorization', `Bearer ${moderator.accessToken}`)
+      .send({ status: 'REJECTED' });
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.data.verification_status).toBe('REJECTED');
+
+    const approveRes = await request(app)
+      .patch(`/api/v1/partners/admin/${vendorPartnerId}/verification-status`)
+      .set('Authorization', `Bearer ${moderator.accessToken}`)
+      .send({ status: 'APPROVED' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.data.verification_status).toBe('APPROVED');
+
+    const [logs] = await pool.query(
+      `SELECT actor_id FROM audit_logs
+       WHERE target_type = 'partner' AND target_id = ? AND action = 'partner.verification_status_changed'
+       ORDER BY id DESC LIMIT 2`,
+      [vendorPartnerId],
+    );
+    expect(logs.map((log) => Number(log.actor_id))).toEqual([
+      Number(moderatorUserId),
+      Number(moderatorUserId),
+    ]);
+  });
+
+  test('a CUSTOMER is rejected with 403 — cannot make verification decisions', async () => {
+    const res = await request(app)
+      .patch(`/api/v1/partners/admin/${vendorPartnerId}/verification-status`)
+      .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ status: 'REJECTED' });
     expect(res.status).toBe(403);
   });

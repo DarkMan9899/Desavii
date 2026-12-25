@@ -24,10 +24,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, request as playwrightRequest } from './fixtures.js';
 import { captureVisualQa } from './visualQa.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -82,10 +83,7 @@ const COPY = {
 };
 
 async function apiAs(credentials) {
-  const auth = await playwrightRequest.newContext({ baseURL: API_BASE });
-  const login = await auth.post('auth/login', { data: credentials });
-  const token = (await login.json()).data.access_token;
-  await auth.dispose();
+  const token = await apiAccessToken(credentials);
   return playwrightRequest.newContext({
     baseURL: API_BASE,
     extraHTTPHeaders: { Authorization: `Bearer ${token}` },
@@ -184,7 +182,7 @@ async function makeComplete(api, ids, listingId, unitType, policies) {
 
 /** Signs in through the real login form (the session lives in the SPA). */
 async function signIn(page, credentials = VENDOR) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -594,6 +592,26 @@ test.describe('Phase A1 — readiness flows', () => {
       'content',
       /noindex/,
     );
+  });
+
+  test('the owner sees the preview even when the session comes back late', async ({
+    page,
+  }) => {
+    const listing = await draft('restaurants', 'A1 late preview restaurant');
+    await signIn(page);
+    // The page asks for the listing first; without the session it is refused.
+    const refused = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/listings/${listing.slug}`) &&
+        response.status() === 404,
+    );
+    await page.route('**/auth/refresh', async (route) => {
+      await refused;
+      await route.continue();
+    });
+    await page.goto(`/en/listings/${listing.slug}`);
+
+    await expect(page.getByText('Preview — not public yet')).toBeVisible();
   });
 
   test('the readiness meter does not animate under reduced motion', async ({

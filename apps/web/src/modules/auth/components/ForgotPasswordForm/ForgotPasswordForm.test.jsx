@@ -2,6 +2,8 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import hy from '../../../../../public/locales/hy/common.json';
+import ApiError from '../../../../api/ApiError.js';
 import ForgotPasswordForm from './ForgotPasswordForm.jsx';
 import { useRequestPasswordResetMutation } from '../../mutations/useRequestPasswordResetMutation.js';
 
@@ -52,12 +54,20 @@ describe('ForgotPasswordForm (apps/web/src/modules/auth)', () => {
     ).toBeInTheDocument();
   });
 
-  test('a genuine request failure shows a generic error, never an account-existence signal', async () => {
-    const mutateAsync = vi.fn().mockRejectedValue(new Error('network down'));
+  test.each([
+    ['a lost connection', 'NETWORK_ERROR', hy.apiErrors.summary.network],
+    [
+      'a server that cannot send emails',
+      'EMAIL_DELIVERY_UNAVAILABLE',
+      hy.apiErrors.codes.EMAIL_DELIVERY_UNAVAILABLE,
+    ],
+  ])('%s is explained and never called a success', async (_c, code, text) => {
+    const failure = new ApiError({ code, message: 'server text', status: 503 });
+    const mutateAsync = vi.fn().mockRejectedValue(failure);
     useRequestPasswordResetMutation.mockReturnValue({
       mutateAsync,
       isPending: false,
-      error: new Error('network down'),
+      error: failure,
     });
     const user = userEvent.setup();
     renderForm();
@@ -65,10 +75,8 @@ describe('ForgotPasswordForm (apps/web/src/modules/auth)', () => {
     await user.type(screen.getByLabelText(/Էլ\. փոստ/), 'someone@example.com');
     await user.click(screen.getByRole('button', { name: 'Ուղարկել հղումը' }));
 
-    expect(
-      await screen.findByText(
-        'Ինչ-որ բան սխալ գնաց։ Խնդրում ենք կրկին փորձել։',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText(hy.auth.forgotPassword.success)).toBeNull();
+    expect(screen.getByLabelText(/Էլ\. փոստ/)).toHaveFocus();
   });
 });

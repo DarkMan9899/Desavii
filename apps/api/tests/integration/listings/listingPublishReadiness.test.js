@@ -29,6 +29,7 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -90,9 +91,7 @@ function ensure(res, status) {
 }
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -432,8 +431,8 @@ describe('who may read readiness and submit', () => {
 
   test('a signed-in user who does not own the listing is refused', async () => {
     const id = await createDraft('hotels');
-    expect((await readiness(id, customer)).status).toBe(403);
-    expect((await submit(id, customer)).status).toBe(403);
+    expect((await readiness(id, customer)).status).toBe(404);
+    expect((await submit(id, customer)).status).toBe(404);
   });
 
   test('an unknown listing is a 404, never a readiness read', async () => {

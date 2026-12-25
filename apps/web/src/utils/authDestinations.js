@@ -1,26 +1,106 @@
 /**
  * Where an auth entry point sends someone — one source of truth shared by
- * `LoginForm`, `RegisterForm`, the `RedirectIfAuthenticated` guard and the
+ * `RegisterForm`, the `RedirectIfAuthenticated` guard, `UserMenu` and the
  * Partner "Start" CTA, so a form and the guard can never disagree.
  *
- * Role-aware home (no explicit return target): the admin-area roles land
- * on `/admin`; a MANAGER on `/manager`; a MARKETING user on `/marketing`;
- * a member of a partner org on `/partner` (unless they last chose the
- * customer workspace); everyone else on `/account`. Roles and partnerships
- * are only read here, never granted — every workspace keeps its own guard.
+ * After login (D07, Phase 1.1 — `resolvePostLoginPath`): a user who was
+ * sent to the login page by a protected page goes back to exactly that
+ * page — path, query and fragment, in the language they are using now —
+ * but only when their roles and partner memberships open it; a direct
+ * login, or a return target they may not open, lands on the public
+ * homepage. A role never picks the destination by itself.
+ *
+ * After registration (Phase 1.2 — `resolvePostAuthPath`): the same return
+ * rule, falling back to the role home instead of the homepage.
+ *
+ * Role-aware workspace home (`resolveHomePath`, the account menu's
+ * "workspace" link and the registration screens): the admin-area roles
+ * land on `/admin`; a MANAGER on `/manager`; a MARKETING user on
+ * `/marketing`; a member of a partner org on `/partner` (unless they last
+ * chose the customer workspace); everyone else on `/account`.
+ *
+ * Workspace switching (Phase 1.6 — `resolveAvailableWorkspaces`,
+ * `resolveCurrentWorkspace`): the account menu lists every workspace the
+ * guards below would open for this person and marks the one the current
+ * page belongs to; no workspace is ever entered automatically.
+ *
+ * Roles and partnerships are only read here, never granted — every
+ * workspace keeps its own guard, and the API remains the authority for
+ * every request.
  */
 
+import { matchPath } from 'react-router-dom';
 import { SUPPORTED_LOCALES } from '../translations/supportedLocales.js';
 import { getLastWorkspace } from './workspacePreference.js';
 
-// The roles whose workspace is `/admin` — also what the admin route group
-// requires (`routes/index.jsx`), so the two can never drift apart.
+// The roles whose workspace is `/admin`, `/manager` and `/marketing` — also
+// what those route groups require (`routes/index.jsx`, `RequireManager`), so
+// a return-target check and the guards can never drift apart.
 export const ADMIN_AREA_ROLES = [
   'ADMIN',
   'SUPER_ADMIN',
   'MODERATOR',
   'SUPPORT',
 ];
+export const MANAGER_AREA_ROLES = ['MANAGER'];
+export const MARKETING_AREA_ROLES = ['MARKETING'];
+export const CUSTOMER_AREA_ROLES = ['CUSTOMER'];
+
+// Screens that open or create a session: never a place to return to after
+// signing in (a login page carrying another login page as its target would
+// only bounce the user around).
+const AUTH_ENTRY_PATTERNS = ['/:locale/auth/*', '/:locale/partner/register'];
+
+// Partner screens every signed-in user may open (RequireAuth only in the
+// route tree): the application and an invitation link.
+const OPEN_PARTNER_PATTERNS = [
+  '/:locale/partner/apply',
+  '/:locale/partner/invitations/:token',
+];
+
+function hasAnyRole(roles, required) {
+  return roles.some((role) => required.includes(role));
+}
+
+// Mirrors the guarded route groups in `routes/index.jsx`; every other
+// in-app page needs nothing beyond being signed in. Listed in the order the
+// account menu offers them (Phase 1.6); the patterns never overlap.
+const WORKSPACE_RULES = [
+  {
+    id: 'partner',
+    pattern: '/:locale/partner/*',
+    allows: ({ partnerships }) => partnerships.length > 0,
+  },
+  {
+    id: 'manager',
+    pattern: '/:locale/manager/*',
+    allows: ({ roles }) => hasAnyRole(roles, MANAGER_AREA_ROLES),
+  },
+  {
+    id: 'admin',
+    pattern: '/:locale/admin/*',
+    allows: ({ roles }) => hasAnyRole(roles, ADMIN_AREA_ROLES),
+  },
+  {
+    id: 'marketing',
+    pattern: '/:locale/marketing/*',
+    allows: ({ roles }) => hasAnyRole(roles, MARKETING_AREA_ROLES),
+  },
+];
+
+// The customer workspace (`/account`) is RequireAuth-only, so it is not a
+// return-target rule above. The account menu offers it to customers and to
+// partner members (who are customers too, and could always switch back to
+// it); a staff-only account (e.g. ADMIN without CUSTOMER) keeps its single
+// workspace, exactly as before Phase 1.6.
+const CUSTOMER_WORKSPACE = {
+  id: 'customer',
+  pattern: '/:locale/account/*',
+  allows: ({ roles, partnerships }) =>
+    hasAnyRole(roles, CUSTOMER_AREA_ROLES) || partnerships.length > 0,
+};
+
+const MENU_WORKSPACES = [CUSTOMER_WORKSPACE, ...WORKSPACE_RULES];
 
 /**
  * A `?redirect=` value is used only when it is a path inside this app: a
@@ -39,23 +119,127 @@ export function getSafeRedirectPath(raw) {
 }
 
 export function resolveHomePath({ roles = [], partnerships = [], locale }) {
-  if (roles.some((role) => ADMIN_AREA_ROLES.includes(role))) {
-    return `/${locale}/admin`;
-  }
-  if (roles.includes('MANAGER')) return `/${locale}/manager`;
-  if (roles.includes('MARKETING')) return `/${locale}/marketing`;
+  if (hasAnyRole(roles, ADMIN_AREA_ROLES)) return `/${locale}/admin`;
+  if (hasAnyRole(roles, MANAGER_AREA_ROLES)) return `/${locale}/manager`;
+  if (hasAnyRole(roles, MARKETING_AREA_ROLES)) return `/${locale}/marketing`;
   if (partnerships.length > 0 && getLastWorkspace() !== 'customer') {
     return `/${locale}/partner`;
   }
   return `/${locale}/account`;
 }
 
-/** After signing in or up: a safe `?redirect=` wins, else the role home. */
-export function resolvePostAuthPath({ redirect, roles, partnerships, locale }) {
-  return (
-    getSafeRedirectPath(redirect) ??
-    resolveHomePath({ roles, partnerships, locale })
+// The pathname the router would match: no query or fragment, decoded
+// (React Router matches decoded paths) and with repeated slashes folded.
+// `null` when it cannot be decoded — such a target is never followed.
+function routablePathname(path) {
+  const [pathname] = path.split(/[?#]/);
+  try {
+    return decodeURIComponent(pathname).replace(/\/{2,}/g, '/');
+  } catch {
+    return null;
+  }
+}
+
+function matchesAny(patterns, pathname) {
+  return patterns.some((pattern) => matchPath(pattern, pathname));
+}
+
+/**
+ * Phase 1.6 — every workspace this signed-in user may open, in menu order,
+ * each with its landing page: `{ id, path }` where `id` is one of
+ * `customer`, `partner`, `manager`, `admin`, `marketing`. The same rules as
+ * the route guards (read only, never granted), so the account menu can
+ * never offer a workspace its guard would refuse.
+ */
+export function resolveAvailableWorkspaces({
+  roles = [],
+  partnerships = [],
+  locale,
+}) {
+  return MENU_WORKSPACES.filter((workspace) =>
+    workspace.allows({ roles, partnerships }),
+  ).map(({ id, pattern }) => ({
+    id,
+    path: pattern.replace(':locale', locale).replace('/*', ''),
+  }));
+}
+
+/**
+ * Phase 1.6 — the workspace a router pathname belongs to, or `null` on the
+ * public site (and on the partner application/invitation screens, which
+ * every signed-in user may open and which belong to no workspace).
+ */
+export function resolveCurrentWorkspace(pathname) {
+  if (matchesAny(OPEN_PARTNER_PATTERNS, pathname)) return null;
+  const workspace = MENU_WORKSPACES.find(({ pattern }) =>
+    matchPath(pattern, pathname),
   );
+  return workspace ? workspace.id : null;
+}
+
+/**
+ * Whether a freshly signed-in user with these roles and partner memberships
+ * may be sent to an in-app `path` (already validated by
+ * `getSafeRedirectPath`). A UX decision only — the page's own guard and the
+ * API still check every request.
+ */
+export function canOpenAfterLogin(path, { roles = [], partnerships = [] }) {
+  const pathname = routablePathname(path);
+  if (pathname === null || matchesAny(AUTH_ENTRY_PATTERNS, pathname)) {
+    return false;
+  }
+  if (matchesAny(OPEN_PARTNER_PATTERNS, pathname)) return true;
+  const rule = WORKSPACE_RULES.find(({ pattern }) =>
+    matchPath(pattern, pathname),
+  );
+  return rule ? rule.allows({ roles, partnerships }) : true;
+}
+
+// The same page in the language the user is using now — the language
+// switcher keeps `?redirect=` as it was when the login page opened.
+function withLocale(path, locale) {
+  return path.replace(/^\/[^/?#]+/, `/${locale}`);
+}
+
+/**
+ * After a successful login (D07): back to the page that asked for it when
+ * it is a safe in-app path this user may open, otherwise the public
+ * homepage — never a workspace chosen by role.
+ */
+export function resolvePostLoginPath({
+  redirect,
+  roles = [],
+  partnerships = [],
+  locale,
+}) {
+  const safeRedirect = getSafeRedirectPath(redirect);
+  if (safeRedirect) {
+    const target = withLocale(safeRedirect, locale);
+    if (canOpenAfterLogin(target, { roles, partnerships })) return target;
+  }
+  return `/${locale}`;
+}
+
+/**
+ * Customer registration (Phase 1.2) — right after creating an account, and
+ * for a signed-in user who opens the registration screen: back to the page
+ * that asked for an account when it is a safe in-app path this user may
+ * open (the same rule and locale handling as `resolvePostLoginPath`, e.g. a
+ * staff-invitation link), otherwise the role home — `/account` for a brand
+ * new customer.
+ */
+export function resolvePostAuthPath({
+  redirect,
+  roles = [],
+  partnerships = [],
+  locale,
+}) {
+  const safeRedirect = getSafeRedirectPath(redirect);
+  if (safeRedirect) {
+    const target = withLocale(safeRedirect, locale);
+    if (canOpenAfterLogin(target, { roles, partnerships })) return target;
+  }
+  return resolveHomePath({ roles, partnerships, locale });
 }
 
 export function partnerApplicationPath(locale) {

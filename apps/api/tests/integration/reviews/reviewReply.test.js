@@ -22,6 +22,7 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let vendor;
 let partnerId;
@@ -37,7 +38,7 @@ async function login(email, password) {
 
 async function registerUser(label) {
   const email = `revreply-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'RevReplyFixture!2024',
     firstName: 'Rev',
@@ -181,7 +182,7 @@ describe('Partner reply to a review (P1.5)', () => {
     expect(res.status).toBe(401);
   });
 
-  test('an authenticated user with no relationship to the partner is rejected (403)', async () => {
+  test('an authenticated user with no relationship to the partner is rejected (404)', async () => {
     const customer = await registerUser('noaccess');
     const { reviewId } = await createApprovedReview(customer);
     const outsider = await registerUser('outsider');
@@ -191,7 +192,7 @@ describe('Partner reply to a review (P1.5)', () => {
       .set('Authorization', `Bearer ${outsider.accessToken}`)
       .send({ response: 'I should not be able to post this.' });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("the listing's own partner OWNER can reply, and the reply is publicly visible", async () => {

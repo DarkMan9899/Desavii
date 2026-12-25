@@ -178,7 +178,7 @@ export class PartnerService {
    * role — the read gate for `getMyCompanyProfile`. Deliberately weaker
    * than `#assertCanManageProfile` below: a receptionist-tier EDITOR
    * should be able to see the company profile they work for, even
-   * though only OWNER/MANAGER may change it.
+   * though only the OWNER may change it (D24, Phase 1.4).
    */
   async #assertIsMember(principal, partnerId) {
     return assertIsPartnerMember(principal, partnerId);
@@ -188,10 +188,7 @@ export class PartnerService {
    * P1.3 (Master Roadmap) — owner bypass + `MANAGE_COMPANY_PROFILE`
    * capability, mirroring `inventoryConnectionService.js#assertCapability`'s
    * exact established pattern for this same `partner_employees` RBAC
-   * system. 403 (AuthorizationError), not 404: unlike an in-progress
-   * application (never publicly discoverable, so 404-masked), an
-   * APPROVED partner's existence is already public via `/partners/:slug`
-   * — only the ability to edit it is restricted here.
+   * system.
    */
   async #assertCanManageProfile(principal, partnerId) {
     return assertPartnerCapability(
@@ -596,9 +593,9 @@ export class PartnerService {
   /**
    * Stage 11.2: `PATCH /partners/admin/:id/verification-status` —
    * approve/reject a partner's onboarding, or reset to PENDING. Requires
-   * `partner.verify` outright (MODERATOR, which only has
-   * `partner.moderate`, cannot make verification decisions — see
-   * `004_roles_and_permissions.js`'s `ROLE_PERMISSIONS`).
+   * `partner.verify` outright — held by ADMIN/SUPER_ADMIN and, since
+   * Phase 1.4 (D24 company approval, TD-035), MODERATOR; see
+   * `004_roles_and_permissions.js`'s `ROLE_PERMISSIONS`.
    *
    * @param {string} statusCode APPROVED|REJECTED|NEEDS_CHANGES
    * @param {{reviewNote?: string}} [opts] required, non-empty for

@@ -20,6 +20,8 @@ jest.unstable_mockModule(
   () => ({
     isPartnerOwner: (...args) => isPartnerOwnerMock(...args),
     getPartnerEmployeeRoleCode: jest.fn().mockResolvedValue(null),
+    // Phase 1.7: the shared company resolver also imports this listing.
+    listActivePartnerIdsForUser: async () => [],
   }),
 );
 jest.unstable_mockModule(

@@ -22,6 +22,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -50,8 +51,8 @@ async function login(email, password) {
 
 async function register(label) {
   const email = `catalog-${label}-${SUFFIX}@example.test`;
-  const password = 'Catalog-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const password = 'Catalog-Fixture-Pass1!';
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Catalog',
@@ -300,6 +301,9 @@ describe('prices: display-only, explicit free, and pre-orderable', () => {
   });
 });
 
+/** An id no listing has. */
+const MISSING_ID = 99_999_999;
+
 describe('authorization and the review lock', () => {
   let listingId;
   let sectionId;
@@ -323,21 +327,27 @@ describe('authorization and the review lock', () => {
     expect(manage.status).toBe(401);
   });
 
-  test('a customer and a rival company’s owner can neither read the editor nor write', async () => {
+  test('a customer and a rival company’s owner can neither read the editor nor write, and are answered as if nothing were there', async () => {
     for (const token of [customer, otherOwner]) {
       // eslint-disable-next-line no-await-in-loop
       const manage = await as(
         token,
         request(app).get(`/api/v1/listings/${listingId}/catalog/manage`),
       );
-      expect(manage.status).toBe(403);
+      // eslint-disable-next-line no-await-in-loop
+      const missing = await as(
+        token,
+        request(app).get(`/api/v1/listings/${MISSING_ID}/catalog/manage`),
+      );
+      expect(manage.status).toBe(404);
+      expect(manage.body.error.message).toBe(missing.body.error.message);
       // eslint-disable-next-line no-await-in-loop
       const write = await createItem(
         sectionId,
         { translations: enTitle('Intruder') },
         token,
       );
-      expect(write.status).toBe(403);
+      expect(write.status).toBe(404);
     }
   });
 

@@ -31,6 +31,10 @@ import {
   DEFAULT_SORT_KEY,
 } from '../../../../constants/sortOptions.js';
 import PartnerListingsList from '../PartnerListingsList/PartnerListingsList.jsx';
+import {
+  usePartnerCapability,
+  PARTNER_CAPABILITIES,
+} from '../../../availability/index.js';
 
 const KEYWORD_DEBOUNCE_MS = 400;
 
@@ -39,6 +43,9 @@ export default function PartnerListingsPageContent() {
   const { locale } = useParams();
   const navigate = useNavigate();
   const { activePartnerId } = usePartnerContext();
+  const canWithdraw = usePartnerCapability(
+    PARTNER_CAPABILITIES.ARCHIVE_LISTINGS,
+  );
 
   const [keywordText, setKeywordText] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -133,6 +140,7 @@ export default function PartnerListingsPageContent() {
           hasNextPage={Boolean(hasNextPage)}
           isFetchingNextPage={isFetchingNextPage}
           onLoadMore={fetchNextPage}
+          canWithdraw={canWithdraw}
         />
       </Stack>
     </Section>

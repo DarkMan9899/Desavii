@@ -21,8 +21,9 @@ import {
   expectNoHorizontalOverflow,
   expectPanelInViewport,
 } from './selectAssertions.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, passSecondFactor } from './secondFactor.js';
 
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const TRAVELLER = {
   email: 'anna.harutyunyan@example.com',
   password: 'DemoPass!2024',
@@ -33,10 +34,11 @@ const TRIGGER_TO_VIEWPORT_BOTTOM = 60;
 
 async function login(page, { email, password }, landing) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(landing));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).toHaveURL(landing);
 }
 

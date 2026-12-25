@@ -6,9 +6,10 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 async function loginAsDemoPartner(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill('partner.hotels@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();

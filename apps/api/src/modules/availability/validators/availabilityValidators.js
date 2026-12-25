@@ -77,7 +77,7 @@ const bedConfigurationSchema = z
     rows.forEach((row, index) => {
       if (seen.has(row.type)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'Each bed type may appear only once.',
           path: [index, 'type'],
         });
@@ -164,7 +164,7 @@ function refineHourlyPricePair(data, ctx) {
       (data.hourlyPriceAmount === null) !== (data.hourlyPriceCurrency === null))
   ) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         'hourlyPriceAmount and hourlyPriceCurrency must be provided together.',
       path: ['hourlyPriceCurrency'],
@@ -178,7 +178,7 @@ function refineBasePricePair(data, ctx) {
   const hasCurrency = data.basePriceCurrency !== undefined;
   if (hasAmount !== hasCurrency) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         'basePriceAmount and basePriceCurrency must be provided together.',
       path: ['basePriceCurrency'],
@@ -325,7 +325,7 @@ function refinePriceOverridePair(data, ctx) {
   const clearsCurrency = data.priceOverrideCurrency === null;
   if (hasAmount !== hasCurrency || clearsAmount !== clearsCurrency) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         'priceOverrideAmount and priceOverrideCurrency must be provided (or cleared with null) together.',
       path: ['priceOverrideCurrency'],

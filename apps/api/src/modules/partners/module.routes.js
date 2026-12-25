@@ -40,7 +40,7 @@ export default function createPartnerRoutes({
   guards,
 }) {
   const router = Router();
-  const { requireAuth, requirePermission } = guards;
+  const { requireAuth, requirePermission, requireVerifiedEmail } = guards;
 
   router.get('/mine', requireAuth, partnerController.getMine);
 
@@ -48,7 +48,8 @@ export default function createPartnerRoutes({
   // `/:slug` for the same collision-avoidance reason as `/mine`/`/admin`
   // below (`/applications` is more than one path segment, but kept
   // alongside them for readability). No special permission required —
-  // any authenticated user may start an application; only the ADMIN
+  // any authenticated user with a verified email address (Phase 1.8
+  // closure) may start or submit an application; only the ADMIN
   // review side (`/admin/*`) is permission-gated.
   // Registered before `/applications/:id` — a collection route ("list
   // everything") and an item route on the same base path, same ordering
@@ -61,6 +62,7 @@ export default function createPartnerRoutes({
   router.post(
     '/applications',
     requireAuth,
+    requireVerifiedEmail,
     validate(createApplicationSchema),
     partnerController.apply,
   );
@@ -79,6 +81,7 @@ export default function createPartnerRoutes({
   router.post(
     '/applications/:id/submit',
     requireAuth,
+    requireVerifiedEmail,
     validate(partnerIdParamsSchema),
     partnerController.submitMyApplication,
   );

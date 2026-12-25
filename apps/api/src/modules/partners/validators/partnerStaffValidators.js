@@ -12,12 +12,8 @@ import { z } from 'zod';
 
 const passthroughQuery = z.object({}).passthrough();
 
-const ASSIGNABLE_ROLES = [
-  'MANAGER',
-  'BOOKING_MANAGER',
-  'EDITOR',
-  'ANALYTICS_VIEWER',
-];
+// Phase 1.4 (D24): Manager, or Employee (stored as BOOKING_MANAGER).
+const ASSIGNABLE_ROLES = ['MANAGER', 'BOOKING_MANAGER'];
 
 export const partnerStaffParamsSchema = z.object({
   params: z.object({

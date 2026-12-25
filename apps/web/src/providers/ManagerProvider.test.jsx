@@ -1,0 +1,154 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
+import ManagerProvider from './ManagerProvider.jsx';
+import { useManagerContext } from '../contexts/ManagerContext.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { useMyManagedCompaniesQuery } from '../modules/managers/index.js';
+import { emitAccessRevalidated } from '../api/authEvents.js';
+
+vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
+vi.mock('../modules/managers/index.js', () => ({
+  useMyManagedCompaniesQuery: vi.fn(),
+}));
+
+const NORTH = { partner_id: 11, display_name: 'North Hotels' };
+const SOUTH = { partner_id: 12, display_name: 'South Tours' };
+const STORAGE_KEY = 'desavii:activeCompany:v1:manager:51';
+
+function companiesQuery(data, isPending = false) {
+  return { data, isPending, isError: false, refetch: vi.fn() };
+}
+
+function Consumer() {
+  const { companies, activeCompanyId, activeCompany, setActiveCompanyId } =
+    useManagerContext();
+  return (
+    <div>
+      <p data-testid="active-id">{activeCompanyId}</p>
+      <p data-testid="active-name">{activeCompany?.display_name}</p>
+      {companies.map((company) => (
+        <button
+          key={company.partner_id}
+          type="button"
+          onClick={() => setActiveCompanyId(company.partner_id)}
+        >
+          {company.display_name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Same nesting as the app: ManagerProvider sits under QueryClientProvider
+// (Phase 1.7 drops cached data when an assignment ends).
+function renderProvider(queryClient = new QueryClient()) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ManagerProvider>
+        <Consumer />
+      </ManagerProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('ManagerProvider (apps/web/src/providers)', () => {
+  afterEach(() => window.localStorage.clear());
+
+  test('defaults to the first assigned company', () => {
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH, SOUTH]));
+    renderProvider();
+    expect(screen.getByTestId('active-id')).toHaveTextContent('11');
+  });
+
+  test('has no active company while the assignments are loading', () => {
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery(undefined, true));
+    renderProvider();
+    expect(screen.getByTestId('active-id')).toHaveTextContent('');
+  });
+
+  test('switching company is remembered across a refresh', async () => {
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH, SOUTH]));
+    const user = userEvent.setup();
+    const first = renderProvider();
+    await user.click(screen.getByRole('button', { name: 'South Tours' }));
+    expect(screen.getByTestId('active-id')).toHaveTextContent('12');
+    first.unmount();
+
+    renderProvider();
+    expect(screen.getByTestId('active-name')).toHaveTextContent('South Tours');
+  });
+
+  test('an ended assignment is not restored', () => {
+    window.localStorage.setItem(STORAGE_KEY, '12');
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH]));
+    renderProvider();
+    expect(screen.getByTestId('active-id')).toHaveTextContent('11');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  test('re-fetches the assigned companies after every access re-check', () => {
+    const query = companiesQuery([NORTH, SOUTH]);
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(query);
+    renderProvider();
+    act(() => emitAccessRevalidated());
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('an assignment ended mid-session drops it and the data cached for it', async () => {
+    const queryClient = new QueryClient();
+    const cachedKey = ['managers', 'dashboard', SOUTH.partner_id];
+    queryClient.setQueryData(cachedKey, { revenue: 'company data' });
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH, SOUTH]));
+    const view = renderProvider(queryClient);
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'South Tours' }));
+
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH]));
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ManagerProvider>
+          <Consumer />
+        </ManagerProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('active-id')).toHaveTextContent('11');
+    expect(
+      screen.queryByRole('button', { name: 'South Tours' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(queryClient.getQueryData(cachedKey)).toBeUndefined(),
+    );
+  });
+
+  test('a refetch in progress is not mistaken for every assignment ending', async () => {
+    const queryClient = new QueryClient();
+    const cachedKey = ['managers', 'dashboard', NORTH.partner_id];
+    queryClient.setQueryData(cachedKey, { revenue: 'company data' });
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH]));
+    const view = renderProvider(queryClient);
+
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery(undefined, true));
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ManagerProvider>
+          <Consumer />
+        </ManagerProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {});
+    expect(queryClient.getQueryData(cachedKey)).toEqual({
+      revenue: 'company data',
+    });
+  });
+});

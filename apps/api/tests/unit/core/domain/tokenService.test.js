@@ -17,6 +17,9 @@ import {
 import { AuthenticationError } from '../../../../src/errors/AppError.js';
 import config from '../../../../src/config/index.js';
 
+const MS_PER_MINUTE = 60_000;
+const MS_PER_SECOND = 1000;
+
 describe('tokenService (src/core/domain/tokenService.js)', () => {
   test('signAccessToken / verifyAccessToken round-trip preserves the payload', () => {
     const token = signAccessToken({
@@ -30,14 +33,23 @@ describe('tokenService (src/core/domain/tokenService.js)', () => {
   });
 
   test('signRefreshToken / verifyRefreshToken round-trip preserves the payload', () => {
-    const token = signRefreshToken({
-      sub: 7,
-      familyId: 'family-1',
-      jti: 'jti-1',
-    });
+    const expiresAt = new Date(Date.now() + MS_PER_MINUTE);
+    const token = signRefreshToken(
+      { sub: 7, familyId: 'family-1', jti: 'jti-1' },
+      expiresAt,
+    );
     const payload = verifyRefreshToken(token);
     expect(payload.sub).toBe(7);
     expect(payload.familyId).toBe('family-1');
+    expect(payload.exp).toBe(Math.floor(expiresAt.getTime() / MS_PER_SECOND));
+  });
+
+  test('a refresh token does not outlive the moment it was signed for', () => {
+    const token = signRefreshToken(
+      { sub: 7, familyId: 'family-1', jti: 'jti-1' },
+      new Date(Date.now() - MS_PER_SECOND),
+    );
+    expect(() => verifyRefreshToken(token)).toThrow(AuthenticationError);
   });
 
   test('verifyAccessToken rejects a garbage string with AuthenticationError, never a raw jsonwebtoken error', () => {
@@ -67,11 +79,10 @@ describe('tokenService (src/core/domain/tokenService.js)', () => {
   });
 
   test('decodeToken reads a claim without verifying the signature', () => {
-    const token = signRefreshToken({
-      sub: 9,
-      familyId: 'family-2',
-      jti: 'jti-2',
-    });
+    const token = signRefreshToken(
+      { sub: 9, familyId: 'family-2', jti: 'jti-2' },
+      new Date(Date.now() + MS_PER_MINUTE),
+    );
     const decoded = decodeToken(token);
     expect(decoded.sub).toBe(9);
     expect(typeof decoded.exp).toBe('number');

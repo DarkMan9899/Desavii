@@ -1,13 +1,49 @@
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AdminDashboardOverviewContent from './AdminDashboardOverviewContent.jsx';
 import { useAdminDashboardQuery } from '../../queries/useAdminDashboardQuery.js';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
 
 vi.mock('../../queries/useAdminDashboardQuery.js', () => ({
   useAdminDashboardQuery: vi.fn(),
 }));
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({
+  useAuth: vi.fn(),
+}));
+
+// The permission sets seeded for each admin-area role
+// (`seeds/004_roles_and_permissions.js`), limited to the three that gate
+// the attention tiles.
+const ADMIN_PERMISSIONS = [
+  'partner.verify',
+  'partner.moderate',
+  'listing.moderate',
+  'booking.view_all',
+];
+const MODERATOR_PERMISSIONS = [
+  'partner.verify',
+  'partner.moderate',
+  'listing.moderate',
+];
+const SUPPORT_PERMISSIONS = ['booking.view_all'];
+
+const PENDING_DATA = {
+  counts: {},
+  pending_actions: {
+    pending_partners: 2,
+    pending_listings: 4,
+    pending_bookings: 6,
+  },
+  booking_value_by_currency: [],
+  bookings_by_day: [],
+  recent_activity: [],
+};
+
+beforeEach(() => {
+  useAuth.mockReturnValue({ permissions: ADMIN_PERMISSIONS });
+});
 
 function renderPage() {
   return render(
@@ -202,6 +238,90 @@ describe('AdminDashboardOverviewContent (apps/web/src/modules/admin)', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText('Հաստատում սպասող գործընկերներ'),
+    ).not.toBeInTheDocument();
+  });
+
+  // Phase 1.4 / TD-004: a shortcut is offered only to a role that may open
+  // its section, the same rule as the Admin navigation.
+  test('a Moderator sees the partner and listing queues, never the bookings queue', () => {
+    useAuth.mockReturnValue({ permissions: MODERATOR_PERMISSIONS });
+    useAdminDashboardQuery.mockReturnValue({
+      data: PENDING_DATA,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(
+      screen.getByRole('link', { name: /2.*Հաստատում սպասող գործընկերներ/s }),
+    ).toHaveAttribute('href', '/hy/admin/partners?verificationStatus=PENDING');
+    expect(screen.getByRole('link', { name: /^4/ })).toHaveAttribute(
+      'href',
+      '/hy/admin/listings',
+    );
+    expect(screen.queryByRole('link', { name: /^6/ })).not.toBeInTheDocument();
+  });
+
+  test('Support sees only the bookings queue', () => {
+    useAuth.mockReturnValue({ permissions: SUPPORT_PERMISSIONS });
+    useAdminDashboardQuery.mockReturnValue({
+      data: PENDING_DATA,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(screen.getByRole('link', { name: /^6/ })).toHaveAttribute(
+      'href',
+      '/hy/admin/bookings?status=PENDING_VENDOR',
+    );
+    expect(screen.queryByRole('link', { name: /^2/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^4/ })).not.toBeInTheDocument();
+  });
+
+  test('the all-clear state counts only the queues the role can open', () => {
+    useAuth.mockReturnValue({ permissions: SUPPORT_PERMISSIONS });
+    useAdminDashboardQuery.mockReturnValue({
+      data: {
+        ...PENDING_DATA,
+        pending_actions: {
+          pending_partners: 5,
+          pending_listings: 5,
+          pending_bookings: 0,
+        },
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(
+      screen.getByText(
+        'Սպասող խնդիրներ չկան — ամեն ինչ վերահսկողության տակ է։',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test('a role that can open none of the queues gets no attention panel', () => {
+    useAuth.mockReturnValue({ permissions: [] });
+    useAdminDashboardQuery.mockReturnValue({
+      data: PENDING_DATA,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+
+    expect(
+      screen.queryByText(
+        'Սպասող խնդիրներ չկան — ամեն ինչ վերահսկողության տակ է։',
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /^[246]/ }),
     ).not.toBeInTheDocument();
   });
 });

@@ -3,20 +3,23 @@
  *
  * The one place that knows a notification might go out over more than
  * one channel. In-app is already satisfied by the row `NotificationService`
- * just wrote — nothing further to do for it. Email is dispatched
- * asynchronously via the injected `enqueueDelivery` (the
- * `notifications.delivery` BullMQ queue, see `jobs/
- * notificationDeliveryQueue.js`) so a slow/unreliable email send can
- * never block the HTTP request that triggered the underlying event.
- *
- * `deliverViaChannel` is the plain, directly-callable, framework-free
- * function the queue's Worker (and integration tests) invoke — mirrors
- * `booking-holds/jobs/holdExpirySweep.js`'s `sweepExpiredHolds` split
- * between "plain function" and "BullMQ wrapper".
+ * just wrote — nothing further to do for it. An email is written to the
+ * outbox (TD-096) and then sent by the `notifications.delivery` queue, so a
+ * slow provider never blocks the HTTP request that triggered the event, and
+ * neither the provider nor Redis being down loses the email.
  */
 
-import { renderEmail } from '../channels/emailTemplates.js';
+import { EMAIL_KIND } from '../../../core/domain/emailKind.js';
+import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
+import { findBookingStatusCode } from '../../../infrastructure/database/repositories/bookingStatusRepository.js';
 import { findLanguageCodeById } from '../../../infrastructure/database/repositories/languageRepository.js';
+import { findListingTitle } from '../../../infrastructure/database/repositories/listingTitleRepository.js';
+import { getModuleLogger } from '../../../logging/logger.js';
+import { renderEmail } from '../channels/emailTemplates.js';
+
+const AWAITING_PARTNER = 'PENDING_VENDOR';
+
+const log = getModuleLogger('notifications');
 
 export class NotificationDeliveryService {
   #notificationRepository;
@@ -25,90 +28,98 @@ export class NotificationDeliveryService {
 
   #userService;
 
-  #emailAdapter;
+  #emailOutboxService;
 
-  #enqueueDelivery;
-
-  #emailDeliveryRepository;
+  #requestDelivery;
 
   #resolveLanguageCode;
+
+  #resolveListingTitle;
+
+  #resolveBookingStatus;
 
   constructor({
     notificationRepository,
     preferenceService,
     userService,
-    emailAdapter,
-    enqueueDelivery,
-    emailDeliveryRepository,
+    emailOutboxService,
+    requestDelivery,
     // Injectable so unit tests never need a real database — mirrors this
     // codebase's own `fetchImpl = fetch` precedent (icalConnector.js,
     // stripePaymentProvider.js) for swapping a low-level dependency.
     resolveLanguageCode = findLanguageCodeById,
+    resolveListingTitle = findListingTitle,
+    resolveBookingStatus = findBookingStatusCode,
   }) {
     this.#notificationRepository = notificationRepository;
     this.#preferenceService = preferenceService;
     this.#userService = userService;
-    this.#emailAdapter = emailAdapter;
-    this.#enqueueDelivery = enqueueDelivery;
-    this.#emailDeliveryRepository = emailDeliveryRepository;
+    this.#emailOutboxService = emailOutboxService;
+    this.#requestDelivery = requestDelivery;
     this.#resolveLanguageCode = resolveLanguageCode;
+    this.#resolveListingTitle = resolveListingTitle;
+    this.#resolveBookingStatus = resolveBookingStatus;
+    emailOutboxService.registerComposer(EMAIL_KIND.NOTIFICATION, (email) =>
+      this.#compose(email),
+    );
+  }
+
+  async #compose({ notificationId, locale }) {
+    const notification =
+      await this.#notificationRepository.findByIdUnscoped(notificationId);
+    if (!notification || (await this.#isOutdated(notification))) return null;
+    const { eventType, payload } = notification;
+    return renderEmail(
+      eventType,
+      { ...payload, ...(await this.#describeSubject(notification, locale)) },
+      locale,
+    );
+  }
+
+  /**
+   * After an outage an email can be hours late. "Awaiting confirmation" must
+   * not arrive once the partner has answered: that answer has its own email.
+   */
+  async #isOutdated({ eventType, resourceId }) {
+    if (eventType !== EVENT_TYPES.BOOKING_REQUESTED) return false;
+    return (await this.#resolveBookingStatus(resourceId)) !== AWAITING_PARTNER;
+  }
+
+  /** What the email names or links to and the notification only has by id. */
+  async #describeSubject({ resourceType, resourceId, payload }, locale) {
+    const subject = resourceType === 'booking' ? { bookingId: resourceId } : {};
+    const { listingId } = payload ?? {};
+    if (!listingId) return subject;
+    const title = await this.#resolveListingTitle(listingId, locale);
+    return { ...subject, listingTitle: title ?? `#${listingId}` };
   }
 
   /** Called right after `NotificationService.createNotification` writes the in-app row. */
   async dispatch(notification) {
-    const emailEnabled = await this.#preferenceService.isChannelEnabled(
+    const isEmailEnabled = await this.#preferenceService.isChannelEnabled(
       notification.recipientUserId,
       notification.categoryCode,
       'EMAIL',
     );
-    if (emailEnabled) {
-      await this.#enqueueDelivery({
-        notificationId: notification.id,
-        channel: 'EMAIL',
-      });
-    }
-  }
+    if (!isEmailEnabled) return;
+    const recipient = await this.#userService.findById(
+      notification.recipientUserId,
+    );
+    if (!recipient) return;
 
-  /** Invoked by the BullMQ Worker (or directly by tests) — never by an HTTP route. */
-  async deliverViaChannel(notificationId, channel) {
-    const notification =
-      await this.#notificationRepository.findByIdUnscoped(notificationId);
-    if (!notification) return null;
-
-    if (channel === 'EMAIL') {
-      const recipient = await this.#userService.findById(
-        notification.recipientUserId,
-      );
-      if (!recipient) return null;
-      // P0.3 (Master Roadmap): the recipient's own preferred language,
-      // falling back to the server default — never a lookup failure
-      // blocking a real send.
-      const locale = await this.#resolveLanguageCode(
-        recipient.preferredLanguageId,
-      );
-      const email = renderEmail(
-        notification.eventType,
-        notification.payload,
-        locale,
-      );
-      const result = await this.#emailAdapter.send(email, recipient.email);
-      // P0.3: persist enough delivery metadata to answer "did this
-      // actually send?" after the fact — previously nothing recorded
-      // this anywhere; the result was only ever returned to the BullMQ
-      // worker's own caller.
-      if (this.#emailDeliveryRepository) {
-        await this.#emailDeliveryRepository.create({
-          notificationId,
-          recipientEmail: recipient.email,
-          provider: result.provider,
-          status: result.delivered ? 'SENT' : 'FAILED',
-          errorMessage: result.error ?? null,
-        });
-      }
-      return result;
-    }
-
-    return null;
+    const emailId = await this.#emailOutboxService.enqueue({
+      kind: EMAIL_KIND.NOTIFICATION,
+      userId: recipient.id,
+      recipientEmail: recipient.email,
+      locale: await this.#resolveLanguageCode(recipient.preferredLanguageId),
+      notificationId: notification.id,
+    });
+    if (!emailId) return;
+    // Not awaited: with Redis down this would never answer. The email is
+    // safe in the outbox, and the next sweep sends it.
+    this.#requestDelivery(emailId).catch((err) => {
+      log.error({ err, emailId }, 'email job not queued; the sweep sends it');
+    });
   }
 }
 

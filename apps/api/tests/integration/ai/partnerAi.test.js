@@ -18,6 +18,7 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
 
 let admin;
 let vendor;
@@ -28,9 +29,7 @@ let yerevanCityId;
 let listingId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -152,7 +151,7 @@ describe('Partner AI tools', () => {
     const res = await request(app)
       .post(`/api/v1/ai/partner/listings/${listingId}/seo`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('generates a title using an optional key-feature hint', async () => {
@@ -222,7 +221,7 @@ describe('Partner AI usage dashboard', () => {
     const res = await request(app)
       .get(`/api/v1/ai/partner/usage?partnerId=${partnerId}`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('reflects the real, partner-scoped calls made by the Partner AI tools tests above', async () => {

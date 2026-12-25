@@ -17,6 +17,17 @@ describe('EmptyState (COMPONENT_LIBRARY.md Part II §4)', () => {
     ).toBeInTheDocument();
   });
 
+  test('the title is a level-3 heading unless the page says otherwise', () => {
+    const { rerender } = render(<EmptyState title="Nothing here" />);
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Nothing here' }),
+    ).toBeInTheDocument();
+    rerender(<EmptyState title="Nothing here" headingLevel={1} />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Nothing here' }),
+    ).toBeInTheDocument();
+  });
+
   test('renders the action as a real, keyboard-reachable Button that fires onAction', async () => {
     const onAction = vi.fn();
     const user = userEvent.setup();

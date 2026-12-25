@@ -47,15 +47,13 @@ import { useRevokeInvitationMutation } from '../../mutations/useRevokeInvitation
 import { useUpdateStaffRoleMutation } from '../../mutations/useUpdateStaffRoleMutation.js';
 import { useRemoveStaffMutation } from '../../mutations/useRemoveStaffMutation.js';
 import StaffMemberCard from './StaffMemberCard.jsx';
+import {
+  ASSIGNABLE_STAFF_ROLES,
+  EMPLOYEE_ROLE_CODE,
+  toAssignableStaffRole,
+} from '../../constants/staffRoles.js';
 import StaffInvitationCard from './StaffInvitationCard.jsx';
 import styles from './PartnerStaffPageContent.module.scss';
-
-const ASSIGNABLE_ROLES = [
-  'MANAGER',
-  'BOOKING_MANAGER',
-  'EDITOR',
-  'ANALYTICS_VIEWER',
-];
 
 function InviteStaffModal({ isOpen, onClose, onInvite, isSaving }) {
   const { t } = useTranslation();
@@ -64,9 +62,11 @@ function InviteStaffModal({ isOpen, onClose, onInvite, isSaving }) {
     handleSubmit,
     reset,
     formState: { errors },
-  } = useForm({ defaultValues: { email: '', roleCode: 'EDITOR' } });
+  } = useForm({
+    defaultValues: { email: '', roleCode: EMPLOYEE_ROLE_CODE },
+  });
 
-  const roleOptions = ASSIGNABLE_ROLES.map((code) => ({
+  const roleOptions = ASSIGNABLE_STAFF_ROLES.map((code) => ({
     value: code,
     label: t(`partner.staff.roles.${code}`),
   }));
@@ -157,8 +157,15 @@ export default function PartnerStaffPageContent() {
 
   async function handleInvite(values) {
     try {
-      await inviteMutation.mutateAsync({ ...values, locale });
-      showToast(t('partner.staff.inviteSuccess'), { variant: 'success' });
+      const invitation = await inviteMutation.mutateAsync({
+        ...values,
+        locale,
+      });
+      if (invitation.is_email_sent) {
+        showToast(t('partner.staff.inviteSuccess'), { variant: 'success' });
+      } else {
+        showToast(t('partner.staff.inviteEmailFailed'), { variant: 'warning' });
+      }
       setIsInviteModalOpen(false);
       return true;
     } catch {
@@ -229,11 +236,11 @@ export default function PartnerStaffPageContent() {
           <Select
             ariaLabel={t('partner.staff.table.role')}
             size="sm"
-            options={ASSIGNABLE_ROLES.map((code) => ({
+            options={ASSIGNABLE_STAFF_ROLES.map((code) => ({
               value: code,
               label: t(`partner.staff.roles.${code}`),
             }))}
-            value={row.role}
+            value={toAssignableStaffRole(row.role)}
             onChange={(roleCode) => handleRoleChange(row.id, roleCode)}
           />
         ) : (
@@ -355,7 +362,7 @@ export default function PartnerStaffPageContent() {
                 <StaffMemberCard
                   key={staff.id}
                   staff={staff}
-                  assignableRoles={ASSIGNABLE_ROLES}
+                  assignableRoles={ASSIGNABLE_STAFF_ROLES}
                   canManage={canManageStaff}
                   onRoleChange={(employeeId, roleCode) =>
                     handleRoleChange(employeeId, roleCode)

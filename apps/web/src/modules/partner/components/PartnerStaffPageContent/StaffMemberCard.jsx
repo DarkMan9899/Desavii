@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Select } from '@desavii/ui/components/form-controls';
 import { Button, Badge } from '@desavii/ui/components/primitives';
 import { Stack, Inline } from '@desavii/ui/components/layout';
+import { toAssignableStaffRole } from '../../constants/staffRoles.js';
 import styles from './StaffMemberCard.module.scss';
 
 export default function StaffMemberCard({
@@ -52,7 +53,7 @@ export default function StaffMemberCard({
               value: code,
               label: t(`partner.staff.roles.${code}`),
             }))}
-            value={staff.role}
+            value={toAssignableStaffRole(staff.role)}
             onChange={(roleCode) => onRoleChange(staff.id, roleCode)}
           />
         )}

@@ -17,6 +17,8 @@ import app from '../../../src/app.js';
 import { getMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let pool;
 let admin;
@@ -31,9 +33,7 @@ let partnerBId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -42,7 +42,7 @@ async function registerFreshUser(label) {
     .toString(36)
     .slice(2, 8)}@example.test`;
   const password = 'Sprint-F-Test-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Sprint F',
@@ -247,7 +247,7 @@ describe('Sprint F Manager module — self-service visibility, scoped strictly t
       .get('/api/v1/managers/mine/analytics')
       .query({ companyId: partnerBId })
       .set('Authorization', `Bearer ${managerA.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -278,7 +278,7 @@ describe('Sprint F Manager module — Listings authorization is scoped to assign
           { languageId, title: `Manager A attempted on B ${Date.now()}` },
         ],
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('Manager A cannot delete a listing (destructive action stays owner/admin-only, not Manager-allowed)', async () => {
@@ -315,7 +315,7 @@ describe('Sprint F Manager module — booking visibility is read-only and compan
       .get('/api/v1/bookings')
       .query({ partnerId: partnerBId })
       .set('Authorization', `Bearer ${managerA.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("Manager B, symmetrically, cannot see Manager A's company bookings", async () => {
@@ -323,7 +323,7 @@ describe('Sprint F Manager module — booking visibility is read-only and compan
       .get('/api/v1/bookings')
       .query({ partnerId: partnerAId })
       .set('Authorization', `Bearer ${managerB.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -347,7 +347,7 @@ describe('Sprint F Manager module — Admin unassign revokes access immediately'
           { languageId, title: `Post-unassign attempt ${Date.now()}` },
         ],
       });
-    expect(createRes.status).toBe(403);
+    expect(createRes.status).toBe(404);
   });
 
   test('unassigning an already-unassigned company is a 404, not a silent success', async () => {

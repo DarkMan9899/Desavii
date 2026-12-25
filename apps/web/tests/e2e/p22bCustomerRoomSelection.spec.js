@@ -17,25 +17,12 @@ import {
   request as playwrightRequest,
 } from './fixtures.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { publishAsAdmin } from './listingFixtures.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 
-/**
- * Publishes a fixture listing the way the platform does — an admin action
- * (a vendor's own publish is 403). Only a PUBLISHED listing can be held or
- * booked (docs/BOOKING_WIDGET_REBUILD.md §12).
- */
-async function publishAsAdmin(ctx, listingId) {
-  const adminLogin = await ctx.post('auth/login', { data: ADMIN });
-  const { access_token: adminToken } = (await adminLogin.json()).data;
-  const res = await ctx.post(`listings/${listingId}/publish`, {
-    headers: { Authorization: `Bearer ${adminToken}` },
-    data: { publicationPeriodDays: 90 },
-  });
-  expect(res.status()).toBe(200);
-}
 const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
@@ -48,7 +35,7 @@ const ONE_PX_PNG = Buffer.from(
 
 async function login(page, credentials, expectedUrlPattern) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(expectedUrlPattern));
   await page.getByLabel('Email').fill(credentials.email);
   await page.getByLabel(/^Password/).fill(credentials.password);
   await page.getByRole('button', { name: 'Log in' }).click();

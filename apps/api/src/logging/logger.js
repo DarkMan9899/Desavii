@@ -42,6 +42,15 @@ const REDACT_PATHS = [
   '*.secretKey',
   'webhookSecret',
   '*.webhookSecret',
+  // Two-factor authentication (Phase 1.8).
+  'secret',
+  '*.secret',
+  'recoveryCode',
+  '*.recoveryCode',
+  'recoveryCodes',
+  '*.recoveryCodes',
+  'challengeToken',
+  '*.challengeToken',
 ];
 
 /**

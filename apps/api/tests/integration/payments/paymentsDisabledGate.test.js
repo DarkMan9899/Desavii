@@ -12,6 +12,7 @@
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let app;
 let up;
@@ -22,7 +23,7 @@ let resetRateLimits;
 
 async function registerCustomer(label) {
   const email = `payments-disabled-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'PaymentsFixture!2024',
     firstName: 'Payments',

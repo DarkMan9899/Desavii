@@ -462,8 +462,8 @@ export const replaceGuestNotesSchema = z.object({
           const count = notes.filter((note) => note.kind === kind).length;
           if (count > GUEST_NOTES_PER_KIND_MAX) {
             ctx.addIssue({
-              code: z.ZodIssueCode.too_big,
-              type: 'array',
+              code: 'too_big',
+              origin: 'array',
               maximum: GUEST_NOTES_PER_KIND_MAX,
               inclusive: true,
               message: `At most ${GUEST_NOTES_PER_KIND_MAX} ${kind} notes.`,

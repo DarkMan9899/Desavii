@@ -5,6 +5,9 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import PartnerApplicationPageContent from './PartnerApplicationPageContent.jsx';
+import AuthContext from '../../../../contexts/AuthContext.jsx';
+import ApiError from '../../../../api/ApiError.js';
+import hy from '../../../../../public/locales/hy/common.json';
 import * as partnersApi from '../../../../api/partners.js';
 
 vi.mock('../../../../api/partners.js', () => ({
@@ -15,27 +18,32 @@ vi.mock('../../../../api/partners.js', () => ({
   submitPartnerApplication: vi.fn(),
 }));
 
-function renderPage() {
+const VERIFIED = { email: 'ani@example.test', is_email_verified: true };
+
+function renderPage(user = VERIFIED) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const auth = { user, refreshUser: vi.fn() };
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/hy/partner/apply']}>
-        <ToastProvider>
-          <Routes>
-            <Route
-              path="/:locale/partner/apply"
-              element={<PartnerApplicationPageContent />}
-            />
-            <Route
-              path="/:locale/partner"
-              element={<div>Partner Dashboard</div>}
-            />
-          </Routes>
-        </ToastProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <AuthContext.Provider value={auth}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/hy/partner/apply']}>
+          <ToastProvider>
+            <Routes>
+              <Route
+                path="/:locale/partner/apply"
+                element={<PartnerApplicationPageContent />}
+              />
+              <Route
+                path="/:locale/partner"
+                element={<div>Partner Dashboard</div>}
+              />
+            </Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </AuthContext.Provider>,
   );
 }
 
@@ -204,7 +212,12 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
     ).toBeEnabled();
   });
 
-  test('redirects to the partner dashboard once approved with nothing in progress', async () => {
+  // Phase 1.5 (owner decision "minimal unblock"): one account may own
+  // several companies, so an approved owner is no longer sent away from
+  // this page; with nothing in progress they get the same create form a
+  // first-time applicant gets, without the "previous application was not
+  // approved" notice, which is only true after a rejection.
+  test('lets the owner of an approved company start another company', async () => {
     partnersApi.getMyApplications.mockResolvedValue({
       data: [
         {
@@ -218,7 +231,60 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
     });
     renderPage();
 
-    expect(await screen.findByText('Partner Dashboard')).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/Հանրային բիզնես անվանում/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Partner Dashboard')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Ձեր նախորդ հայտը չի հաստատվել։ Կարող եք ներկայացնել նոր հայտ ստորև։',
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  test('still shows an in-progress application instead of a second create form', async () => {
+    partnersApi.getMyApplications.mockResolvedValue({
+      data: [
+        {
+          partner_id: 5,
+          slug: 'yerevan-hosts',
+          display_name: 'Yerevan Hosts',
+          role: 'OWNER',
+          verification_status: 'APPROVED',
+        },
+        {
+          partner_id: 6,
+          slug: 'gyumri-tours',
+          display_name: 'Gyumri Tours',
+          role: 'OWNER',
+          verification_status: 'PENDING',
+        },
+      ],
+    });
+    partnersApi.getPartnerApplication.mockResolvedValue({
+      data: {
+        id: 6,
+        slug: 'gyumri-tours',
+        display_name: 'Gyumri Tours',
+        legal_name: 'Gyumri Tours LLC',
+        email: 'contact@gyumri.example',
+        phone: '+37400000006',
+        website: '',
+        description: '',
+        verification_status: 'PENDING',
+        review_note: null,
+      },
+    });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        'Ձեր հայտը գտնվում է վերանայման փուլում։ Կտեղեկացնենք որոշման կայացումից անմիջապես հետո։',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Պահպանել սևագիրը' }),
+    ).not.toBeInTheDocument();
   });
 
   test('submitting the create form creates the application then submits it for review', async () => {
@@ -262,5 +328,30 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
     await waitFor(() => {
       expect(partnersApi.submitPartnerApplication).toHaveBeenCalledWith(9);
     });
+  });
+
+  test('an account without a confirmed address is told before applying, and a refusal is explained in its language', async () => {
+    partnersApi.getMyApplications.mockResolvedValue({ data: [] });
+    partnersApi.createPartnerApplication.mockRejectedValue(
+      new ApiError({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'server text',
+        status: 403,
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage({ ...VERIFIED, is_email_verified: false });
+
+    await user.type(
+      await screen.findByLabelText(/Հանրային բիզնես անվանում/),
+      'Ani Hotels',
+    );
+    expect(screen.getByText(hy.auth.emailNotice.title)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Պահպանել սևագիրը' }));
+
+    expect(
+      await screen.findByText(hy.apiErrors.codes.EMAIL_NOT_VERIFIED),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('server text')).toBeNull();
   });
 });

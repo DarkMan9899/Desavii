@@ -2,7 +2,8 @@
  * Bookings module route wiring (BACKEND_ARCHITECTURE.md §2: route wiring
  * only, no logic). Every route requires authentication — there is no
  * public/unauthenticated view of a booking, unlike Listings/Availability's
- * public browse surfaces.
+ * public browse surfaces. Making a booking also needs a verified email
+ * address (Phase 1.8 closure); viewing and managing earlier ones does not.
  */
 
 import { Router } from 'express';
@@ -18,11 +19,12 @@ import {
 
 export default function createBookingRoutes({ bookingController, guards }) {
   const router = Router();
-  const { requireAuth } = guards;
+  const { requireAuth, requireVerifiedEmail } = guards;
 
   router.post(
     '/',
     requireAuth,
+    requireVerifiedEmail,
     validate(createBookingSchema),
     bookingController.create,
   );

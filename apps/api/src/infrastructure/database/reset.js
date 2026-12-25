@@ -30,6 +30,7 @@
 
 import mysql from 'mysql2/promise';
 import config from '../../config/index.js';
+import { connectionOptions } from './connectionOptions.js';
 import { getModuleLogger } from '../../logging/logger.js';
 
 const log = getModuleLogger('infrastructure:db-reset');
@@ -42,12 +43,7 @@ function assertValidIdentifier(databaseName) {
 }
 
 async function withServerConnection(fn) {
-  const connection = await mysql.createConnection({
-    host: config.database.host,
-    port: config.database.port,
-    user: config.database.user,
-    password: config.database.password,
-  });
+  const connection = await mysql.createConnection(connectionOptions());
   try {
     return await fn(connection);
   } finally {

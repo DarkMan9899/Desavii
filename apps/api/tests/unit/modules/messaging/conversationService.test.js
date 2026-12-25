@@ -24,6 +24,8 @@ function buildService(overrides = {}) {
     countUnreadConversations: jest.fn().mockResolvedValue(0),
     setArchivedForParticipant: jest.fn().mockResolvedValue(undefined),
     listParticipantUserIds: jest.fn().mockResolvedValue([1, 2]),
+    listConversationIdsForUser: jest.fn().mockResolvedValue([1, 2]),
+    listForUser: jest.fn().mockResolvedValue({ rows: [], meta: {} }),
     listParticipantProfiles: jest.fn().mockResolvedValue([]),
     ...overrides.conversationRepository,
   };
@@ -39,13 +41,36 @@ function buildService(overrides = {}) {
   };
   const eventBus = { publish: jest.fn().mockResolvedValue(undefined) };
   const auditLogger = { record: jest.fn().mockResolvedValue(undefined) };
+  // Phase 1.7: the relationship rules themselves are unit-tested in
+  // `conversationAccessPolicy.test.js`; here the policy allows the
+  // requested participants (minus the requester) unless overridden.
+  const accessPolicy = {
+    resolveParticipants: jest.fn((principal, { participantUserIds }) =>
+      Promise.resolve(
+        participantUserIds.filter((userId) => userId !== principal.userId),
+      ),
+    ),
+    listLostConversationIds: jest.fn().mockResolvedValue([]),
+    listPlatformSupport: jest.fn().mockResolvedValue([]),
+    filterCurrentParticipants: jest.fn((conversationId, userIds) =>
+      Promise.resolve(userIds),
+    ),
+    ...overrides.accessPolicy,
+  };
   const service = new ConversationService({
     conversationRepository,
     permissionResolver,
     auditLogger,
+    accessPolicy,
     eventBus,
   });
-  return { service, conversationRepository, permissionResolver, eventBus };
+  return {
+    service,
+    conversationRepository,
+    permissionResolver,
+    eventBus,
+    accessPolicy,
+  };
 }
 
 describe('ConversationService', () => {
@@ -101,6 +126,35 @@ describe('ConversationService', () => {
         participants: [],
       });
     });
+
+    test('a refused relationship stops the request before any conversation is looked up or written', async () => {
+      const refusal = new AuthorizationError('not allowed');
+      const { service, conversationRepository, accessPolicy } = buildService({
+        conversationRepository: {
+          findByContextForUser: jest.fn(),
+          create: jest.fn(),
+        },
+        accessPolicy: {
+          resolveParticipants: jest.fn().mockRejectedValue(refusal),
+        },
+      });
+      await expect(
+        service.createConversation(OUTSIDER, {
+          participantUserIds: [2],
+          contextType: 'booking',
+          contextId: 42,
+        }),
+      ).rejects.toBe(refusal);
+      expect(accessPolicy.resolveParticipants).toHaveBeenCalledWith(OUTSIDER, {
+        participantUserIds: [2],
+        contextType: 'booking',
+        contextId: 42,
+      });
+      expect(
+        conversationRepository.findByContextForUser,
+      ).not.toHaveBeenCalled();
+      expect(conversationRepository.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('assertCanRead', () => {
@@ -118,10 +172,10 @@ describe('ConversationService', () => {
       ).resolves.toBeUndefined();
     });
 
-    test('throws AuthorizationError for a non-participant without messaging.view_all', async () => {
+    test('throws NotFoundError for a non-participant without messaging.view_all', async () => {
       const { service } = buildService();
       await expect(service.assertCanRead(OUTSIDER, 1)).rejects.toBeInstanceOf(
-        AuthorizationError,
+        NotFoundError,
       );
     });
 
@@ -191,11 +245,18 @@ describe('ConversationService', () => {
   });
 
   describe('markAsRead', () => {
-    test('throws AuthorizationError for a non-participant', async () => {
+    test('answers a non-participant like a missing conversation', async () => {
       const { service } = buildService();
       await expect(service.markAsRead(OUTSIDER, 1, 10)).rejects.toBeInstanceOf(
-        AuthorizationError,
+        NotFoundError,
       );
+    });
+
+    test('refuses support staff who may read it but do not take part', async () => {
+      const { service } = buildService();
+      await expect(
+        service.markAsRead(SUPPORT_VIEW_ALL, 1, 10),
+      ).rejects.toBeInstanceOf(AuthorizationError);
     });
 
     test('updates the read cursor and publishes MESSAGE_READ for a participant', async () => {
@@ -230,22 +291,75 @@ describe('ConversationService', () => {
       expect(eventBus.publish).not.toHaveBeenCalled();
     });
 
-    test('throws AuthorizationError for a non-participant', async () => {
+    test('answers a non-participant like a missing conversation', async () => {
       const { service } = buildService();
       await expect(
         service.setArchivedForParticipant(OUTSIDER, 1, true),
-      ).rejects.toBeInstanceOf(AuthorizationError);
+      ).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 
   describe('listParticipants', () => {
-    test('delegates to the repository', async () => {
-      const { service, conversationRepository } = buildService();
-      const participants = await service.listParticipants(1);
+    test('returns the participants who may still open the conversation', async () => {
+      const { service, conversationRepository, accessPolicy } = buildService({
+        accessPolicy: {
+          filterCurrentParticipants: jest.fn().mockResolvedValue([2]),
+        },
+      });
+      await expect(service.listParticipants(1)).resolves.toEqual([2]);
       expect(
         conversationRepository.listParticipantUserIds,
       ).toHaveBeenCalledWith(1);
-      expect(participants).toEqual([1, 2]);
+      expect(accessPolicy.filterCurrentParticipants).toHaveBeenCalledWith(
+        1,
+        [1, 2],
+      );
+    });
+  });
+
+  // Phase 1.7 (TD-077): staff removed from a company keep their participant
+  // row; the policy decides that it no longer counts.
+  describe('a conversation the participant has lost', () => {
+    const LOST_ID = 1;
+    const lost = {
+      accessPolicy: {
+        listLostConversationIds: jest.fn().mockResolvedValue([LOST_ID]),
+      },
+    };
+
+    test('can be neither read nor written, whatever the entry point', async () => {
+      const { service, conversationRepository } = buildService(lost);
+      const attempts = [
+        service.assertCanRead(PARTICIPANT, LOST_ID),
+        service.assertCanWrite(PARTICIPANT, LOST_ID),
+        service.getConversation(PARTICIPANT, LOST_ID),
+        service.markAsRead(PARTICIPANT, LOST_ID, 5),
+        service.setArchivedForParticipant(PARTICIPANT, LOST_ID, true),
+      ];
+      const results = await Promise.allSettled(attempts);
+      results.forEach((result) =>
+        expect(result.reason).toBeInstanceOf(NotFoundError),
+      );
+      expect(conversationRepository.markRead).not.toHaveBeenCalled();
+      expect(
+        conversationRepository.setArchivedForParticipant,
+      ).not.toHaveBeenCalled();
+    });
+
+    test('is left out of the list, the unread count and message search', async () => {
+      const { service, conversationRepository } = buildService(lost);
+      await service.listForUser(PARTICIPANT, { status: 'all' });
+      expect(conversationRepository.listForUser).toHaveBeenCalledWith(1, {
+        status: 'all',
+        excludedIds: [LOST_ID],
+      });
+      await service.getUnreadConversationCount(PARTICIPANT);
+      expect(
+        conversationRepository.countUnreadConversations,
+      ).toHaveBeenCalledWith(1, { excludedIds: [LOST_ID] });
+      await expect(
+        service.listReadableConversationIds(PARTICIPANT),
+      ).resolves.toEqual([2]);
     });
   });
 });

@@ -35,16 +35,15 @@ import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.j
 import { renderEmail } from '../../notifications/channels/emailTemplates.js';
 import config from '../../../config/index.js';
 
-// A role a caller may INVITE/ASSIGN via this service. OWNER is
-// deliberately excluded — it is set once at partner-creation time
-// (`mysqlPartnerRepository.js#createApplication`) and this module has no
-// ownership-transfer flow.
-const ASSIGNABLE_ROLE_CODES = [
-  'MANAGER',
-  'BOOKING_MANAGER',
-  'EDITOR',
-  'ANALYTICS_VIEWER',
-];
+// A role a caller may INVITE/ASSIGN via this service — the two D24
+// company roles below Owner (Phase 1.4 owner decision): MANAGER, and
+// BOOKING_MANAGER as the stored code of the Employee role. EDITOR and
+// ANALYTICS_VIEWER stay valid stored codes for existing members (mapped
+// to Employee by `core/domain/partnerCapabilities.js`) but are no longer
+// offered. OWNER is deliberately excluded — it is set once at
+// partner-creation time (`mysqlPartnerRepository.js#createApplication`)
+// and this module has no ownership-transfer flow.
+const ASSIGNABLE_ROLE_CODES = ['MANAGER', 'BOOKING_MANAGER'];
 
 const INVITATION_EXPIRY_DAYS = 7;
 
@@ -170,12 +169,17 @@ export class PartnerStaffService {
       'partner.staff_invited',
       {
         partnerName: partner.displayName,
-        roleName: invitation.roleName,
+        roleCode,
         inviteUrl,
       },
       locale,
     );
-    await this.#emailAdapter.send({ subject, body }, trimmedEmail);
+    // The invitation exists either way; the inviter is told when its email
+    // was not accepted, and inviting the same address again resends it.
+    const { delivered: isEmailSent } = await this.#emailAdapter.send(
+      { subject, body },
+      trimmedEmail,
+    );
 
     await this.#auditLogger.record({
       actorId: principal.userId,
@@ -190,7 +194,7 @@ export class PartnerStaffService {
     // has a "copy invite link" fallback even when the console email
     // provider (dev default) only logs the send rather than delivering
     // it anywhere the invitee can click.
-    return { ...invitation, inviteUrl };
+    return { ...invitation, inviteUrl, isEmailSent };
   }
 
   async revokeInvitation(principal, partnerId, invitationId) {
@@ -317,6 +321,7 @@ export class PartnerStaffService {
     const partner = await this.#getPartnerOrThrow(invitation.partnerId);
     return {
       partnerName: partner.displayName,
+      roleCode: invitation.roleCode,
       roleName: invitation.roleName,
       email: invitation.email,
     };
@@ -389,7 +394,7 @@ export class PartnerStaffService {
         payload: {
           partnerId: invitation.partnerId,
           partnerName: partner.displayName,
-          roleName: staff.roleName,
+          roleCode: staff.roleCode,
           newEmployeeUserId: principal.userId,
         },
       }),

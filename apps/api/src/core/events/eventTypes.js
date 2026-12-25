@@ -17,10 +17,18 @@ export const EVENT_TYPES = Object.freeze({
   // from BOOKING_CREATED below: a hold is not yet a `bookings` row.
   BOOKING_HOLD_CREATED: 'booking_hold.created',
   BOOKING_CREATED: 'booking.created',
+  // The same moment for the customer: the request was received and waits for
+  // the partner's answer (`PENDING_VENDOR`). An event of its own, because one
+  // event gives a person at most one notification, and the customer can own
+  // the partner company as well.
+  BOOKING_REQUESTED: 'booking.requested',
   BOOKING_CONFIRMED: 'booking.confirmed',
   BOOKING_REJECTED: 'booking.rejected',
   BOOKING_CANCELLED: 'booking.cancelled',
   BOOKING_COMPLETED: 'booking.completed',
+  // The partner did not answer in time (`PENDING_VENDOR` -> `EXPIRED`). No
+  // actor: the scheduled sweep does it.
+  BOOKING_EXPIRED: 'booking.expired',
   REVIEW_SUBMITTED: 'review.submitted',
   FAVORITE_ADDED: 'favorite.added',
   // Step A2 (Engagement Analytics) — previously unpublished: `remove()`

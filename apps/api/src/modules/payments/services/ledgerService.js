@@ -11,7 +11,8 @@ import {
   AuthenticationError,
   AuthorizationError,
 } from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 
 const VIEW_PERMISSION = 'payment.view';
 
@@ -25,15 +26,15 @@ export class LedgerService {
     this.#permissionResolver = permissionResolver;
   }
 
+  /** Company `VIEW_FINANCES` (D24: Owner only) or `payment.view`. */
   async #assertOwnerOrPermission(principal, partnerId) {
-    if (!principal) throw new AuthenticationError();
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return;
-    const hasPermission = await this.#permissionResolver.hasPermission(
-      principal.roles,
-      VIEW_PERMISSION,
-    );
-    if (!hasPermission) throw new AuthorizationError();
+    await assertCompanyCapabilityOrPermission({
+      principal,
+      partnerId,
+      capability: PARTNER_CAPABILITIES.VIEW_FINANCES,
+      permissionKey: VIEW_PERMISSION,
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   /**

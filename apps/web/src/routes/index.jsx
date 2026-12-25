@@ -45,10 +45,17 @@ import MarketingLayout from '../layouts/MarketingLayout.jsx';
 import ErrorLayout from '../layouts/ErrorLayout.jsx';
 import RequireAuth from '../guards/RequireAuth.jsx';
 import RedirectIfAuthenticated from '../guards/RedirectIfAuthenticated.jsx';
-import { ADMIN_AREA_ROLES } from '../utils/authDestinations.js';
+import {
+  ADMIN_AREA_ROLES,
+  MARKETING_AREA_ROLES,
+} from '../utils/authDestinations.js';
 import RequirePartner from '../guards/RequirePartner.jsx';
 import RequireRole from '../guards/RequireRole.jsx';
+import RequireValidRouteIds from '../guards/RequireValidRouteIds.jsx';
 import RequireManager from '../guards/RequireManager.jsx';
+import RequirePartnerCapability from '../guards/RequirePartnerCapability.jsx';
+import AlignListingCompany from '../guards/AlignListingCompany.jsx';
+import { PARTNER_CAPABILITIES } from '../modules/availability/utils/partnerCapabilities.js';
 import PartnerProvider from '../providers/PartnerProvider.jsx';
 import ManagerProvider from '../providers/ManagerProvider.jsx';
 import CurrencyProvider from '../providers/CurrencyProvider.jsx';
@@ -83,6 +90,10 @@ const PartnerRegisterPage = lazy(
 );
 const ForgotPasswordPage = lazy(
   () => import('../pages/auth/ForgotPasswordPage.jsx'),
+);
+const VerifyEmailPage = lazy(() => import('../pages/auth/VerifyEmailPage.jsx'));
+const VerifyAccountEmailPage = lazy(
+  () => import('../pages/account/VerifyAccountEmailPage.jsx'),
 );
 const ResetPasswordPage = lazy(
   () => import('../pages/auth/ResetPasswordPage.jsx'),
@@ -439,16 +450,19 @@ export default function AppRoutes() {
 
             {/* Auth (§4.2/§5.2). Login and both registrations are
               anonymous-only (`RedirectIfAuthenticated`): a signed-in user
-              is sent on to their workspace — or, from partner
-              registration, to the partner application with the account
-              they already have — instead of a second account. The navbar's
+              on the login page goes back to the page that sent them there
+              when they may open it, else the public homepage (D07 — this
+              is also the single post-login navigation); on customer
+              registration to their workspace; and from partner
+              registration to the partner application with the account
+              they already have — never a second account. The navbar's
               "Register" is `auth/register` (customers only); the Partner
               "Start" CTA leads to `partner/register`, never the reverse. */}
             <Route element={<AuthLayout />}>
               <Route
                 path="auth/login"
                 element={
-                  <RedirectIfAuthenticated>
+                  <RedirectIfAuthenticated destination="login">
                     <LoginPage />
                   </RedirectIfAuthenticated>
                 }
@@ -466,6 +480,15 @@ export default function AppRoutes() {
                 element={
                   <RedirectIfAuthenticated destination="partnerStart">
                     <PartnerRegisterPage />
+                  </RedirectIfAuthenticated>
+                }
+              />
+              {/* The link in the registration email (Phase 1.8 closure). */}
+              <Route
+                path="auth/verify-email/:token"
+                element={
+                  <RedirectIfAuthenticated destination="confirmed">
+                    <VerifyEmailPage />
                   </RedirectIfAuthenticated>
                 }
               />
@@ -487,7 +510,9 @@ export default function AppRoutes() {
             <Route
               element={
                 <RequireAuth>
-                  <CustomerAccountLayout />
+                  <RequireValidRouteIds>
+                    <CustomerAccountLayout />
+                  </RequireValidRouteIds>
                 </RequireAuth>
               }
             >
@@ -499,6 +524,10 @@ export default function AppRoutes() {
               />
               <Route path="account/payments" element={<PaymentsPage />} />
               <Route path="account/profile" element={<ProfilePage />} />
+              <Route
+                path="account/verify-email/:token"
+                element={<VerifyAccountEmailPage />}
+              />
               <Route path="account/favorites" element={<FavoritesPage />} />
               <Route
                 path="account/trip-planner"
@@ -556,9 +585,11 @@ export default function AppRoutes() {
               element={
                 <RequireAuth>
                   <RequirePartner>
-                    <PartnerProvider>
-                      <PartnerLayout />
-                    </PartnerProvider>
+                    <RequireValidRouteIds>
+                      <PartnerProvider>
+                        <PartnerLayout />
+                      </PartnerProvider>
+                    </RequireValidRouteIds>
                   </RequirePartner>
                 </RequireAuth>
               }
@@ -566,27 +597,76 @@ export default function AppRoutes() {
               <Route path="partner" element={<PartnerDashboardPage />} />
               <Route
                 path="partner/listings"
-                element={<PartnerListingsPage />}
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
+                  >
+                    <PartnerListingsPage />
+                  </RequirePartnerCapability>
+                }
               />
               <Route
                 path="partner/listings/new"
-                element={<PartnerListingWizardPage />}
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
+                  >
+                    <PartnerListingWizardPage />
+                  </RequirePartnerCapability>
+                }
               />
+              {/* Phase 1.6 (TD-071) — listing-scoped pages open in the
+                listing's own company when the API confirms the user may
+                manage it there (`AlignListingCompany`), before the
+                capability check runs against the active company. The
+                analytics listing drill-down below uses the same gate. */}
               <Route
                 path="partner/listings/:id/rooms"
-                element={<PartnerListingRoomsPage />}
+                element={
+                  <AlignListingCompany>
+                    <RequirePartnerCapability
+                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
+                    >
+                      <PartnerListingRoomsPage />
+                    </RequirePartnerCapability>
+                  </AlignListingCompany>
+                }
               />
               <Route
                 path="partner/listings/:id/menu"
-                element={<PartnerListingMenuPage />}
+                element={
+                  <AlignListingCompany>
+                    <RequirePartnerCapability
+                      capability={PARTNER_CAPABILITIES.MANAGE_MENUS}
+                    >
+                      <PartnerListingMenuPage />
+                    </RequirePartnerCapability>
+                  </AlignListingCompany>
+                }
               />
               <Route
                 path="partner/listings/:id/catalog"
-                element={<PartnerListingCatalogPage />}
+                element={
+                  <AlignListingCompany>
+                    <RequirePartnerCapability
+                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
+                    >
+                      <PartnerListingCatalogPage />
+                    </RequirePartnerCapability>
+                  </AlignListingCompany>
+                }
               />
               <Route
                 path="partner/listings/:id/opening-hours"
-                element={<PartnerListingOpeningHoursPage />}
+                element={
+                  <AlignListingCompany>
+                    <RequirePartnerCapability
+                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
+                    >
+                      <PartnerListingOpeningHoursPage />
+                    </RequirePartnerCapability>
+                  </AlignListingCompany>
+                }
               />
               <Route
                 path="partner/bookings"
@@ -602,7 +682,13 @@ export default function AppRoutes() {
               />
               <Route
                 path="partner/connections"
-                element={<PartnerConnectionsPage />}
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.MANAGE_CONNECTIONS}
+                  >
+                    <PartnerConnectionsPage />
+                  </RequirePartnerCapability>
+                }
               />
               <Route path="partner/profile" element={<PartnerProfilePage />} />
               <Route path="partner/staff" element={<PartnerStaffPage />} />
@@ -618,24 +704,53 @@ export default function AppRoutes() {
                 path="partner/messages/:conversationId"
                 element={<PartnerMessagesPage />}
               />
-              <Route path="partner/ai/usage" element={<PartnerAiUsagePage />} />
+              <Route
+                path="partner/ai/usage"
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.VIEW_FINANCES}
+                  >
+                    <PartnerAiUsagePage />
+                  </RequirePartnerCapability>
+                }
+              />
               {/* Step A6 (Partner Analytics Dashboard UI) — read-only on
                 top of Step A5's API. Listing drill-down is its own route,
                 matching this group's existing item-detail convention
                 (`partner/bookings/:id`), not a modal/drawer. */}
               <Route
                 path="partner/analytics"
-                element={<PartnerAnalyticsPage />}
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
+                  >
+                    <PartnerAnalyticsPage />
+                  </RequirePartnerCapability>
+                }
               />
               <Route
                 path="partner/analytics/listings/:listingId"
-                element={<PartnerAnalyticsListingDetailPage />}
+                element={
+                  <AlignListingCompany idParam="listingId">
+                    <RequirePartnerCapability
+                      capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
+                    >
+                      <PartnerAnalyticsListingDetailPage />
+                    </RequirePartnerCapability>
+                  </AlignListingCompany>
+                }
               />
               {/* Step A6.1 (promotion analytics discovery) — same
                 route-based detail convention. */}
               <Route
                 path="partner/analytics/promotions/:promotionId"
-                element={<PartnerAnalyticsPromotionDetailPage />}
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
+                  >
+                    <PartnerAnalyticsPromotionDetailPage />
+                  </RequirePartnerCapability>
+                }
               />
             </Route>
 
@@ -648,9 +763,11 @@ export default function AppRoutes() {
               element={
                 <RequireAuth>
                   <RequireManager>
-                    <ManagerProvider>
-                      <ManagerLayout />
-                    </ManagerProvider>
+                    <RequireValidRouteIds>
+                      <ManagerProvider>
+                        <ManagerLayout />
+                      </ManagerProvider>
+                    </RequireValidRouteIds>
                   </RequireManager>
                 </RequireAuth>
               }
@@ -696,10 +813,21 @@ export default function AppRoutes() {
                 path="manager/analytics"
                 element={<ManagerAnalyticsPage />}
               />
+              {/* Phase 1.4 (D24 Manager: customer communication) — the same
+                participant-scoped operational inbox the Partner Workspace
+                uses; "Message customer" on a manager booking lands here. */}
+              <Route
+                path="manager/messages"
+                element={<PartnerMessagesPage />}
+              />
+              <Route
+                path="manager/messages/:conversationId"
+                element={<PartnerMessagesPage />}
+              />
             </Route>
 
             {/* Marketing/SMM Workspace (Sprint H) — RequireAuth +
-              RequireRole roles={['MARKETING']} (a global-role check, same
+              RequireRole roles={MARKETING_AREA_ROLES} (a global-role check, same
               shape as Admin's below, not RequireManager's assignment-table
               check: Marketing's access is unscoped, via `blog.manage`/
               `blog.publish` permissions, not scoped to specific entities).
@@ -712,8 +840,10 @@ export default function AppRoutes() {
             <Route
               element={
                 <RequireAuth>
-                  <RequireRole roles={['MARKETING']}>
-                    <MarketingLayout />
+                  <RequireRole roles={MARKETING_AREA_ROLES}>
+                    <RequireValidRouteIds>
+                      <MarketingLayout />
+                    </RequireValidRouteIds>
                   </RequireRole>
                 </RequireAuth>
               }
@@ -739,7 +869,9 @@ export default function AppRoutes() {
               element={
                 <RequireAuth>
                   <RequireRole roles={ADMIN_AREA_ROLES}>
-                    <AdminLayout />
+                    <RequireValidRouteIds>
+                      <AdminLayout />
+                    </RequireValidRouteIds>
                   </RequireRole>
                 </RequireAuth>
               }
@@ -832,6 +964,17 @@ export default function AppRoutes() {
                 element={<AdminMessagesPage />}
               />
             </Route>
+
+            {/* Inside the language, so an unknown address keeps the page's
+              language and its way home. */}
+            <Route
+              path="*"
+              element={
+                <ErrorLayout>
+                  <NotFoundPage />
+                </ErrorLayout>
+              }
+            />
           </Route>
 
           <Route

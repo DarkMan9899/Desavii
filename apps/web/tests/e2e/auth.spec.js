@@ -11,28 +11,13 @@
  */
 
 import { test, expect } from './fixtures.js';
-
-function uniqueEmail(prefix) {
-  return `${prefix}-${Date.now()}@example.com`;
-}
+import { registerNewUser } from './accounts.js';
 
 test.describe('Registration', () => {
   test('a new visitor can register and lands on the customer dashboard', async ({
     page,
   }) => {
-    await page.goto('/en/auth/register');
-    await page.getByLabel('First name').fill('Test');
-    await page.getByLabel('Last name').fill('User');
-    await page.getByLabel('Email').fill(uniqueEmail('e2e-register'));
-    // Not `{ exact: true }`: the required-field asterisk (`Label.jsx`'s
-    // `<span aria-hidden="true">*</span>`) is invisible to the browser's
-    // computed accessible name (confirmed via ariaSnapshot: "Password"),
-    // but Playwright's own exact-match compares against the <label>
-    // element's raw textContent, which does include the hidden "*" —
-    // an exact match against "Password" alone spuriously fails. A plain
-    // substring match is unambiguous here (only one Password-labeled field).
-    await page.getByLabel(/^Password/).fill('StrongPass!2024');
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await registerNewUser(page, 'e2e-register');
 
     await expect(page).toHaveURL(/\/en\/account$/);
   });
@@ -45,7 +30,8 @@ test.describe('Login / logout', () => {
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
 
-    await expect(page).toHaveURL(/\/en\/account$/);
+    // D07: a direct login lands on the public homepage, for every role.
+    await expect(page).toHaveURL(/\/en$/);
 
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
@@ -62,14 +48,7 @@ test.describe('Login / logout', () => {
     // backend), and re-running this spec repeatedly against the shared
     // dev account would eventually start hitting that lockout instead of
     // the plain-invalid-credentials path this test means to check.
-    const email = uniqueEmail('e2e-wrong-password');
-    await page.goto('/en/auth/register');
-    await page.getByLabel('First name').fill('Test');
-    await page.getByLabel('Last name').fill('User');
-    await page.getByLabel('Email').fill(email);
-    await page.getByLabel(/^Password/).fill('StrongPass!2024');
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page).toHaveURL(/\/en\/account$/);
+    const email = await registerNewUser(page, 'e2e-wrong-password');
 
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
@@ -81,20 +60,20 @@ test.describe('Login / logout', () => {
     await page.getByRole('button', { name: 'Log in' }).click();
 
     await expect(page).toHaveURL(/\/en\/auth\/login$/);
-    // The backend's raw error message is shown as-is (not the translated
-    // `auth.login.genericError` string, which — confirmed while writing
-    // this test — is defined in all 3 locale files but never actually
-    // referenced by LoginForm.jsx; a real but low-priority i18n gap
-    // logged in the final report rather than "fixed" here, since wiring
-    // it in would also swallow the more useful specific message the
-    // register flow shows for a duplicate email).
     await expect(page.getByText('Invalid email or password.')).toBeVisible();
+    // Keyboard users go on from the password, not from the top of the page.
+    await expect(page.getByLabel(/^Password/)).toBeFocused();
   });
 
   test('a session survives a page reload (refresh-token flow)', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    // A protected page sends the visitor to log in and back (D07), and a
+    // reload there keeps both the session and the page.
+    await page.goto('/en/account');
+    await expect(page).toHaveURL(
+      /\/en\/auth\/login\?redirect=%2Fen%2Faccount$/,
+    );
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();

@@ -30,12 +30,18 @@ export function toInvitationResponse(invitation) {
     // endpoint (see `mysqlPartnerStaffRepository.js`'s invitation select
     // — it has no token column to leak in the first place).
     invite_url: invitation.inviteUrl,
+    // Likewise only here: whether the email provider accepted the email.
+    is_email_sent: invitation.isEmailSent,
   };
 }
 
 export function toInvitationPreviewResponse(preview) {
   return {
     partner_name: preview.partnerName,
+    // Phase 1.4: the role code lets the client show the D24 role label
+    // (e.g. BOOKING_MANAGER → "Employee"); `role_name` stays for
+    // existing consumers.
+    role: preview.roleCode,
     role_name: preview.roleName,
     email: preview.email,
   };

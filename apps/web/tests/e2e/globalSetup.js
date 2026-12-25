@@ -44,6 +44,9 @@
  *    test`, an IDE test runner, etc. — anything that bypasses the
  *    package.json script).
  *
+ * 2b. Second factor of the seeded admin (`secondFactor.js`): admin accounts
+ *    must have one, so the suite enrolls it here through the real API.
+ *
  * 3. Vite dev-server route warm-up. The actual root cause behind the
  *    flake this was originally written to chase turned out to be local
  *    machine CPU contention under Playwright's default worker count —
@@ -60,6 +63,7 @@
 
 import { chromium } from '@playwright/test';
 import Redis from 'ioredis';
+import { enrollAdmin } from './secondFactor.js';
 
 const API_HEALTH_URL = 'http://localhost:4000/health/live';
 
@@ -99,6 +103,7 @@ export default async function globalSetup(config) {
       await Promise.all([
         redis.keys('ratelimit:*'),
         redis.keys('session:login_attempts:*'),
+        redis.keys('session:account_emails:*'),
       ])
     ).flat();
     if (keys.length > 0) {
@@ -113,6 +118,8 @@ export default async function globalSetup(config) {
   } finally {
     redis.disconnect();
   }
+
+  await enrollAdmin();
 
   const baseURL = config.projects[0]?.use?.baseURL ?? 'http://localhost:5173';
   const browser = await chromium.launch();

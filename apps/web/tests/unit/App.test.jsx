@@ -5,35 +5,18 @@
  * the frontend equivalent of apps/api's AppError.test.js harness proof.
  */
 
-import { describe, test, expect, afterEach, beforeAll } from 'vitest';
+import { describe, test, expect, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import i18n from 'i18next';
 import App from '../../src/app/App.jsx';
-
-// Pre-warms the real `React.lazy(() => import('../pages/HomePage.jsx'))`
-// chunk (routes/index.jsx) once, before any test's own timing-sensitive
-// `waitFor` starts. Without this, whichever test happens to be the FIRST
-// in the whole Vitest run to render a locale-prefixed route pays that
-// dynamic import()'s real, cold module-transform cost inline — directly
-// observed to occasionally exceed even a generous `waitFor` timeout when
-// the full suite runs under heavy parallel load (many other test files'
-// workers contending for the same CPU), while every later test in the
-// same file benefits from the now-resolved import() promise. This has
-// nothing to do with the locale-sync fix itself (a real browser resolves
-// an already-bundled route chunk far faster) — it is purely this test
-// file's own responsibility to make its assertions deterministic
-// regardless of what else the test runner is doing concurrently.
-//
-// The warm-up is itself that cold transform of HomePage's whole module
-// graph, so it gets its own budget: it commonly takes 5–9 s here and was
-// seen to overrun Vitest's 10 s default hook timeout (the whole file then
-// reports as skipped) even with only one other test file in the run. It
-// asserts nothing; every test below keeps its own timeouts.
-const HOME_CHUNK_WARM_UP_TIMEOUT_MS = 30_000;
-
-beforeAll(async () => {
-  await import('../../src/pages/HomePage.jsx');
-}, HOME_CHUNK_WARM_UP_TIMEOUT_MS);
+// Loaded here, although nothing below names it, because the router reaches
+// HomePage only through `React.lazy(() => import(...))` (routes/index.jsx):
+// the first test to render a locale route would otherwise pay for loading
+// its whole module graph inside a `waitFor`. A static import and not a
+// `beforeAll`, because a hook has a time limit and loading code under a full
+// parallel run has none that is right for every machine. It asserts
+// nothing; every test below keeps its own timeouts.
+import '../../src/pages/HomePage.jsx';
 
 describe('App bootstrap (FRONTEND_ARCHITECTURE.md §3-4)', () => {
   test('renders the placeholder page under the default locale redirect', async () => {

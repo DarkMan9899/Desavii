@@ -10,9 +10,9 @@ export default function ResetPasswordPage() {
   const { t } = useTranslation();
 
   return (
-    <div className={styles.card}>
+    <main className={styles.card}>
       <h1 className={styles.title}>{t('auth.resetPassword.title')}</h1>
       <ResetPasswordForm />
-    </div>
+    </main>
   );
 }

@@ -2,8 +2,8 @@
  * P1.5 (Master Roadmap, Review Trust & Safety): end-to-end report ->
  * moderate flow against the real backend + dev-seeded database. Uses an
  * already-seeded, published listing's existing review (`demo-tours-
- * modern-sevan-tour`, id 37 — has exactly one seeded review) rather than
- * building a fresh booking-to-review journey through the UI, which
+ * luxury-jermuk-tour`, id 39) rather than building a fresh
+ * booking-to-review journey through the UI, which
  * `partnerProfile.spec.js`-style specs already exercise elsewhere and
  * the backend integration suite (`reviewModeration.test.js`) covers in
  * full — this spec's job is proving the REPORT and MODERATE UI surfaces
@@ -16,30 +16,18 @@ import {
   resetRateLimits,
   resolveSeededReview,
 } from './fixtures.js';
+import { registerNewUser } from './accounts.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
-const REVIEW_LISTING_ID = 37;
+// Not listing 37: this test hides the review for a while, and
+// `reviewReply.spec.js`, which may run at the same moment, reads that one's.
+const REVIEW_LISTING_ID = 39;
 
 // Module-scoped so `test.afterEach` can reach the id resolved inside the
 // test body, regardless of where the test itself fails.
 let resolvedReviewId;
-
-function uniqueEmail(prefix) {
-  return `${prefix}-${Date.now()}@example.com`;
-}
-
-async function registerNewUser(page, prefix) {
-  const email = uniqueEmail(prefix);
-  await page.goto('/en/auth/register');
-  await page.getByLabel('First name').fill('Test');
-  await page.getByLabel('Last name').fill('User');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel(/^Password/).fill('StrongPass!2024');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/en\/account$/);
-  return email;
-}
 
 async function logout(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();
@@ -48,10 +36,11 @@ async function logout(page) {
 }
 
 async function loginAsDevAdmin(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 
@@ -69,15 +58,11 @@ test.describe('Review report and moderation — happy path', () => {
   test.afterEach(async ({ request }) => {
     if (!resolvedReviewId) return;
     try {
-      const loginRes = await request.post(`${API_BASE}auth/login`, {
-        data: ADMIN,
-      });
-      if (!loginRes.ok()) return;
-      const { data } = await loginRes.json();
+      const adminToken = await apiAccessToken(ADMIN);
       await request.patch(
         `${API_BASE}reviews/admin/${resolvedReviewId}/moderation-status`,
         {
-          headers: { Authorization: `Bearer ${data.access_token}` },
+          headers: { Authorization: `Bearer ${adminToken}` },
           data: { status: 'APPROVED' },
         },
       );
@@ -128,9 +113,9 @@ test.describe('Review report and moderation — happy path', () => {
     // Default filter is "Reported only" — the just-reported review
     // should already be in view. Reports are permanent, append-only
     // records, and (confirmed this session) more than one review can
-    // legitimately carry a report at once — a bare page-wide "Reports (N)"
-    // or "Reject" lookup is ambiguous whenever that happens, so both are
-    // scoped to this one review's own row. This table is the shared
+    // legitimately carry a report at once — a bare page-wide lookup is
+    // ambiguous whenever that happens, so it is scoped to this one review's
+    // own row. This table is the shared
     // `DataTable` primitive (real `<tr>` rows), not per-review `<div>`
     // cards like the customer-facing listing page — `getByRole('row')`
     // (this suite's own established table-row idiom, e.g.
@@ -142,7 +127,12 @@ test.describe('Review report and moderation — happy path', () => {
       .getByRole('row')
       .filter({ hasText: seededReview.text });
     await expect(reviewRow).toBeVisible();
-    await reviewRow.getByRole('button', { name: /Reports \(/ }).click();
+    await expect(
+      reviewRow.getByRole('cell', { name: /^\d+ reports$/ }),
+    ).toBeVisible();
+    // The review's own page lists what was reported and why.
+    await reviewRow.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/en\/admin\/reviews\/\d+$/);
     // A prior run of this same spec against this same shared fixture can
     // leave an earlier report with identical details text still present,
     // so `.first()` (existence of at least one matching report), not a
@@ -150,19 +140,27 @@ test.describe('Review report and moderation — happy path', () => {
     await expect(
       page.getByText('This looks templated across many listings.').first(),
     ).toBeVisible();
-    await page.keyboard.press('Escape');
 
-    await reviewRow
-      .getByRole('button', { name: 'Reject', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
     await page
       .getByLabel('Notes (optional)')
       .fill('Confirmed duplicate/templated content across listings.');
     await page.getByRole('button', { name: 'Reject' }).last().click();
     await expect(page.getByText('Review rejected.')).toBeVisible();
 
+    // The review is absent from the loaded page, not from one still loading.
+    const reviewsLoaded = page.waitForResponse(
+      (response) =>
+        response.url().includes('/reviews') &&
+        response.url().includes(String(REVIEW_LISTING_ID)) &&
+        response.ok(),
+    );
     await page.goto(`/en/listings/${REVIEW_LISTING_ID}`);
-    await expect(page.getByText(seededReview.text)).not.toBeVisible();
+    await reviewsLoaded;
+    await expect(
+      page.getByRole('button', { name: 'Account menu' }),
+    ).toBeVisible();
+    await expect(page.getByText(seededReview.text)).toHaveCount(0);
 
     // Restore the shared seeded fixture to how this test found it —
     // otherwise a second run (or any other spec/manual browsing relying

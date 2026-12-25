@@ -27,6 +27,7 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { addIsoDays, businessNow } from '../helpers/isoDates.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -58,8 +59,8 @@ async function login(email, password) {
 
 async function register(label) {
   const email = `family-${label}-${SUFFIX}@example.test`;
-  const password = 'Family-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const password = 'Family-Fixture-Pass1!';
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Family',

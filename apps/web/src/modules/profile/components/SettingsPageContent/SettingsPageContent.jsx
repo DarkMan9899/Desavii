@@ -1,30 +1,25 @@
 /**
- * SettingsPageContent — `/:locale/account/settings`. Security (change
- * password, real), notification preferences (Phase 13's
- * `notification_preferences` table is real backing — reuses
- * `NotificationPreferencesSection` rather than duplicating its
- * query/mutation logic here), and a Danger Zone (account deletion,
- * honestly not available yet).
- *
- * 2026 Customer Account redesign: each section keeps the shared `Card`
- * panel treatment (Phase 10 redesign) but adds a small icon above its
- * content (mirrors `ProfilePageContent`'s identical treatment) — no
- * change to `ChangePasswordForm`/`NotificationPreferencesSection`/
- * `DangerZone` themselves or what they submit.
+ * SettingsPageContent — `/:locale/account/settings`. Password, two-factor
+ * authentication and active sessions (both owned by the `auth` module,
+ * Phase 1.8), notification preferences (the `notifications` module's own
+ * section) and a Danger Zone (account deletion, honestly not available
+ * yet). Every signed-in user has this page, whatever their role.
  */
 
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
+import { Section, Stack } from '@desavii/ui/components/layout';
 import { Card } from '@desavii/ui/components/primitives';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useToast } from '../../../../contexts/ToastContext.jsx';
+import { ActiveSessions, TwoFactorSettings } from '../../../auth/index.js';
 import { NotificationPreferencesSection } from '../../../notifications/index.js';
 import { useChangePasswordMutation } from '../../mutations/useChangePasswordMutation.js';
 import ChangePasswordForm from '../ChangePasswordForm/ChangePasswordForm.jsx';
 import DangerZone from '../DangerZone/DangerZone.jsx';
+import SettingsSection from '../SettingsSection/SettingsSection.jsx';
 import styles from './SettingsPageContent.module.scss';
 
 export default function SettingsPageContent() {
@@ -59,23 +54,28 @@ export default function SettingsPageContent() {
         ]}
       />
       <Stack gap="6">
-        <Card as="div" padding="lg">
-          <Stack gap="4">
-            <Inline gap="3" align="center">
-              <span className={styles.sectionIcon} aria-hidden="true">
-                <KeyRound size={18} />
-              </span>
-              <h2 className={styles.sectionHeading}>
-                {t('profile.settings.password.heading')}
-              </h2>
-            </Inline>
-            <ChangePasswordForm
-              isPending={changePasswordMutation.isPending}
-              error={changePasswordMutation.error}
-              onSave={(values) => handleChangePassword(values)}
-            />
-          </Stack>
-        </Card>
+        <SettingsSection
+          icon={KeyRound}
+          heading={t('profile.settings.password.heading')}
+        >
+          <ChangePasswordForm
+            isPending={changePasswordMutation.isPending}
+            error={changePasswordMutation.error}
+            onSave={(values) => handleChangePassword(values)}
+          />
+        </SettingsSection>
+        <SettingsSection
+          icon={ShieldCheck}
+          heading={t('auth.twoFactor.settings.heading')}
+        >
+          <TwoFactorSettings />
+        </SettingsSection>
+        <SettingsSection
+          icon={MonitorSmartphone}
+          heading={t('auth.sessions.heading')}
+        >
+          <ActiveSessions />
+        </SettingsSection>
         <Card as="div" padding="lg">
           <NotificationPreferencesSection />
         </Card>

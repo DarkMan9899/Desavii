@@ -16,12 +16,20 @@ import { Alert } from '@desavii/ui/components/feedback-overlays';
 import { Stack } from '@desavii/ui/components/layout';
 import PasswordField from '../../../../components/PasswordField/PasswordField.jsx';
 import { useResetPasswordMutation } from '../../mutations/useResetPasswordMutation.js';
-import { isStrongPassword } from '../../schemas/passwordPolicy.js';
+import useServerFieldErrors from '../../../../hooks/useServerFieldErrors.js';
+import {
+  buildNewPasswordRules,
+  describePasswordRule,
+} from '../../schemas/passwordPolicy.js';
+
+const FIELDS = ['newPassword'];
 
 const ERROR_MESSAGE_KEYS = {
   RESET_TOKEN_EXPIRED: 'auth.resetPassword.tokenExpired',
   RESET_TOKEN_INVALID: 'auth.resetPassword.tokenInvalid',
 };
+
+const DEAD_TOKEN_CODES = Object.keys(ERROR_MESSAGE_KEYS);
 
 export default function ResetPasswordForm() {
   const { t } = useTranslation();
@@ -33,9 +41,11 @@ export default function ResetPasswordForm() {
     control,
     handleSubmit,
     watch,
+    setError,
     formState: { errors },
   } = useForm({ defaultValues: { newPassword: '', confirmPassword: '' } });
   const newPassword = watch('newPassword');
+  const errorSummaryRef = useServerFieldErrors(error, setError, FIELDS);
 
   async function onSubmit(values) {
     try {
@@ -46,14 +56,18 @@ export default function ResetPasswordForm() {
     }
   }
 
-  const errorMessageKey = ERROR_MESSAGE_KEYS[error?.code];
-  const errorMessage = error
-    ? t(errorMessageKey ?? 'auth.resetPassword.genericError')
-    : null;
+  const errorMessage =
+    error &&
+    t(
+      ERROR_MESSAGE_KEYS[error.code] ??
+        (error.code === 'VALIDATION_FAILED'
+          ? 'apiErrors.summary.validation'
+          : 'auth.resetPassword.genericError'),
+    );
   // Once the token itself is confirmed dead (invalid/expired), retrying
   // the same submit can only fail again — offer the one action that can
   // actually help instead of a form the user would just resubmit in vain.
-  const tokenIsDead = Boolean(errorMessageKey);
+  const tokenIsDead = DEAD_TOKEN_CODES.includes(error?.code);
 
   if (tokenIsDead) {
     return (
@@ -71,25 +85,23 @@ export default function ResetPasswordForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <Stack gap="4">
-        {errorMessage && <Alert variant="danger">{errorMessage}</Alert>}
+        {errorMessage && (
+          <div ref={errorSummaryRef} tabIndex={-1}>
+            <Alert variant="danger">{errorMessage}</Alert>
+          </div>
+        )}
 
         <Controller
           name="newPassword"
           control={control}
-          rules={{
-            required: t('auth.validation.passwordRequired'),
-            validate: (value) =>
-              isStrongPassword(value) || t('auth.validation.passwordWeak'),
-          }}
+          rules={buildNewPasswordRules(t)}
           render={({ field }) => (
             <PasswordField
               autoComplete="new-password"
               label={t('auth.resetPassword.newPassword')}
               required
               helperText={
-                errors.newPassword
-                  ? undefined
-                  : t('auth.validation.passwordWeak')
+                errors.newPassword ? undefined : describePasswordRule(t)
               }
               error={errors.newPassword?.message}
               // eslint-disable-next-line react/jsx-props-no-spreading

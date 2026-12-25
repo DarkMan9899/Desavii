@@ -97,7 +97,7 @@ describe('PartnerStaffPageContent (apps/web/src/modules/partner)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    inviteMutateAsync = vi.fn().mockResolvedValue({});
+    inviteMutateAsync = vi.fn().mockResolvedValue({ is_email_sent: true });
     removeMutateAsync = vi.fn().mockResolvedValue({});
     revokeMutateAsync = vi.fn().mockResolvedValue({});
 
@@ -168,11 +168,35 @@ describe('PartnerStaffPageContent (apps/web/src/modules/partner)', () => {
       expect(inviteMutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
           email: 'newperson@example.com',
-          roleCode: 'EDITOR',
+          // Phase 1.4 (D24): the default invite role is Employee
+          // (stored as BOOKING_MANAGER); EDITOR is no longer offered.
+          roleCode: 'BOOKING_MANAGER',
           locale: 'hy',
         }),
       );
     });
+    expect(await screen.findByText('Հրավերն ուղարկվել է։')).toBeVisible();
+  });
+
+  test('says so when the invitation exists but its email was not sent', async () => {
+    usePartnerContext.mockReturnValue({
+      activePartnerId: 3,
+      activePartner: { role: 'OWNER' },
+    });
+    inviteMutateAsync.mockResolvedValue({ is_email_sent: false });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(
+      screen.getByRole('button', { name: 'Հրավիրել աշխատակցի' }),
+    );
+    await user.type(
+      screen.getByLabelText(/Էլ\. փոստի հասցե/),
+      'newperson@example.com',
+    );
+    await user.click(screen.getByRole('button', { name: 'Ուղարկել հրավերը' }));
+
+    expect(await screen.findByText(/նամակը չհաջողվեց ուղարկել/)).toBeVisible();
+    expect(screen.queryByText('Հրավերն ուղարկվել է։')).not.toBeInTheDocument();
   });
 
   test('a non-manager (EDITOR) sees the roster but no invite action and no pending invitations section', () => {

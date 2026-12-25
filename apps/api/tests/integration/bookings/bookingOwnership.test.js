@@ -21,6 +21,8 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -42,15 +44,13 @@ const BOOKING_DATE_FROM = '2027-07-01';
 const BOOKING_DATE_TO = '2027-07-02';
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
 async function registerCustomer() {
   const email = `other-customer-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'StrongPass!2024',
     firstName: 'Other',
@@ -71,9 +71,9 @@ async function registerCustomer() {
  */
 async function registerAndApproveOtherPartner() {
   const email = `other-vendor-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email,
-    password: 'OtherVendor!2024',
+    password: 'OtherVendor!Fixture2024',
     firstName: 'Other',
     lastName: 'Vendor',
   });
@@ -299,11 +299,11 @@ describe('GET /bookings/:id — visibility', () => {
 });
 
 describe('Cross-partner mutation RBAC (P2.2C preflight SHOULD FIX)', () => {
-  test("a distinct partner owner cannot confirm another partner's PENDING_VENDOR booking (403)", async () => {
+  test("a distinct partner owner cannot confirm another partner's PENDING_VENDOR booking (404)", async () => {
     const res = await request(app)
       .post(`/api/v1/bookings/${bookingId}/confirm`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
 
     // Proves it's a real denial, not a silent no-op: the booking's own
     // owner can still confirm it afterward.
@@ -370,11 +370,11 @@ describe('GET /bookings — list visibility', () => {
     expect(res.status).toBe(422);
   });
 
-  test("an unrelated customer cannot list via ?partnerId= for someone else's partner (403)", async () => {
+  test("an unrelated customer cannot list via ?partnerId= for someone else's partner (404)", async () => {
     const res = await request(app)
       .get(`/api/v1/bookings?partnerId=${partnerId}`)
       .set('Authorization', `Bearer ${otherCustomer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('?viewAll=true requires booking.view_all', async () => {
@@ -441,17 +441,17 @@ describe('GET /bookings — unitId/from/to narrowing (Sprint D-2)', () => {
     expect(res.body.data.some((b) => b.id === bookingId)).toBe(false);
   });
 
-  test('an unrelated customer cannot use unitId to discover this booking via a partnerId they do not own (403)', async () => {
+  test('an unrelated customer cannot use unitId to discover this booking via a partnerId they do not own (404)', async () => {
     const res = await request(app)
       .get(`/api/v1/bookings?partnerId=${partnerId}&unitId=${unitId}`)
       .set('Authorization', `Bearer ${otherCustomer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
-  test('a genuinely distinct partner owner never sees this booking via unitId, even guessing the real unit id (403 — ownership gate runs first)', async () => {
+  test('a genuinely distinct partner owner never sees this booking via unitId, even guessing the real unit id (404 — ownership gate runs first)', async () => {
     const res = await request(app)
       .get(`/api/v1/bookings?partnerId=${partnerId}&unitId=${unitId}`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });

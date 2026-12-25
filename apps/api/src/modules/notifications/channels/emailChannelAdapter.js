@@ -13,11 +13,25 @@
 /* eslint-disable class-methods-use-this, no-unused-vars */
 export class EmailChannelAdapter {
   /**
+   * Whether a message can reach its recipient, a developer's log or test
+   * folder included. A caller that would tell someone "we sent you an email"
+   * checks it first (Phase 1.8 closure).
+   * @returns {boolean}
+   */
+  get canDeliver() {
+    throw new Error(
+      'EmailChannelAdapter.canDeliver must be implemented by a concrete adapter.',
+    );
+  }
+
+  /**
    * @param {{subject: string, body: string}} email
    * @param {string} recipientEmail
-   * @returns {Promise<{delivered: boolean, provider: string, error?: string}>}
+   * @param {{ idempotencyKey?: string }} [options] - the same for every try of one email
+   * @returns {Promise<{delivered: boolean, provider: string, messageId?: string, error?: string, reason?: string|number, isPermanent?: boolean}>}
+   *   `isPermanent`: the provider will never accept this message
    */
-  async send(email, recipientEmail) {
+  async send(email, recipientEmail, options) {
     throw new Error(
       'EmailChannelAdapter.send must be implemented by a concrete adapter.',
     );

@@ -3,9 +3,9 @@
  * Workspace: Listings Management). Mirrors `PartnerListingsPageContent`
  * closely — same filter/query shape, same `PartnerListingsList`
  * presentational component reused directly (`basePath="manager"`,
- * `canDelete={false}` — a Manager may create/edit/publish a company's
- * listings but never hard-delete one, spec §14: destructive stays owner/
- * admin-only) — scoped to `useManagerContext().activeCompanyId` instead
+ * `canWithdraw={false}` — a Manager may create, edit and submit a
+ * company's listings but never unpublish, archive or delete one, D24:
+ * Owner-only) — scoped to `useManagerContext().activeCompanyId` instead
  * of `usePartnerContext().activePartnerId`. A company switcher is shown
  * only when the Manager has more than one assigned company.
  */
@@ -136,7 +136,7 @@ export default function ManagerListingsPageContent() {
           isFetchingNextPage={isFetchingNextPage}
           onLoadMore={fetchNextPage}
           basePath="manager"
-          canDelete={false}
+          canWithdraw={false}
         />
       </Stack>
     </Section>

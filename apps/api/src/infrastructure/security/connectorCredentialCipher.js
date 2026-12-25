@@ -5,7 +5,7 @@
  * or even an iCal `feedUrl` with an embedded token) was previously
  * stored as plain JSON in the database — this is the fix.
  *
- * AES-256-GCM, key derived via SHA-256 from
+ * AES-256-GCM (`encryptedEnvelope.js`), key derived via SHA-256 from
  * `config.security.connectorConfigEncryptionKey` (any string works as
  * input; envalid guarantees that config always has *some* value, dev or
  * production — see config/index.js's own comment there). The stored
@@ -20,47 +20,15 @@
  * reencryptInventoryConnectorConfigs.js` re-encrypts them opportunistically.
  */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-  createHash,
-} from 'node:crypto';
 import config from '../../config/index.js';
-
-const ALGORITHM = 'aes-256-gcm';
-const IV_LENGTH_BYTES = 12; // GCM's recommended/standard nonce length
-const ENVELOPE_VERSION = 1;
-
-function deriveKey() {
-  return createHash('sha256')
-    .update(config.security.connectorConfigEncryptionKey)
-    .digest();
-}
+import { sealEnvelope, openEnvelope, isEnvelope } from './encryptedEnvelope.js';
 
 /** @param {object|null} plainConfig @returns {string|null} JSON-serialized encrypted envelope */
 export function encryptConnectorConfig(plainConfig) {
   if (plainConfig === null || plainConfig === undefined) return null;
-  const iv = randomBytes(IV_LENGTH_BYTES);
-  const cipher = createCipheriv(ALGORITHM, deriveKey(), iv);
-  const plaintext = Buffer.from(JSON.stringify(plainConfig), 'utf8');
-  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return JSON.stringify({
-    v: ENVELOPE_VERSION,
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    data: encrypted.toString('base64'),
-  });
-}
-
-function isEncryptedEnvelope(parsed) {
-  return (
-    parsed &&
-    typeof parsed === 'object' &&
-    parsed.v === ENVELOPE_VERSION &&
-    typeof parsed.iv === 'string' &&
-    typeof parsed.tag === 'string' &&
-    typeof parsed.data === 'string'
+  return sealEnvelope(
+    JSON.stringify(plainConfig),
+    config.security.connectorConfigEncryptionKey,
   );
 }
 
@@ -68,22 +36,14 @@ function isEncryptedEnvelope(parsed) {
 export function decryptConnectorConfig(stored) {
   if (stored === null || stored === undefined) return null;
   const parsed = typeof stored === 'string' ? JSON.parse(stored) : stored;
-  if (!isEncryptedEnvelope(parsed)) {
+  if (!isEnvelope(parsed)) {
     // Legacy/seed plaintext row — not this module's problem to fix on
     // read; `reencryptInventoryConnectorConfigs.js` handles migration.
     return parsed;
   }
-  const decipher = createDecipheriv(
-    ALGORITHM,
-    deriveKey(),
-    Buffer.from(parsed.iv, 'base64'),
+  return JSON.parse(
+    openEnvelope(parsed, config.security.connectorConfigEncryptionKey),
   );
-  decipher.setAuthTag(Buffer.from(parsed.tag, 'base64'));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(parsed.data, 'base64')),
-    decipher.final(),
-  ]);
-  return JSON.parse(decrypted.toString('utf8'));
 }
 
 export default { encryptConnectorConfig, decryptConnectorConfig };

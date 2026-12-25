@@ -17,25 +17,36 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import {
+  loadDevVendorCompany,
+  openListingConversation,
+} from '../helpers/messagingRelationships.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let vendor;
 let customer;
 let vendorUserId;
+let company;
 let outsider;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
+/**
+ * Phase 1.7: opened along a real relationship — the customer asks the
+ * vendor's company about a fresh published listing, so each call is a new
+ * thread (see `helpers/messagingRelationships.js`).
+ */
 async function createConversation(token, participantUserIds) {
-  const res = await request(app)
-    .post('/api/v1/messaging/conversations')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ participantUserIds });
+  const res = await openListingConversation(token, {
+    vendorToken: vendor.accessToken,
+    company,
+    participantUserIds,
+  });
   return res.body.data.id;
 }
 
@@ -58,7 +69,7 @@ beforeAll(async () => {
   );
 
   const outsiderEmail = 'messages-outsider@example.com';
-  await request(app).post('/api/v1/auth/register').send({
+  await registerAccount(app, {
     email: outsiderEmail,
     password: 'StrongPass!2024',
     firstName: 'Out',
@@ -72,6 +83,7 @@ beforeAll(async () => {
     [DEV_CREDENTIALS.vendor.email],
   );
   vendorUserId = vendorRow.id;
+  company = await loadDevVendorCompany();
 }, 60_000);
 
 afterAll(async () => {
@@ -127,7 +139,7 @@ describe('Messages', () => {
       .post(`/api/v1/messaging/conversations/${conversationId}/messages`)
       .set('Authorization', `Bearer ${outsider.accessToken}`)
       .send({ body: 'sneaky' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an empty message body is rejected', async () => {

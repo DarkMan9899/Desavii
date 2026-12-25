@@ -11,6 +11,7 @@
 
 import PropTypes from 'prop-types';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import ErrorLayout from '../layouts/ErrorLayout.jsx';
 import ForbiddenPage from '../pages/ForbiddenPage.jsx';
 
 export default function RequireRole({ roles, children }) {
@@ -18,7 +19,11 @@ export default function RequireRole({ roles, children }) {
   const hasRole = userRoles.some((role) => roles.includes(role));
 
   if (!hasRole) {
-    return <ForbiddenPage />;
+    return (
+      <ErrorLayout>
+        <ForbiddenPage />
+      </ErrorLayout>
+    );
   }
 
   return children;

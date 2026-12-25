@@ -1,8 +1,12 @@
 import { describe, test, expect, beforeEach } from 'vitest';
 import {
+  canOpenAfterLogin,
   getSafeRedirectPath,
+  resolveAvailableWorkspaces,
+  resolveCurrentWorkspace,
   resolveHomePath,
   resolvePostAuthPath,
+  resolvePostLoginPath,
   resolvePartnerStartPath,
 } from './authDestinations.js';
 
@@ -105,6 +109,59 @@ describe('resolvePostAuthPath', () => {
       }),
     ).toBe('/hy/account');
   });
+
+  // Phase 1.2: right after registration the return target must also be a
+  // page the new account may open — the same rule as after login.
+  test.each([
+    ['the admin area', '/hy/admin/users'],
+    ['a partner workspace', '/hy/partner/dashboard'],
+    ['the manager area', '/hy/manager'],
+    ['the marketing area', '/hy/marketing/blog'],
+    ['an auth entry page', '/hy/auth/login'],
+    ['the partner registration page', '/hy/partner/register'],
+  ])(
+    'a brand-new customer is not sent into %s — the account opens instead',
+    (_area, redirect) => {
+      expect(
+        resolvePostAuthPath({
+          redirect,
+          roles: ['CUSTOMER'],
+          partnerships: [],
+          locale: 'hy',
+        }),
+      ).toBe('/hy/account');
+    },
+  );
+
+  test('a staff invitation or the partner application is resumed, in the current language with its query and fragment', () => {
+    expect(
+      resolvePostAuthPath({
+        redirect: '/en/partner/invitations/synthetic-token?step=2#accept',
+        roles: ['CUSTOMER'],
+        partnerships: [],
+        locale: 'ru',
+      }),
+    ).toBe('/ru/partner/invitations/synthetic-token?step=2#accept');
+    expect(
+      resolvePostAuthPath({
+        redirect: '/en/partner/apply',
+        roles: ['CUSTOMER'],
+        partnerships: [],
+        locale: 'hy',
+      }),
+    ).toBe('/hy/partner/apply');
+  });
+
+  test('a workspace this user does open is still honoured', () => {
+    expect(
+      resolvePostAuthPath({
+        redirect: '/en/partner/bookings',
+        roles: ['CUSTOMER'],
+        partnerships: [{ partner_id: 3 }],
+        locale: 'en',
+      }),
+    ).toBe('/en/partner/bookings');
+  });
 });
 
 describe('resolvePartnerStartPath', () => {
@@ -132,5 +189,247 @@ describe('resolvePartnerStartPath', () => {
         locale: 'en',
       }),
     ).toBe('/en/partner');
+  });
+});
+
+// Phase 1.1 (D07) — login redirects.
+const ROLE_ACCOUNTS = {
+  CUSTOMER: { roles: ['CUSTOMER'], partnerships: [] },
+  PARTNER: { roles: ['CUSTOMER'], partnerships: PARTNERSHIP },
+  EMPLOYEE: {
+    roles: ['CUSTOMER'],
+    partnerships: [{ partner_id: 3, role_code: 'BOOKING_MANAGER' }],
+  },
+  ADMIN: { roles: ['ADMIN'], partnerships: [] },
+  SUPER_ADMIN: { roles: ['SUPER_ADMIN'], partnerships: [] },
+  MODERATOR: { roles: ['MODERATOR'], partnerships: [] },
+  SUPPORT: { roles: ['SUPPORT'], partnerships: [] },
+  MANAGER: { roles: ['MANAGER'], partnerships: [] },
+  MARKETING: { roles: ['MARKETING'], partnerships: [] },
+  MULTI_ROLE: {
+    roles: ['CUSTOMER', 'MANAGER', 'MODERATOR'],
+    partnerships: [
+      { partner_id: 1, role_code: 'OWNER' },
+      { partner_id: 2, role_code: 'EDITOR' },
+    ],
+  },
+};
+
+describe('resolvePostLoginPath — direct login (D07 scenario A)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  test.each(Object.keys(ROLE_ACCOUNTS))(
+    '%s lands on the public homepage, never a workspace chosen by role',
+    (who) => {
+      window.localStorage.setItem('desavii:lastWorkspace', 'partner');
+      expect(
+        resolvePostLoginPath({ ...ROLE_ACCOUNTS[who], locale: 'hy' }),
+      ).toBe('/hy');
+    },
+  );
+
+  test.each(['hy', 'ru', 'en'])('keeps the %s language', (locale) => {
+    expect(
+      resolvePostLoginPath({ ...ROLE_ACCOUNTS.ADMIN, redirect: null, locale }),
+    ).toBe(`/${locale}`);
+  });
+});
+
+describe('resolvePostLoginPath — return to the requested page (scenarios B–D)', () => {
+  test.each([
+    ['CUSTOMER', '/en/account/bookings/12?tab=docs#invoice'],
+    ['CUSTOMER', '/en/booking/checkout?listingId=7&from=2026-12-20'],
+    ['CUSTOMER', '/en/partner/apply'],
+    ['CUSTOMER', '/en/partner/invitations/abc123'],
+    ['CUSTOMER', '/en/listings/42?checkIn=2026-11-01#rooms'],
+    ['PARTNER', '/en/partner/listings/37/rooms?unit=2'],
+    ['EMPLOYEE', '/en/partner/bookings/5'],
+    ['ADMIN', '/en/admin/users?page=2'],
+    ['SUPER_ADMIN', '/en/admin/settings'],
+    ['MODERATOR', '/en/admin/reviews/9'],
+    ['SUPPORT', '/en/admin/contact-inquiries'],
+    ['MANAGER', '/en/manager/listings/4/menu'],
+    ['MARKETING', '/en/marketing/posts/3/preview'],
+    ['MULTI_ROLE', '/en/manager/companies'],
+    ['MULTI_ROLE', '/en/admin/reviews'],
+    ['MULTI_ROLE', '/en/partner/staff'],
+    ['MULTI_ROLE', '/en/account/favorites'],
+  ])('%s goes back to %s, path, query and fragment intact', (who, target) => {
+    expect(
+      resolvePostLoginPath({
+        ...ROLE_ACCOUNTS[who],
+        redirect: target,
+        locale: 'en',
+      }),
+    ).toBe(target);
+  });
+
+  test.each([
+    ['CUSTOMER', '/ru/admin'],
+    ['CUSTOMER', '/ru/admin/users?page=2'],
+    ['CUSTOMER', '/ru/manager/bookings'],
+    ['CUSTOMER', '/ru/marketing/posts'],
+    ['CUSTOMER', '/ru/partner'],
+    ['CUSTOMER', '/ru/partner/listings/37/rooms'],
+    ['PARTNER', '/ru/admin/users'],
+    ['PARTNER', '/ru/manager'],
+    ['EMPLOYEE', '/ru/marketing'],
+    ['MODERATOR', '/ru/partner/staff'],
+    ['MANAGER', '/ru/admin'],
+    ['MARKETING', '/ru/admin/blog'],
+    ['ADMIN', '/ru/marketing/posts'],
+    ['ADMIN', '/ru/manager/companies'],
+    ['MULTI_ROLE', '/ru/marketing/posts'],
+  ])(
+    '%s may not open %s, so they land on the homepage instead',
+    (who, target) => {
+      expect(
+        resolvePostLoginPath({
+          ...ROLE_ACCOUNTS[who],
+          redirect: target,
+          locale: 'ru',
+        }),
+      ).toBe('/ru');
+    },
+  );
+
+  test('the page comes back in the language chosen on the login page', () => {
+    expect(
+      resolvePostLoginPath({
+        ...ROLE_ACCOUNTS.CUSTOMER,
+        redirect: '/en/account/bookings?status=CONFIRMED#upcoming',
+        locale: 'hy',
+      }),
+    ).toBe('/hy/account/bookings?status=CONFIRMED#upcoming');
+  });
+
+  test.each([
+    ['protocol-relative', '//evil.example/en/account'],
+    ['absolute URL', 'https://evil.example/en/account'],
+    ['backslash host', '/\\evil.example'],
+    ['script URL', SCRIPT_URL],
+    ['unknown locale', '/de/account'],
+    ['malformed encoding', '/en/account/%E0%A4%A'],
+    ['login page', '/en/auth/login?redirect=%2Fen%2Fadmin'],
+    ['registration page', '/en/auth/register'],
+    ['partner registration', '/en/partner/register'],
+  ])('rejects a %s target and falls back to the homepage', (_kind, target) => {
+    expect(
+      resolvePostLoginPath({
+        ...ROLE_ACCOUNTS.ADMIN,
+        redirect: target,
+        locale: 'en',
+      }),
+    ).toBe('/en');
+  });
+});
+
+describe('canOpenAfterLogin', () => {
+  test.each([
+    ['an encoded segment', '/en/%61dmin/users'],
+    ['repeated slashes', '/en//admin'],
+    ['a different case', '/en/ADMIN'],
+  ])(
+    'checks the workspace a route would really match despite %s',
+    (_how, path) => {
+      expect(canOpenAfterLogin(path, ROLE_ACCOUNTS.CUSTOMER)).toBe(false);
+      expect(canOpenAfterLogin(path, ROLE_ACCOUNTS.SUPPORT)).toBe(true);
+    },
+  );
+
+  test('a public page needs nothing beyond being signed in', () => {
+    expect(canOpenAfterLogin('/hy/search?q=garni', {})).toBe(true);
+  });
+});
+
+describe('resolveAvailableWorkspaces (Phase 1.6)', () => {
+  const ids = (input) =>
+    resolveAvailableWorkspaces({ locale: 'ru', ...input }).map(({ id }) => id);
+
+  test('lists each workspace with its landing page, in menu order', () => {
+    expect(
+      resolveAvailableWorkspaces({
+        roles: ['CUSTOMER', 'MARKETING', 'ADMIN', 'MANAGER'],
+        partnerships: PARTNERSHIP,
+        locale: 'ru',
+      }),
+    ).toEqual([
+      { id: 'customer', path: '/ru/account' },
+      { id: 'partner', path: '/ru/partner' },
+      { id: 'manager', path: '/ru/manager' },
+      { id: 'admin', path: '/ru/admin' },
+      { id: 'marketing', path: '/ru/marketing' },
+    ]);
+  });
+
+  test.each([
+    [['CUSTOMER'], [], ['customer']],
+    [['CUSTOMER'], PARTNERSHIP, ['customer', 'partner']],
+    [[], PARTNERSHIP, ['customer', 'partner']],
+    [['ADMIN'], [], ['admin']],
+    [['SUPER_ADMIN'], [], ['admin']],
+    [['MODERATOR'], [], ['admin']],
+    [['SUPPORT'], [], ['admin']],
+    [['MANAGER'], [], ['manager']],
+    [['MARKETING'], [], ['marketing']],
+    [['CUSTOMER', 'MANAGER'], PARTNERSHIP, ['customer', 'partner', 'manager']],
+    [['CUSTOMER', 'MODERATOR'], PARTNERSHIP, ['customer', 'partner', 'admin']],
+  ])(
+    'roles %j with partnerships %j open %j',
+    (roles, partnerships, expected) => {
+      expect(ids({ roles, partnerships })).toEqual(expected);
+    },
+  );
+
+  test('every listed workspace is one a fresh login may return to', () => {
+    const access = {
+      roles: ['CUSTOMER', 'ADMIN', 'MANAGER', 'MARKETING'],
+      partnerships: PARTNERSHIP,
+    };
+    resolveAvailableWorkspaces({ ...access, locale: 'en' }).forEach(
+      ({ path }) => expect(canOpenAfterLogin(path, access)).toBe(true),
+    );
+  });
+
+  test('never lists a workspace the guards would refuse', () => {
+    expect(ids({ roles: ['CUSTOMER'], partnerships: [] })).not.toContain(
+      'partner',
+    );
+    expect(ids({ roles: ['MANAGER'], partnerships: [] })).not.toContain(
+      'admin',
+    );
+    expect(ids({ roles: ['MARKETING'], partnerships: [] })).not.toContain(
+      'admin',
+    );
+  });
+});
+
+describe('resolveCurrentWorkspace (Phase 1.6)', () => {
+  test.each([
+    ['/en', null],
+    ['/en/listings/7', null],
+    ['/en/auth/login', null],
+    ['/en/partner/apply', null],
+    ['/en/partner/invitations/abc', null],
+    ['/en/account', 'customer'],
+    ['/en/account/bookings/3', 'customer'],
+    ['/en/partner', 'partner'],
+    ['/en/partner/listings/9/rooms', 'partner'],
+    ['/en/manager/bookings', 'manager'],
+    ['/en/admin', 'admin'],
+    ['/en/marketing/posts/2', 'marketing'],
+  ])('%s belongs to %s', (pathname, expected) => {
+    expect(resolveCurrentWorkspace(pathname)).toBe(expected);
+  });
+});
+
+describe('canOpenAfterLogin keeps its Phase 1.1 rules (Phase 1.6 regression)', () => {
+  test('the customer area still needs nothing beyond being signed in', () => {
+    expect(
+      canOpenAfterLogin('/en/account/bookings', {
+        roles: ['ADMIN'],
+        partnerships: [],
+      }),
+    ).toBe(true);
   });
 });

@@ -16,6 +16,7 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const LAPTOP_WIDTH = 1024;
 const RESTAURANT = 'sprintj-toros-armenian-kitchen';
@@ -182,7 +183,7 @@ test.describe('keyboard and focus', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill(CUSTOMER.email);
     await page.getByLabel(/^Password/).fill(CUSTOMER.password);
     await page.getByRole('button', { name: 'Log in' }).click();

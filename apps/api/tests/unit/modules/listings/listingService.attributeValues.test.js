@@ -15,7 +15,14 @@ let ValidationError;
 
 jest.unstable_mockModule(
   '../../../../src/infrastructure/database/repositories/partnerEmployeeRepository.js',
-  () => ({ isPartnerOwner: async () => true }),
+  () => ({
+    isPartnerOwner: async () => true,
+    // Phase 1.4: the shared company resolver also imports this lookup;
+    // never reached here because the owner check above already passes.
+    getPartnerEmployeeRoleCode: async () => null,
+    // Phase 1.7: the shared company resolver also imports this listing.
+    listActivePartnerIdsForUser: async () => [],
+  }),
 );
 jest.unstable_mockModule(
   '../../../../src/infrastructure/database/transaction.js',

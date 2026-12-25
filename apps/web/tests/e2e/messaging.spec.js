@@ -11,6 +11,8 @@
 
 import Redis from 'ioredis';
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 // fixtures.js's own `page` fixture only flushes once, before this test's
 // default `page` is handed over — tests here that open EXTRA contexts
@@ -48,7 +50,7 @@ async function loginAsDemoCustomer(
   email = 'anna.harutyunyan@example.com',
 ) {
   await flushRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/account'));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -57,7 +59,7 @@ async function loginAsDemoCustomer(
 
 async function loginAsDemoPartner(page) {
   await flushRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill('partner.hotels@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -66,10 +68,11 @@ async function loginAsDemoPartner(page) {
 
 async function loginAsAdmin(page) {
   await flushRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 

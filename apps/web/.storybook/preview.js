@@ -3,13 +3,10 @@
  * providers beyond what a story itself declares (brief: minimal smoke
  * setup), so a story that DOES need i18n/router/query-client context wraps
  * itself explicitly rather than relying on hidden global wiring.
- *
- * CommonJS (`.cjs`) for the same reason as `main.cjs` — see its header
- * comment.
  */
 
-/** @type { import('@storybook/react').Preview } */
-const preview = {
+/** @type { import('@storybook/react-vite').Preview } */
+export default {
   parameters: {
     controls: {
       matchers: {
@@ -21,7 +18,7 @@ const preview = {
     // so a story can be checked at the same breakpoints owner-review
     // screenshots use.
     viewport: {
-      viewports: {
+      options: {
         mobile390: {
           name: 'Mobile (390)',
           styles: { width: '390px', height: '844px' },
@@ -42,5 +39,3 @@ const preview = {
     },
   },
 };
-
-module.exports = preview;

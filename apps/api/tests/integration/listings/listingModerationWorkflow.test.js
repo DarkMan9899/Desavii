@@ -22,6 +22,8 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -39,9 +41,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -67,9 +67,9 @@ function fireRequest(builder) {
 
 async function registerUser(label) {
   const email = `m2b-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
-    password: 'M2bWorkflowFixture!2024',
+    password: 'M2bWorkflowFixture!Fixture2024',
     firstName: 'M2B',
     lastName: label,
   });
@@ -206,7 +206,7 @@ async function createAssignedManager(label) {
     .post(`/api/v1/managers/admin/${reg.userId}/companies`)
     .set('Authorization', `Bearer ${admin.accessToken}`)
     .send({ partnerId });
-  return login(reg.email, 'M2bWorkflowFixture!2024');
+  return login(reg.email, 'M2bWorkflowFixture!Fixture2024');
 }
 
 beforeAll(async () => {
@@ -242,9 +242,9 @@ beforeAll(async () => {
   );
   vendorUserId = vendorRow.id;
 
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'm2b.moderator@example.com',
-    password: 'M2bModerator!2024',
+    password: 'M2bModerator!Fixture2024',
     firstName: 'M2B',
     lastName: 'Moderator',
   });
@@ -252,7 +252,10 @@ beforeAll(async () => {
     `INSERT IGNORE INTO role_user (role_id, user_id) SELECT id, ? FROM roles WHERE code = 'MODERATOR'`,
     [registerRes.body.data.user.id],
   );
-  moderator = await login('m2b.moderator@example.com', 'M2bModerator!2024');
+  moderator = await login(
+    'm2b.moderator@example.com',
+    'M2bModerator!Fixture2024',
+  );
 
   manager = await createAssignedManager('staff');
 }, 90_000);
@@ -285,7 +288,7 @@ describe('POST /listings/:id/submit-for-review (brief §5-7, §26)', () => {
     const id = await createPublishableDraft();
     const outsider = await registerUser('wrong-owner');
     const res = await submitForReview(id, {}, outsider.accessToken);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an unauthenticated caller is rejected (401)', async () => {

@@ -1,8 +1,13 @@
 import { describe, test, expect } from '@jest/globals';
+import config from '../../../../src/config/index.js';
+import { ACCOUNT_SECURITY_CHANGE } from '../../../../src/core/domain/accountSecurityChange.js';
 import {
   renderEmail,
   formatOptionalSelections,
 } from '../../../../src/modules/notifications/channels/emailTemplates.js';
+
+const home = (locale) => `${config.webAppUrl}/${locale}`;
+const signature = (locale) => `\n\n--\nDesavii\n${home(locale)}`;
 
 describe('renderEmail', () => {
   test('renders a known event type with interpolated payload fields', () => {
@@ -19,13 +24,15 @@ describe('renderEmail', () => {
       body: 'Tonight at 2am.',
     });
     expect(subject).toBe('Scheduled maintenance');
-    expect(body).toBe('Tonight at 2am.');
+    expect(body).toBe(`Tonight at 2am.${signature('en')}`);
   });
 
-  test('falls back to a generic rendering for an unknown event type', () => {
+  test('says something general about an unknown event type', () => {
     const { subject, body } = renderEmail('payment.refunded', { amount: 10 });
-    expect(subject).toBe('Notification');
-    expect(body).toContain('payment.refunded');
+    expect(subject).toBe('You have a new notification');
+    expect(body).toBe(
+      `There is a new notification in your Desavii account.${signature('en')}`,
+    );
   });
 
   test('(P0.3) renders a known event type in hy when locale is "hy"', () => {
@@ -55,6 +62,89 @@ describe('renderEmail', () => {
       'fr',
     );
     expect(subject).toBe('Booking confirmed');
+  });
+
+  test.each([['en'], ['hy'], ['ru']])(
+    'account emails (Phase 1.8) carry their links and nothing else as a link, in %s',
+    (locale) => {
+      const confirm = renderEmail(
+        'auth.registration_confirm',
+        { confirmUrl: 'https://web.test/confirm' },
+        locale,
+      );
+      expect(confirm.body.match(/https?:\S+/g)).toEqual([
+        'https://web.test/confirm',
+        home(locale),
+      ]);
+      const exists = renderEmail(
+        'auth.registration_account_exists',
+        {
+          loginUrl: 'https://web.test/login',
+          resetUrl: 'https://web.test/reset',
+        },
+        locale,
+      );
+      expect(exists.body).toContain('https://web.test/login');
+      expect(exists.body).toContain('https://web.test/reset');
+      const verify = renderEmail(
+        'auth.email_verification_requested',
+        { verifyUrl: 'https://web.test/verify' },
+        locale,
+      );
+      expect(verify.body).toContain('https://web.test/verify');
+      expect(
+        new Set([confirm.subject, exists.subject, verify.subject]).size,
+      ).toBe(3);
+    },
+  );
+
+  test.each([['en'], ['hy'], ['ru']])(
+    'every security change has its own subject and text (TD-086), in %s',
+    (locale) => {
+      const emails = Object.values(ACCOUNT_SECURITY_CHANGE).map((change) =>
+        renderEmail(
+          'auth.security_changed',
+          {
+            change,
+            changedAt: new Date('2026-12-24T18:05:42.123Z'),
+            resetUrl: 'https://web.test/reset',
+            contactUrl: 'https://web.test/contact',
+          },
+          locale,
+        ),
+      );
+      expect(new Set(emails.map(({ subject }) => subject)).size).toBe(
+        emails.length,
+      );
+      expect(new Set(emails.map(({ body }) => body)).size).toBe(emails.length);
+      emails.forEach(({ body }) => {
+        expect(body).toContain('2026-12-24 18:05 UTC');
+        expect(body.match(/https?:\S+/g)).toEqual([
+          'https://web.test/reset',
+          'https://web.test/contact',
+          home(locale),
+        ]);
+      });
+    },
+  );
+
+  test.each([['en'], ['hy'], ['ru']])(
+    'the delivery test names the site and nothing else, in %s',
+    (locale) => {
+      const { subject, body } = renderEmail('system.delivery_test', {}, locale);
+      expect(subject).toContain('Desavii');
+      expect(body.match(/https?:\S+/g)).toEqual([home(locale)]);
+    },
+  );
+
+  test('TD-100: moderators read in Armenian that a review was reported', () => {
+    const { subject, body } = renderEmail(
+      'review.reported',
+      { reasonName: 'Սպամ' },
+      'hy',
+    );
+    expect(subject).toBe('Կարծիքի վերաբերյալ բողոք է ստացվել');
+    expect(body).toContain('բողոքել է կարծիքից (պատճառ՝ Սպամ)');
   });
 
   describe('P2.2E — payment/refund lifecycle emails no longer fall through to the generic JSON dump', () => {
@@ -220,7 +310,9 @@ describe('Phase B5 — optional selections in booking emails', () => {
     const plain = renderEmail('booking.confirmed', {
       bookingReference: 'DSV-2',
     }).body;
-    expect(plain).toBe('Your booking DSV-2 has been confirmed.');
+    expect(plain).toBe(
+      `Your booking DSV-2 has been confirmed.${signature('en')}`,
+    );
   });
 
   test('never claims the selections were paid or prepared', () => {

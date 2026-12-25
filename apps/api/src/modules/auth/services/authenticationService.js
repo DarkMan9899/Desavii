@@ -9,14 +9,19 @@
  * `core/domain/tokenService.js` (Sprint 1, reused unchanged),
  * `passwordHasher.js`, the internal `LoginAttemptTracker`, and the
  * shared `AuditLogger`/`PermissionResolver`.
+ *
+ * Phase 1.8: a session is opened in one place, `#openSession`, and only
+ * after every factor the account needs has been checked
+ * (`TwoFactorLoginService`). Session state itself belongs to
+ * `SessionService`, new accounts to `RegistrationService`, password recovery
+ * to `PasswordResetService`.
  */
 
-import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
-  decodeToken,
 } from '../../../core/domain/tokenService.js';
 import {
   hashPassword,
@@ -25,25 +30,28 @@ import {
 import {
   AuthenticationError,
   AuthorizationError,
-  ConflictError,
-  NotFoundError,
   LockedError,
 } from '../../../errors/AppError.js';
-import { renderEmail } from '../../notifications/channels/emailTemplates.js';
-import config from '../../../config/index.js';
+import {
+  hasSatisfiedTwoFactor,
+  isAccountBlocked,
+} from '../../../core/domain/twoFactorPolicy.js';
+import { hashSecretToken } from '../../../core/domain/secretToken.js';
+import { SESSION_END_REASON } from '../../../core/domain/sessionEndReason.js';
+import { sessionDeadline } from '../../../core/domain/sessionLifetime.js';
 
-const BLOCKING_STATUS_CODES = new Set(['SUSPENDED', 'BANNED']);
-const DEFAULT_ROLE_CODE = 'CUSTOMER';
-// Deliberately much shorter than the staff-invitation token's 7 days
-// (`partnerStaffService.js`'s `INVITATION_EXPIRY_DAYS`) — a password
-// reset is a higher-stakes credential-recovery action, so a narrower
-// window that limits how long a leaked/forwarded email link stays
-// dangerous is the right tradeoff here, unlike an invitation link, which
-// is a lower-stakes convenience with no live-secret window to shrink.
-const PASSWORD_RESET_EXPIRY_MINUTES = 60;
+function invalidCredentials() {
+  return new AuthenticationError(
+    'Invalid email or password.',
+    'INVALID_CREDENTIALS',
+  );
+}
 
-function hashToken(token) {
-  return createHash('sha256').update(token).digest('hex');
+function invalidRefreshToken() {
+  return new AuthenticationError(
+    'The refresh token is invalid or has expired.',
+    'INVALID_REFRESH_TOKEN',
+  );
 }
 
 export class AuthenticationService {
@@ -59,9 +67,15 @@ export class AuthenticationService {
 
   #auditLogger;
 
-  #passwordResetTokenRepository;
+  #sessionService;
 
-  #emailAdapter;
+  #twoFactorLoginService;
+
+  #registrationService;
+
+  // Checked in place of a real hash when no account matches the address, so
+  // both answers take the same work (TD-053).
+  #decoyPasswordHash;
 
   constructor({
     userService,
@@ -70,8 +84,9 @@ export class AuthenticationService {
     loginAttemptTracker,
     permissionResolver,
     auditLogger,
-    passwordResetTokenRepository,
-    emailAdapter,
+    sessionService,
+    twoFactorLoginService,
+    registrationService,
   }) {
     this.#userService = userService;
     this.#refreshTokenRepository = refreshTokenRepository;
@@ -79,130 +94,91 @@ export class AuthenticationService {
     this.#loginAttemptTracker = loginAttemptTracker;
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
-    this.#passwordResetTokenRepository = passwordResetTokenRepository;
-    this.#emailAdapter = emailAdapter;
+    this.#sessionService = sessionService;
+    this.#twoFactorLoginService = twoFactorLoginService;
+    this.#registrationService = registrationService;
+    this.#decoyPasswordHash = hashPassword(randomUUID());
   }
 
-  async #issueTokenPair(user, familyId, deviceLabel) {
-    const roles = await this.#userService.getRoleCodes(user.id);
+  /**
+   * `sid` ties the access token to its session, which every request checks.
+   * The refresh token ends with the session (`expiresAt`), never later.
+   */
+  async #issueTokenPair({ user, familyId, deviceLabel, roles, expiresAt }) {
     const accessToken = signAccessToken({
       sub: user.id,
+      sid: familyId,
       roles,
       partnerId: null,
     });
-    const refreshToken = signRefreshToken({
-      sub: user.id,
-      familyId,
-      jti: randomUUID(),
-    });
-    const { exp } = decodeToken(refreshToken);
+    const refreshToken = signRefreshToken(
+      { sub: user.id, familyId, jti: randomUUID() },
+      expiresAt,
+    );
 
     await this.#refreshTokenRepository.create({
       userId: user.id,
       familyId,
-      tokenHash: hashToken(refreshToken),
+      tokenHash: hashSecretToken(refreshToken),
       deviceLabel,
-      expiresAt: new Date(exp * 1000),
+      expiresAt,
     });
 
     return { accessToken, refreshToken, roles };
   }
 
   /**
-   * @param {object} input
-   * @param {object} [context] - { ipAddress, userAgent }
+   * Opens a new session with its first token pair. Callers have already
+   * checked every factor the account needs; `isTwoFactorVerified` records
+   * whether a second one was among them. A session this browser was still
+   * holding is ended first — its cookie is about to be replaced.
    */
-  async register(input, context = {}) {
-    const passwordHash = await hashPassword(input.password);
-    const user = await this.#userService.createUser({
-      email: input.email,
-      passwordHash,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      phone: input.phone ?? null,
-    });
-
-    // Every new account gets the default global role (Sprint 6's
-    // Architecture Decisions: "Host" is a partner-scoped role, never
-    // granted at registration — only CUSTOMER is a registration default).
-    await this.#userService.assignRole(user.id, DEFAULT_ROLE_CODE);
-
-    const familyId = randomUUID();
-    const tokens = await this.#issueTokenPair(
+  async #openSession(user, context, { isTwoFactorVerified = false } = {}) {
+    if (context.previousRefreshToken) {
+      const previous = await this.#refreshTokenRepository.findByTokenHash(
+        hashSecretToken(context.previousRefreshToken),
+      );
+      if (previous) {
+        await this.#sessionService.end(
+          previous.familyId,
+          SESSION_END_REASON.REPLACED,
+        );
+      }
+    }
+    const sessionId = randomUUID();
+    const roles = await this.#userService.getRoleCodes(user.id);
+    const now = new Date();
+    const expiresAt = sessionDeadline({ createdAt: now, roleCodes: roles });
+    const tokens = await this.#issueTokenPair({
       user,
-      familyId,
-      context.deviceLabel,
-    );
-
-    await this.#auditLogger.record({
-      actorId: user.id,
-      action: 'user.registered',
-      targetType: 'user',
-      targetId: user.id,
-      ipAddress: context.ipAddress,
-      userAgent: context.userAgent,
-      requestId: context.requestId,
+      familyId: sessionId,
+      deviceLabel: context.deviceLabel,
+      roles,
+      expiresAt,
     });
-
-    return { user, ...tokens };
+    await this.#sessionService.open({
+      id: sessionId,
+      userId: user.id,
+      deviceLabel: context.deviceLabel,
+      userAgent: context.userAgent,
+      twoFactorVerifiedAt: isTwoFactorVerified ? now : null,
+      createdAt: now,
+      expiresAt,
+    });
+    return tokens;
   }
 
-  /**
-   * @param {{ email: string, password: string }} input
-   * @param {object} [context] - { ipAddress, userAgent, deviceLabel, requestId }
-   */
-  async login({ email, password }, context = {}) {
-    const normalizedEmail = email.trim().toLowerCase();
+  async #recordFailedLogin(userId, context) {
+    await this.#loginHistoryRepository.record({
+      userId,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      success: false,
+    });
+  }
 
-    if (await this.#loginAttemptTracker.isLocked(normalizedEmail)) {
-      throw new LockedError();
-    }
-
-    const user = await this.#userService.findByNormalizedEmail(normalizedEmail);
-
-    if (!user) {
-      await this.#loginHistoryRepository.record({
-        userId: null,
-        ipAddress: context.ipAddress,
-        userAgent: context.userAgent,
-        success: false,
-      });
-      await this.#loginAttemptTracker.recordFailure(normalizedEmail);
-      throw new AuthenticationError(
-        'Invalid email or password.',
-        'INVALID_CREDENTIALS',
-      );
-    }
-
-    if (BLOCKING_STATUS_CODES.has(user.statusCode)) {
-      await this.#loginHistoryRepository.record({
-        userId: user.id,
-        ipAddress: context.ipAddress,
-        userAgent: context.userAgent,
-        success: false,
-      });
-      throw new AuthorizationError(
-        'Your account has been suspended.',
-        'ACCOUNT_SUSPENDED',
-      );
-    }
-
-    const isPasswordValid = await verifyPassword(user.passwordHash, password);
-    if (!isPasswordValid) {
-      await this.#loginHistoryRepository.record({
-        userId: user.id,
-        ipAddress: context.ipAddress,
-        userAgent: context.userAgent,
-        success: false,
-      });
-      await this.#loginAttemptTracker.recordFailure(normalizedEmail);
-      throw new AuthenticationError(
-        'Invalid email or password.',
-        'INVALID_CREDENTIALS',
-      );
-    }
-
-    await this.#loginAttemptTracker.reset(normalizedEmail);
+  /** The end of every successful sign-in, with or without a second factor. */
+  async #completeLogin(user, context, options) {
     await this.#loginHistoryRepository.record({
       userId: user.id,
       ipAddress: context.ipAddress,
@@ -210,14 +186,7 @@ export class AuthenticationService {
       success: true,
     });
     await this.#userService.recordLogin(user.id);
-
-    const familyId = randomUUID();
-    const tokens = await this.#issueTokenPair(
-      user,
-      familyId,
-      context.deviceLabel,
-    );
-
+    const tokens = await this.#openSession(user, context, options);
     await this.#auditLogger.record({
       actorId: user.id,
       action: 'user.logged_in',
@@ -227,30 +196,134 @@ export class AuthenticationService {
       userAgent: context.userAgent,
       requestId: context.requestId,
     });
-
     return { user, ...tokens };
+  }
+
+  /**
+   * Opens the first session of an account whose address was just proven
+   * (`RegistrationService#confirm` creates it).
+   */
+  async confirmRegistration(input, context = {}) {
+    const user = await this.#registrationService.confirm({
+      ...input,
+      locale: context.locale,
+    });
+    const tokens = await this.#openSession(user, context);
+    await this.#auditLogger.record({
+      actorId: user.id,
+      action: 'user.registered',
+      targetType: 'user',
+      targetId: user.id,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      requestId: context.requestId,
+    });
+    return { user, ...tokens };
+  }
+
+  /**
+   * Checks the password. An account that needs no second factor is signed
+   * in; any other receives `challenge` — the next step and a short-lived
+   * token for that step only — and no session.
+   *
+   * Enumeration (TD-053): an unknown address and a wrong password do the
+   * same work and give the same answer, and a suspended account is only
+   * told so once the password was right.
+   *
+   * @param {{ email: string, password: string }} input
+   * @param {object} [context] - { ipAddress, userAgent, deviceLabel, requestId, previousRefreshToken }
+   */
+  async login({ email, password }, context = {}) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (await this.#loginAttemptTracker.isLocked(normalizedEmail)) {
+      throw new LockedError();
+    }
+
+    const user = await this.#userService.findByNormalizedEmail(normalizedEmail);
+    const isPasswordValid = await verifyPassword(
+      user ? user.passwordHash : await this.#decoyPasswordHash,
+      password,
+    );
+
+    if (!user || !isPasswordValid) {
+      await this.#recordFailedLogin(user?.id ?? null, context);
+      await this.#loginAttemptTracker.recordFailure(normalizedEmail);
+      throw invalidCredentials();
+    }
+
+    if (isAccountBlocked(user.statusCode)) {
+      await this.#recordFailedLogin(user.id, context);
+      throw new AuthorizationError(
+        'Your account has been suspended.',
+        'ACCOUNT_SUSPENDED',
+      );
+    }
+
+    await this.#loginAttemptTracker.reset(normalizedEmail);
+
+    const challenge = await this.#twoFactorLoginService.begin(
+      user.id,
+      await this.#userService.getRoleCodes(user.id),
+    );
+    if (challenge) return { challenge };
+
+    return this.#completeLogin(user, context);
+  }
+
+  /** The account may have been suspended since its password was checked. */
+  async #completeTwoFactorLogin(userId, context) {
+    const user = await this.#userService.findById(userId);
+    if (!user || isAccountBlocked(user.statusCode)) {
+      throw new AuthorizationError(
+        'Your account has been suspended.',
+        'ACCOUNT_SUSPENDED',
+      );
+    }
+    return this.#completeLogin(user, context, { isTwoFactorVerified: true });
+  }
+
+  /** Second step of a sign-in: an authenticator code or a recovery code. */
+  async verifyTwoFactorLogin(input, context = {}) {
+    const { userId, recoveryCodesRemaining } =
+      await this.#twoFactorLoginService.verify(input, context);
+    const session = await this.#completeTwoFactorLogin(userId, context);
+    return { ...session, recoveryCodesRemaining };
+  }
+
+  /** Second step of a sign-in for an account that had no authenticator yet. */
+  async confirmTwoFactorEnrollment(input, context = {}) {
+    const { userId, recoveryCodes } =
+      await this.#twoFactorLoginService.confirmEnrollment(input, context);
+    const session = await this.#completeTwoFactorLogin(userId, context);
+    return { ...session, recoveryCodes };
   }
 
   /**
    * Implements `API_SPECIFICATION.md` §7's strict single-use rotation
    * with reuse detection: presenting an already-rotated (revoked) token
    * revokes its entire family and forces full re-authentication.
+   *
+   * Phase 1.8: the session itself must still be live, and must have passed
+   * the second factor if the account needs one now — a session opened
+   * before the account was given a role that requires it ends here. The new
+   * tokens keep the session's deadline (`sessionLifetime.js`).
    */
   async refresh(refreshToken, context = {}) {
     const payload = verifyRefreshToken(refreshToken);
-    const tokenHash = hashToken(refreshToken);
+    const tokenHash = hashSecretToken(refreshToken);
     const record =
       await this.#refreshTokenRepository.findByTokenHash(tokenHash);
 
     if (!record) {
-      throw new AuthenticationError(
-        'The refresh token is invalid or has expired.',
-        'INVALID_REFRESH_TOKEN',
-      );
+      throw invalidRefreshToken();
     }
 
     if (record.revokedAt) {
-      await this.#refreshTokenRepository.revokeFamily(record.familyId);
+      await this.#sessionService.end(
+        record.familyId,
+        SESSION_END_REASON.TOKEN_REUSE,
+      );
       await this.#auditLogger.record({
         actorId: record.userId,
         action: 'auth.refresh_token_reuse_detected',
@@ -267,59 +340,116 @@ export class AuthenticationService {
     }
 
     if (record.expiresAt.getTime() < Date.now()) {
-      throw new AuthenticationError(
-        'The refresh token is invalid or has expired.',
-        'INVALID_REFRESH_TOKEN',
-      );
+      throw invalidRefreshToken();
     }
 
     const user = await this.#userService.findById(record.userId ?? payload.sub);
-    if (!user || BLOCKING_STATUS_CODES.has(user.statusCode)) {
-      throw new AuthenticationError(
-        'The refresh token is invalid or has expired.',
-        'INVALID_REFRESH_TOKEN',
-      );
+    if (!user || isAccountBlocked(user.statusCode)) {
+      throw invalidRefreshToken();
     }
+    const roles = await this.#userService.getRoleCodes(user.id);
+    const session = await this.#sessionService.findLive(record.familyId, roles);
+    if (!session) {
+      throw invalidRefreshToken();
+    }
+    await this.#assertTwoFactorSatisfied(session, roles);
 
-    const tokens = await this.#issueTokenPair(
+    const expiresAt = sessionDeadline({ ...session, roleCodes: roles });
+    const tokens = await this.#issueTokenPair({
       user,
-      record.familyId,
-      record.deviceLabel,
-    );
+      familyId: record.familyId,
+      deviceLabel: record.deviceLabel,
+      roles,
+      expiresAt,
+    });
     const newRecord = await this.#refreshTokenRepository.findByTokenHash(
-      hashToken(tokens.refreshToken),
+      hashSecretToken(tokens.refreshToken),
     );
-    await this.#refreshTokenRepository.revoke(record.id, newRecord?.id ?? null);
+    // Phase 1.3: the presented token is retired only if nothing retired it
+    // while this rotation ran — a logout of this session, or a second
+    // rotation of the same token. If something did, the token just issued
+    // must not outlive it: it is revoked and the refresh is refused.
+    const rotated = await this.#refreshTokenRepository.rotate(
+      record.id,
+      newRecord?.id ?? null,
+    );
+    if (!rotated) {
+      await this.#sessionService.end(
+        record.familyId,
+        SESSION_END_REASON.TOKEN_REUSE,
+      );
+      throw invalidRefreshToken();
+    }
+    await this.#sessionService.recordUse(record.familyId, expiresAt);
 
     return { user, ...tokens };
   }
 
-  /** Revokes the single device's refresh token — idempotent. */
+  async #assertTwoFactorSatisfied(session, roleCodes) {
+    const isSatisfied = hasSatisfiedTwoFactor({
+      roleCodes,
+      isTwoFactorEnabled: await this.#twoFactorLoginService.isEnabled(
+        session.userId,
+      ),
+      twoFactorVerifiedAt: session.twoFactorVerifiedAt,
+    });
+    if (isSatisfied) return;
+    await this.#sessionService.end(
+      session.id,
+      SESSION_END_REASON.TWO_FACTOR_REQUIRED,
+    );
+    throw invalidRefreshToken();
+  }
+
+  /**
+   * Ends the device session the presented refresh token belongs to —
+   * idempotent. Phase 1.3: the whole session (one login on one device) is
+   * ended, not only the presented token: a logout that races a rotation may
+   * carry the token that rotation just replaced, and its successor must not
+   * survive the logout. Other devices' sessions are untouched.
+   *
+   * Phase 1.8: the refresh token is itself the authorization, so a browser
+   * whose access token has expired — or a retry after an offline logout —
+   * can still end its session. `context.sessionId` (the access token's
+   * session) covers a client that sends no refresh token.
+   */
   async logout(refreshToken, context = {}) {
-    if (refreshToken) {
-      const record = await this.#refreshTokenRepository.findByTokenHash(
-        hashToken(refreshToken),
-      );
-      if (record && !record.revokedAt) {
-        await this.#refreshTokenRepository.revoke(record.id);
+    const record = refreshToken
+      ? await this.#refreshTokenRepository.findByTokenHash(
+          hashSecretToken(refreshToken),
+        )
+      : null;
+    const sessions = new Map();
+    if (context.sessionId) sessions.set(context.sessionId, context.userId);
+    if (record) sessions.set(record.familyId, record.userId);
+
+    await Promise.all(
+      [...sessions].map(async ([sessionId, userId]) => {
+        const wasLive = await this.#sessionService.end(
+          sessionId,
+          SESSION_END_REASON.SIGNED_OUT,
+        );
+        if (!wasLive) return;
         await this.#auditLogger.record({
-          actorId: record.userId,
+          actorId: userId,
           action: 'user.logged_out',
           targetType: 'user',
-          targetId: record.userId,
+          targetId: userId,
           ipAddress: context.ipAddress,
           userAgent: context.userAgent,
           requestId: context.requestId,
         });
-      }
-    }
+      }),
+    );
     return { revoked: true };
   }
 
-  /** Revokes every refresh token for the account — "log out of all devices." */
+  /** Ends every session of the account — "log out of all devices." */
   async logoutAll(userId, context = {}) {
-    const revokedCount =
-      await this.#refreshTokenRepository.revokeAllForUser(userId);
+    const revokedCount = await this.#sessionService.endAllForUser(
+      userId,
+      SESSION_END_REASON.SIGNED_OUT_ALL,
+    );
     await this.#auditLogger.record({
       actorId: userId,
       action: 'user.logged_out_all',
@@ -330,135 +460,6 @@ export class AuthenticationService {
       requestId: context.requestId,
     });
     return { revokedCount };
-  }
-
-  /**
-   * Always resolves the same way regardless of whether `email` matches a
-   * real account — the controller returns one identical response either
-   * way (API_SPECIFICATION-style account-enumeration avoidance: a caller
-   * must not be able to tell "no such account" apart from "email sent"
-   * by the response shape, status, or observable timing of THIS method
-   * — real timing variance between the found/not-found branches below is
-   * accepted as a known, low-value side channel here, the same tradeoff
-   * every mainstream reset-flow implementation makes rather than adding
-   * artificial delay). No email is sent, and nothing is written, for an
-   * email that doesn't match an account — there is nothing to reset and
-   * no recipient to notify.
-   */
-  async requestPasswordReset({ email, locale }, context = {}) {
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await this.#userService.findByNormalizedEmail(normalizedEmail);
-
-    if (!user || BLOCKING_STATUS_CODES.has(user.statusCode)) {
-      return { requested: true };
-    }
-
-    const rawToken = randomBytes(32).toString('hex');
-    const expiresAt = new Date(
-      Date.now() + PASSWORD_RESET_EXPIRY_MINUTES * 60 * 1000,
-    );
-
-    // A fresh request supersedes any earlier, still-unused link for this
-    // account — same "resend simply supersedes the previous link" choice
-    // `partnerStaffService.js#inviteStaff` already makes, for the same
-    // reason: an abandoned older link should stop working once a newer
-    // one exists, rather than leaving two simultaneously valid.
-    await this.#passwordResetTokenRepository.invalidateAllForUser(user.id);
-    await this.#passwordResetTokenRepository.create({
-      userId: user.id,
-      tokenHash: hashToken(rawToken),
-      expiresAt,
-    });
-
-    const resetUrl = `${config.webAppUrl}/${locale}/auth/reset-password/${rawToken}`;
-    const { subject, body } = renderEmail(
-      'auth.password_reset_requested',
-      { resetUrl },
-      locale,
-    );
-    // Never logged, never returned to the caller — the raw token/URL's
-    // only path out of this process is this one `send()` call, unlike
-    // `partnerStaffService.js#inviteStaff`'s deliberate "also return it
-    // in the response" fallback, which is safe there only because that
-    // endpoint is authenticated and permissioned; this one is public.
-    await this.#emailAdapter.send({ subject, body }, user.email);
-
-    await this.#auditLogger.record({
-      actorId: user.id,
-      action: 'auth.password_reset_requested',
-      targetType: 'user',
-      targetId: user.id,
-      ipAddress: context.ipAddress,
-      userAgent: context.userAgent,
-      requestId: context.requestId,
-    });
-
-    return { requested: true };
-  }
-
-  /**
-   * Consumes a single-use reset token and sets a new password. Unlike
-   * `requestPasswordReset` above, this step is safe to be specific about
-   * *why* it failed (expired vs. invalid/already-used) — possession of
-   * the token already proves the caller received the email, so there is
-   * no account-existence signal left to protect at this step.
-   */
-  async resetPassword({ token, newPassword }, context = {}) {
-    const record = await this.#passwordResetTokenRepository.findByTokenHash(
-      hashToken(token),
-    );
-    if (!record || record.usedAt) {
-      throw new NotFoundError(
-        'This password reset link is invalid or has already been used.',
-        'RESET_TOKEN_INVALID',
-      );
-    }
-    if (record.expiresAt.getTime() < Date.now()) {
-      throw new ConflictError(
-        'This password reset link has expired. Request a new one.',
-        'RESET_TOKEN_EXPIRED',
-      );
-    }
-
-    const user = await this.#userService.findById(record.userId);
-    if (!user || BLOCKING_STATUS_CODES.has(user.statusCode)) {
-      throw new NotFoundError(
-        'This password reset link is invalid or has already been used.',
-        'RESET_TOKEN_INVALID',
-      );
-    }
-
-    const newPasswordHash = await hashPassword(newPassword);
-    await this.#userService.setPasswordHashSystemInternal(
-      user.id,
-      newPasswordHash,
-    );
-    await this.#passwordResetTokenRepository.markUsed(record.id);
-    // Defense in depth beyond the single token just consumed — an older,
-    // still-unexpired reset link for the same account (e.g. one from a
-    // prior request that the fresh-request supersession in
-    // `requestPasswordReset` didn't reach, or a narrow race with a
-    // second concurrent request) must not remain usable once the
-    // password it would reset has already changed.
-    await this.#passwordResetTokenRepository.invalidateAllForUser(user.id);
-    // A password reset is exactly the "credential may have been
-    // compromised" scenario `logoutAll` exists for — every existing
-    // session is force-logged-out, same mechanism `POST /auth/logout-all`
-    // already exposes to a signed-in user, applied here on the user's
-    // behalf since they are, by definition, signed out during a reset.
-    await this.#refreshTokenRepository.revokeAllForUser(user.id);
-
-    await this.#auditLogger.record({
-      actorId: user.id,
-      action: 'auth.password_reset_completed',
-      targetType: 'user',
-      targetId: user.id,
-      ipAddress: context.ipAddress,
-      userAgent: context.userAgent,
-      requestId: context.requestId,
-    });
-
-    return { reset: true };
   }
 
   /** GET /auth/me — the canonical "hydrate session state" endpoint. */

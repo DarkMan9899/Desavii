@@ -9,18 +9,22 @@
  *   already have; nobody signed in is offered a second account;
  * - every password field shows/hides by a real click or tap, a password
  *   and its confirmation independently;
- * - login lands each representative role on its own workspace;
+ * - a direct login lands each representative role on the public homepage,
+ *   and a login carrying their workspace as the return target lands there
+ *   (Phase 1.1, D07);
  * - HY and RU keep their locale through all of it.
  */
 
 import { test, expect, resetRateLimits } from './fixtures.js';
+import { confirmRegistration, uniqueEmail } from './accounts.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, passSecondFactor } from './secondFactor.js';
 
 const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
 };
 const PARTNER = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const NEW_PASSWORD = 'Synthetic!Pass2026';
 const PHONE = { width: 390, height: 844 };
 const COPY = {
@@ -50,12 +54,15 @@ const COPY = {
   },
 };
 
-async function login(page, { email, password }) {
+async function login(page, { email, password }, workspace) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(
+    workspace ? loginPageReturningTo(workspace) : '/en/auth/login',
+  );
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page, email);
   await expect(page).not.toHaveURL(/\/auth\/login/);
 }
 
@@ -127,11 +134,14 @@ test.describe('Auth and partner entry', () => {
 
       await page.getByLabel('First name').fill('E2E');
       await page.getByLabel('Last name').fill('Partner Applicant');
-      await page
-        .getByLabel('Email')
-        .fill(`e2e.partner.entry.${Date.now()}@example.test`);
+      const email = uniqueEmail('e2e.partner.entry');
+      await page.getByLabel('Email').fill(email);
       await page.getByLabel(/^Password/).fill(NEW_PASSWORD);
       await page.getByRole('button', { name: 'Create account' }).click();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Check your email' }),
+      ).toBeVisible();
+      await confirmRegistration(page, { email, password: NEW_PASSWORD });
 
       await expect(page).toHaveURL(/\/en\/partner\/apply$/);
       await expect(
@@ -180,18 +190,29 @@ test.describe('Auth and partner entry', () => {
       await expect(page).toHaveURL(/\/en\/partner\/apply$/);
       await page.goto('/en/auth/register');
       await expect(page).toHaveURL(/\/en\/account$/);
+      // D07: the login page sends a signed-in visitor with no return
+      // target to the public homepage, never to a workspace.
       await page.goto('/en/auth/login');
-      await expect(page).toHaveURL(/\/en\/account$/);
+      await expect(page).toHaveURL(/\/en$/);
     });
 
     [
       ['a customer', CUSTOMER, /\/en\/account$/],
       ['a partner owner', PARTNER, /\/en\/partner$/],
       ['an admin', ADMIN, /\/en\/admin$/],
-    ].forEach(([who, account, landing]) => {
-      test(`login lands ${who} on their own workspace`, async ({ page }) => {
+    ].forEach(([who, account, workspace]) => {
+      test(`a direct login lands ${who} on the public homepage, not a workspace (D07)`, async ({
+        page,
+      }) => {
         await login(page, account);
-        await expect(page).toHaveURL(landing);
+        await expect(page).toHaveURL(/\/en$/);
+      });
+
+      test(`a login that returns ${who} to their own workspace lands there (D07)`, async ({
+        page,
+      }) => {
+        await login(page, account, workspace);
+        await expect(page).toHaveURL(workspace);
       });
     });
 

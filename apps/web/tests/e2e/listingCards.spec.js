@@ -22,6 +22,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures.js';
 import { expectNoHorizontalOverflow } from './selectAssertions.js';
 import { VISUAL_QA_OUTPUT_DIR } from './visualQa.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { registerByApi } from './accounts.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API = 'http://localhost:4000/api/v1';
 const WIDTHS = [390, 430, 768, 1024, 1280, 1440, 1920];
@@ -88,13 +91,6 @@ async function categoryId(request, slug) {
     await request.get(`${API}/search/categories?locale=en`)
   ).json();
   return data.find((c) => c.slug === slug).id;
-}
-
-async function adminToken(request) {
-  const res = await request.post(`${API}/auth/login`, {
-    data: { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' },
-  });
-  return (await res.json()).data.access_token;
 }
 
 /** Card geometry and content problems, measured in the page. */
@@ -317,33 +313,38 @@ test.describe('Listing cards — keyboard and favourites', () => {
     await expect(page).toHaveURL(new RegExp(`${href}$`));
   });
 
+  // An account and a seeded villa of its own choosing: other specs change the
+  // shared customer's favourites, and add listings that change which card is
+  // last on the page.
   test('signed in, the favourite toggles on the card without navigating', async ({
     page,
+    request,
   }) => {
-    await page.goto('/en/auth/login');
-    await page.getByLabel('Email').fill('customer@travelhub.dev');
-    await page.getByLabel(/^Password/).fill('DevCustomer!2024');
+    const { email, password } = await registerByApi(request, 'e2e-favourite');
+    const { data } = await (
+      await request.get(
+        `${API}/search?locale=en&categoryId=${await categoryId(request, 'villas')}`,
+      )
+    ).json();
+    const villa = data.find((row) => row.slug.startsWith('sprintj-'));
+    expect(villa, 'needs a seeded villa').toBeTruthy();
+    await page.goto(loginPageReturningTo('/en/account'));
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel(/^Password/).fill(password);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page).toHaveURL(/\/en\/account$/);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/en/categories/villas');
-    const card = page.locator('main article[aria-labelledby]').last();
+    const card = page.getByRole('article', { name: villa.title }).last();
     const add = card.getByRole('button', { name: 'Add to favorites' });
     const remove = card.getByRole('button', { name: 'Remove from favorites' });
-    const startedFavourite = await remove.isVisible();
     const url = page.url();
-    try {
-      await (startedFavourite ? remove : add).click();
-      await expect(startedFavourite ? add : remove).toBeVisible();
-      expect(page.url()).toBe(url);
-    } finally {
-      // Leave the account's favourites as they were.
-      if ((await remove.isVisible()) !== startedFavourite) {
-        await (startedFavourite ? add : remove).click();
-        await expect(startedFavourite ? remove : add).toBeVisible();
-      }
-    }
+    await add.click();
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await expect(add).toBeVisible();
+    expect(page.url()).toBe(url);
   });
 });
 
@@ -351,7 +352,7 @@ test.describe('Listing cards — public API boundaries', () => {
   test('an anonymous caller sees published listings only, whatever it asks for', async ({
     request,
   }) => {
-    const token = await adminToken(request);
+    const token = await apiAccessToken(ADMIN);
     const elevated = await (
       await request.get(`${API}/search?locale=en&status=DRAFT&limit=50`, {
         headers: { Authorization: `Bearer ${token}` },

@@ -116,7 +116,11 @@ export default function AcceptInvitationPageContent() {
         title={heading}
         lead={t('partner.acceptInvitation.description', {
           partnerName: preview.partner_name,
-          roleName: preview.role_name,
+          // Phase 1.4 (D24): the localized role label for the code (an
+          // Employee code reads "Employee"), the stored name otherwise.
+          roleName: t(`partner.staff.roles.${preview.role}`, {
+            defaultValue: preview.role_name,
+          }),
         })}
       />
       <Card padding="lg" elevated className={styles.actionCard}>

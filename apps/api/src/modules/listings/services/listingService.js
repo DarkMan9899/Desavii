@@ -6,20 +6,19 @@
  * the "Owner or `{permission}`" authorization pattern (API_SPECIFICATION.md
  * §5/§38) and publish-readiness gating.
  *
- * Ownership ("Host") is Sprint 6's `isPartnerOwner` check against the
- * listing's `partner_id`, reused unmodified from
- * `infrastructure/database/repositories/partnerEmployeeRepository.js` — the
- * same file `requireHost` is built on. This mirrors `UserService`'s
- * `#assertOwnerOrPermission` pattern exactly, except ownership is
- * partner-based rather than a direct user-id match.
+ * Company access (Phase 1.4, D24) is the shared company resolver
+ * (`partners/authorization/partnerAuthorization.js`): the listing's
+ * company role — owner, staff membership or assigned platform Manager —
+ * must grant the method's capability (`VIEW_LISTINGS`, `MANAGE_LISTINGS`
+ * or the owner-only `ARCHIVE_LISTINGS`), or the caller must hold the
+ * method's global permission (Admin paths, unchanged).
  *
  * Known, documented scope limits for this sprint (see the Sprint 7 plan):
  * - No `capacity`/`base_price` fields — deferred to future per-type modules.
  * - Publish-readiness does not check `bookable_unit` existence — the
  *   Availability module doesn't exist yet.
- * - `partner_id` is supplied explicitly by the caller and authorized via
- *   `isPartnerOwner`, since no Partners module exists yet to resolve "the
- *   caller's partner" from the token alone.
+ * - `partner_id` is supplied explicitly by the caller and authorized
+ *   against that partner, never resolved from the token alone.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -30,8 +29,11 @@ import {
   ValidationError,
   NotFoundError,
 } from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
+import {
+  assertCompanyCapabilityOrPermission,
+  hasCompanyCapabilityOrPermission,
+} from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { resolveLocaleIds } from '../../../infrastructure/database/repositories/languageRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
@@ -95,20 +97,6 @@ function withRandomSlugSuffix(slug) {
     .replace(/-+$/g, '');
   return `${base}-${suffix}`;
 }
-
-// Sprint F (Manager Workspace): the permission keys a company-assigned
-// Manager may act on without holding the matching GLOBAL permission —
-// deliberately excludes `listing.delete` (destructive, stays owner/admin-
-// only) and `listing.moderate` (Stage 11.3's own `#assertPermission`
-// already has no owner fallback at all, so Manager is naturally excluded
-// there too). Covers create/update/publish/unpublish/archive plus every
-// media/highlights/itinerary/FAQ/completeness method below, since they
-// all gate on 'listing.update'.
-const MANAGER_ALLOWED_PERMISSION_KEYS = new Set([
-  'listing.create',
-  'listing.update',
-  'listing.publish',
-]);
 
 const ENUM_ATTRIBUTE_DATA_TYPES = ['ENUM', 'MULTI_ENUM'];
 // Step L4 (brief §9) — `validationMin`/`validationMax`/integer-ness only
@@ -287,40 +275,25 @@ export class ListingService {
     this.#listBookableUnits = listBookableUnits;
   }
 
-  async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    // Sprint F: a Manager assigned to this specific company may act on it
-    // exactly as its owner could, but only for the allow-listed keys above
-    // — never a blanket bypass, and never for a company they aren't
-    // assigned to (checked fresh, per request, against `manager_companies`,
-    // never trusted from the JWT).
-    if (
-      MANAGER_ALLOWED_PERMISSION_KEYS.has(permissionKey) &&
-      principal.roles.includes('MANAGER')
-    ) {
-      const isAssignedManager = await isManagerAssignedToPartner(
-        principal.userId,
-        partnerId,
-      );
-      if (isAssignedManager) return true;
-    }
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
-      permissionKey,
-    );
-  }
-
-  /** "Owner or `{permissionKey}`" (API_SPECIFICATION.md §5/§38). */
-  async #assertOwnerOrPermission(principal, partnerId, permissionKey) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+  /** Company capability (D24) or the global `permissionKey`. */
+  async #canAccessCompany(principal, partnerId, capability, permissionKey) {
+    return hasCompanyCapabilityOrPermission({
       principal,
       partnerId,
+      capability,
       permissionKey,
-    );
-    if (!allowed) throw new AuthorizationError();
+      permissionResolver: this.#permissionResolver,
+    });
+  }
+
+  async #assertCompanyAccess(principal, partnerId, capability, permissionKey) {
+    await assertCompanyCapabilityOrPermission({
+      principal,
+      partnerId,
+      capability,
+      permissionKey,
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   /** No owner fallback — Stage 11.3's admin moderation methods are inherently "act on someone else's listing." */
@@ -787,6 +760,13 @@ export class ListingService {
   async createListing(principal, input) {
     if (!principal) throw new AuthenticationError();
 
+    await this.#assertCompanyAccess(
+      principal,
+      input.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+      'listing.create',
+    );
+
     const { exists, verificationStatusCode } =
       await this.#listingRepository.getPartnerVerification(input.partnerId);
     if (!exists) {
@@ -801,12 +781,6 @@ export class ListingService {
         'PARTNER_NOT_VERIFIED',
       );
     }
-
-    await this.#assertOwnerOrPermission(
-      principal,
-      input.partnerId,
-      'listing.create',
-    );
 
     // Step L1: the category the Partner already picked is the sole
     // authority on listing type whenever it resolves to one of the
@@ -1003,9 +977,10 @@ export class ListingService {
     const now = await this.#listingRepository.findDbNow();
     if (isPubliclyVisible(listing, now)) return listing;
 
-    const allowed = await this.#isOwnerOrHasPermission(
+    const allowed = await this.#canAccessCompany(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.VIEW_LISTINGS,
       'listing.update',
     );
     if (!allowed) throw new NotFoundError('Listing not found.');
@@ -1028,9 +1003,8 @@ export class ListingService {
 
   /**
    * Step M4.1 — whether `principal` may access `listing` through the
-   * private management path: the exact same "Owner or `listing.update`"
-   * rule `getListing`'s own non-public branch already applies (same
-   * `#isOwnerOrHasPermission` call, same permission key), just exposed as
+   * private management path: company `MANAGE_LISTINGS` or the global
+   * `listing.update` permission (`#canAccessCompany`), exposed as
    * its own read so a caller that already has a resolved `listing` can
    * ask "is it safe to also show this principal the private moderation
    * reason" without duplicating that authorization rule or re-deriving
@@ -1039,9 +1013,20 @@ export class ListingService {
    * already-resolved `listing`, not an id/slug, and never throws.
    */
   async canManageListing(principal, listing) {
-    return this.#isOwnerOrHasPermission(
+    return this.#canAccessCompany(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+      'listing.update',
+    );
+  }
+
+  /** The same rule for a caller that acts on `listing`: throws when refused. */
+  async assertCanManageListing(principal, listing) {
+    await this.#assertCompanyAccess(
+      principal,
+      listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
   }
@@ -1117,11 +1102,10 @@ export class ListingService {
   /**
    * Step A5 (Partner Analytics Read API) — an internal, principal-free
    * ownership lookup. Deliberately NOT `getListing`: that method's own
-   * non-public fallback (`#isOwnerOrHasPermission` against the global
-   * `listing.update` permission) only recognizes the TRUE partner owner
-   * or a global-RBAC grant, never a `partner_employees` non-owner role
-   * (MANAGER/EDITOR/BOOKING_MANAGER/ANALYTICS_VIEWER) — so it would
-   * incorrectly 404 an ANALYTICS_VIEWER who the analytics module has
+   * non-public fallback (company `VIEW_LISTINGS` or the global
+   * `listing.update` permission) is a principal-scoped visibility rule,
+   * not the analytics module's own `VIEW_ANALYTICS` gate — so it could
+   * disagree with a caller who the analytics module has
    * already authorized via its own capability check. The caller here
    * (`PartnerAnalyticsService`) always calls
    * `assertIsPartnerMember`/`assertPartnerCapability` against `partnerId`
@@ -1305,9 +1289,10 @@ export class ListingService {
     // on, so Renew's authorized audience (owner, assigned Manager,
     // `listing.publish` holders) is identical to Publish's, with no
     // separate `listing.renew` permission invented.
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.publish',
     );
 
@@ -1381,9 +1366,10 @@ export class ListingService {
 
     const wantsOwnerView =
       partnerId !== undefined &&
-      (await this.#isOwnerOrHasPermission(
+      (await this.#canAccessCompany(
         principal,
         partnerId,
+        PARTNER_CAPABILITIES.VIEW_LISTINGS,
         'listing.update',
       ));
 
@@ -1467,9 +1453,10 @@ export class ListingService {
       if (!locked || locked.deletedAt) {
         throw new NotFoundError('Listing not found.');
       }
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         locked.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_LISTINGS,
         'listing.update',
       );
 
@@ -1744,9 +1731,10 @@ export class ListingService {
       if (!locked || locked.deletedAt) {
         throw new NotFoundError('Listing not found.');
       }
-      await this.#assertOwnerOrPermission(
+      await this.#assertCompanyAccess(
         principal,
         locked.partnerId,
+        PARTNER_CAPABILITIES.MANAGE_LISTINGS,
         'listing.update',
       );
 
@@ -1908,9 +1896,10 @@ export class ListingService {
   async deleteListing(principal, id) {
     const listing = await this.#listingRepository.findById(id);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.ARCHIVE_LISTINGS,
       'listing.delete',
     );
 
@@ -2099,9 +2088,10 @@ export class ListingService {
   async unpublishListing(principal, id) {
     const listing = await this.#listingRepository.findById(id);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.ARCHIVE_LISTINGS,
       'listing.publish',
     );
 
@@ -2140,9 +2130,10 @@ export class ListingService {
   async archiveListing(principal, id) {
     const listing = await this.#listingRepository.findById(id);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.ARCHIVE_LISTINGS,
       'listing.publish',
     );
 
@@ -2181,9 +2172,10 @@ export class ListingService {
   async attachMedia(principal, listingId, buffer, mimeType) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2273,9 +2265,10 @@ export class ListingService {
   async updateMedia(principal, listingId, mediaId, fields) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2328,9 +2321,10 @@ export class ListingService {
   async removeMedia(principal, listingId, mediaId) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2383,9 +2377,10 @@ export class ListingService {
   async replaceHighlights(principal, listingId, highlights, languageCode) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2401,9 +2396,10 @@ export class ListingService {
   async replaceItinerarySteps(principal, listingId, steps, languageCode) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2419,9 +2415,10 @@ export class ListingService {
   async replaceIncludedItems(principal, listingId, items, languageCode) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2442,9 +2439,10 @@ export class ListingService {
   async replaceGuestNotes(principal, listingId, notes, languageCode) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2469,9 +2467,10 @@ export class ListingService {
   async replaceFaqs(principal, listingId, faqs, languageCode) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     this.assertNotUnderReview(listing);
@@ -2497,9 +2496,10 @@ export class ListingService {
   async getListingCompleteness(principal, listingId) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
-    await this.#assertOwnerOrPermission(
+    await this.#assertCompanyAccess(
       principal,
       listing.partnerId,
+      PARTNER_CAPABILITIES.MANAGE_LISTINGS,
       'listing.update',
     );
     // Phase A1: the same evaluator submission enforces. The publication

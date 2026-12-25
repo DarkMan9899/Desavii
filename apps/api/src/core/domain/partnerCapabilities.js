@@ -1,104 +1,158 @@
 /**
- * Partner-employee capability matrix — Phase 17 spec §14 ("Manager /
- * Staff Permissions"). `partner_employee_roles` (OWNER/MANAGER/EDITOR/
- * BOOKING_MANAGER/ANALYTICS_VIEWER, seeded in `seeds/001_lookups.js`) is
- * a partner-scoped RBAC system, deliberately separate from the global
- * `roles`/`permissions` tables (Sprint 5 decision, unchanged here) — a
- * receptionist-style `BOOKING_MANAGER` account must be able to operate
- * inventory without ever touching a partner's financial settings,
- * payouts, or org-wide configuration, and this matrix is what enforces
- * that boundary server-side (never just by hiding a nav item).
+ * Company capability matrix — D03 (fixed roles: a company owner can never
+ * customise what a role may do) and D24 (the fixed matrix itself).
  *
- * Pure domain logic — no database access, no request/response shapes.
- * `OWNER` is intentionally NOT special-cased here: every caller of
- * `roleHasCapability` already grants `OWNER` a bypass one level up
- * (mirrors `AvailabilityService#isOwnerOrHasPermission`'s existing
- * "owner always passes" precedent), so this matrix only needs to state
- * what *non-owner* roles may do.
+ * Three company roles exist, strictly nested — OWNER ⊃ MANAGER ⊃ EMPLOYEE:
+ *  - OWNER: the company owner, every company capability.
+ *  - MANAGER: day-to-day company management — listings, rooms/inventory,
+ *    pricing, menus, calendars, bookings, review responses, analytics —
+ *    but never the owner-only areas (primary business profile, finances,
+ *    staff and membership management, listing archive, integrations).
+ *  - EMPLOYEE: operational staff — calendars and bookings only (customer
+ *    communication is participant-based messaging, reached from a booking
+ *    the employee can see).
+ *
+ * The stored `partner_employee_roles` codes stay unchanged (owner decision,
+ * Phase 1.4: mapped in code, no data migration): OWNER and MANAGER map to
+ * themselves; BOOKING_MANAGER, EDITOR and ANALYTICS_VIEWER are all
+ * Employees. A platform MANAGER (global role) assigned to a company through
+ * `manager_companies` is that company's MANAGER — resolved by
+ * `partners/authorization/partnerAuthorization.js#resolveCompanyRole`.
+ *
+ * Pure domain logic — no database access, no request/response shapes. The
+ * web mirror (`apps/web/src/modules/availability/utils/partnerCapabilities.js`)
+ * must stay identical; a parity test enforces it.
  */
 
+export const COMPANY_ROLES = Object.freeze({
+  OWNER: 'OWNER',
+  MANAGER: 'MANAGER',
+  EMPLOYEE: 'EMPLOYEE',
+});
+
 export const PARTNER_CAPABILITIES = Object.freeze({
+  // Read a non-public listing of the company and the company's own
+  // (all-status) listing search view — calendars and bookings need it.
+  VIEW_LISTINGS: 'VIEW_LISTINGS',
+  // Create, edit, submit for moderation, renew; listing content, media,
+  // rooms/bookable units, opening hours and AI listing assistance.
+  MANAGE_LISTINGS: 'MANAGE_LISTINGS',
+  // Remove a listing from the marketplace: unpublish, archive, delete.
+  ARCHIVE_LISTINGS: 'ARCHIVE_LISTINGS',
+  // Per-date price overrides on the availability calendar.
+  MANAGE_PRICING: 'MANAGE_PRICING',
+  MANAGE_MENUS: 'MANAGE_MENUS',
   VIEW_AVAILABILITY: 'VIEW_AVAILABILITY',
+  // Calendar status/quantity and blackout dates (never prices).
   MANAGE_AVAILABILITY: 'MANAGE_AVAILABILITY',
   MANAGE_EXTERNAL_RESERVATIONS: 'MANAGE_EXTERNAL_RESERVATIONS',
   MANAGE_MANUAL_BLOCKS: 'MANAGE_MANUAL_BLOCKS',
-  MANAGE_CONNECTIONS: 'MANAGE_CONNECTIONS',
+  // Read-only connection and sync status, used by the calendar to label
+  // externally-synced reservations. Managing integrations is
+  // MANAGE_CONNECTIONS.
   VIEW_SYNC_LOGS: 'VIEW_SYNC_LOGS',
-  // P1.3 (Master Roadmap): editing the partner's PUBLIC company identity
-  // (name, description, logo/cover, contact/social links) — kept
-  // OWNER/MANAGER only, same trust tier as MANAGE_CONNECTIONS, not
-  // extended to BOOKING_MANAGER/EDITOR: those roles operate day-to-day
-  // inventory, not the org's public-facing identity.
-  MANAGE_COMPANY_PROFILE: 'MANAGE_COMPANY_PROFILE',
-  // P1.4 (Master Roadmap): inviting/removing staff and changing their
-  // role — deliberately the same OWNER/MANAGER-only trust tier as
-  // MANAGE_COMPANY_PROFILE/MANAGE_CONNECTIONS (a role that can grant or
-  // revoke other people's access to the org is at least as sensitive as
-  // one that can edit connector credentials or the public profile).
-  MANAGE_STAFF: 'MANAGE_STAFF',
-  // P1.5 (Master Roadmap): replying to a customer review — a public,
-  // permanent, brand-facing statement attributed to the organization,
-  // same OWNER/MANAGER-only trust tier as MANAGE_COMPANY_PROFILE (the
-  // org's other public-facing identity surface), not extended to
-  // BOOKING_MANAGER/EDITOR: those roles operate day-to-day inventory,
-  // not public brand voice.
+  MANAGE_CONNECTIONS: 'MANAGE_CONNECTIONS',
+  VIEW_BOOKINGS: 'VIEW_BOOKINGS',
+  // The existing company-side booking actions: confirm, reject, cancel,
+  // complete, mark no-show.
+  MANAGE_BOOKINGS: 'MANAGE_BOOKINGS',
   RESPOND_TO_REVIEWS: 'RESPOND_TO_REVIEWS',
-  // Step A5 (Partner Analytics Read API): the only capability that
-  // previously had no analytics-adjacent grant at all — `ANALYTICS_VIEWER`
-  // existed as a role (Sprint 5 seed) but granted nothing analytics-
-  // specific until now. Read-only, so trusted at the same tier as
-  // VIEW_AVAILABILITY/VIEW_SYNC_LOGS, not the OWNER/MANAGER-only
-  // sensitive-settings tier.
   VIEW_ANALYTICS: 'VIEW_ANALYTICS',
+  // Payments, payable balance/ledger and AI usage cost.
+  VIEW_FINANCES: 'VIEW_FINANCES',
+  MANAGE_COMPANY_PROFILE: 'MANAGE_COMPANY_PROFILE',
+  MANAGE_STAFF: 'MANAGE_STAFF',
 });
 
-// Role -> the set of capabilities it grants, beyond OWNER's implicit
-// all-access bypass. `MANAGER` mirrors OWNER for inventory purposes
-// (day-to-day operational trust); `BOOKING_MANAGER` gets everything
-// operational but never `MANAGE_CONNECTIONS`/`MANAGE_COMPANY_PROFILE`
-// (connector credentials and public company identity are both more
-// sensitive, less-frequently-changed settings, kept OWNER/MANAGER only);
-// `EDITOR`/`ANALYTICS_VIEWER` are read-only here.
-const ROLE_CAPABILITIES = Object.freeze({
-  MANAGER: Object.freeze([
-    PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
-    PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
-    PARTNER_CAPABILITIES.MANAGE_EXTERNAL_RESERVATIONS,
-    PARTNER_CAPABILITIES.MANAGE_MANUAL_BLOCKS,
-    PARTNER_CAPABILITIES.MANAGE_CONNECTIONS,
-    PARTNER_CAPABILITIES.VIEW_SYNC_LOGS,
-    PARTNER_CAPABILITIES.MANAGE_COMPANY_PROFILE,
-    PARTNER_CAPABILITIES.MANAGE_STAFF,
-    PARTNER_CAPABILITIES.RESPOND_TO_REVIEWS,
-    PARTNER_CAPABILITIES.VIEW_ANALYTICS,
-  ]),
-  BOOKING_MANAGER: Object.freeze([
-    PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
-    PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
-    PARTNER_CAPABILITIES.MANAGE_EXTERNAL_RESERVATIONS,
-    PARTNER_CAPABILITIES.MANAGE_MANUAL_BLOCKS,
-    PARTNER_CAPABILITIES.VIEW_SYNC_LOGS,
-  ]),
-  EDITOR: Object.freeze([PARTNER_CAPABILITIES.VIEW_AVAILABILITY]),
-  // Step A5: the one role this capability exists for — the only
-  // analytics-relevant grant this role has.
-  ANALYTICS_VIEWER: Object.freeze([
-    PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
-    PARTNER_CAPABILITIES.VIEW_SYNC_LOGS,
-    PARTNER_CAPABILITIES.VIEW_ANALYTICS,
-  ]),
+const EMPLOYEE_CAPABILITIES = Object.freeze([
+  PARTNER_CAPABILITIES.VIEW_LISTINGS,
+  PARTNER_CAPABILITIES.VIEW_AVAILABILITY,
+  PARTNER_CAPABILITIES.MANAGE_AVAILABILITY,
+  PARTNER_CAPABILITIES.MANAGE_EXTERNAL_RESERVATIONS,
+  PARTNER_CAPABILITIES.MANAGE_MANUAL_BLOCKS,
+  PARTNER_CAPABILITIES.VIEW_SYNC_LOGS,
+  PARTNER_CAPABILITIES.VIEW_BOOKINGS,
+  PARTNER_CAPABILITIES.MANAGE_BOOKINGS,
+]);
+
+const MANAGER_CAPABILITIES = Object.freeze([
+  ...EMPLOYEE_CAPABILITIES,
+  PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+  PARTNER_CAPABILITIES.MANAGE_PRICING,
+  PARTNER_CAPABILITIES.MANAGE_MENUS,
+  PARTNER_CAPABILITIES.RESPOND_TO_REVIEWS,
+  PARTNER_CAPABILITIES.VIEW_ANALYTICS,
+]);
+
+const COMPANY_ROLE_CAPABILITIES = Object.freeze({
+  [COMPANY_ROLES.OWNER]: Object.freeze(Object.values(PARTNER_CAPABILITIES)),
+  [COMPANY_ROLES.MANAGER]: MANAGER_CAPABILITIES,
+  [COMPANY_ROLES.EMPLOYEE]: EMPLOYEE_CAPABILITIES,
 });
+
+const MEMBERSHIP_ROLE_TO_COMPANY_ROLE = Object.freeze({
+  OWNER: COMPANY_ROLES.OWNER,
+  MANAGER: COMPANY_ROLES.MANAGER,
+  BOOKING_MANAGER: COMPANY_ROLES.EMPLOYEE,
+  EDITOR: COMPANY_ROLES.EMPLOYEE,
+  ANALYTICS_VIEWER: COMPANY_ROLES.EMPLOYEE,
+});
+
+// Highest first — used to pick one role when a user holds several grants
+// for the same company (e.g. an Employee membership plus a platform
+// Manager assignment).
+const COMPANY_ROLE_RANK = Object.freeze([
+  COMPANY_ROLES.OWNER,
+  COMPANY_ROLES.MANAGER,
+  COMPANY_ROLES.EMPLOYEE,
+]);
 
 /**
- * @param {string|null} roleCode - a `partner_employee_roles.code`, or
- *   `null`/`undefined` when the caller isn't a partner employee at all.
+ * @param {string|null|undefined} membershipRoleCode - a
+ *   `partner_employee_roles.code`.
+ * @returns {string|null} the D24 company role, or `null` for no/unknown code.
+ */
+export function companyRoleForMembership(membershipRoleCode) {
+  return MEMBERSHIP_ROLE_TO_COMPANY_ROLE[membershipRoleCode] ?? null;
+}
+
+/**
+ * @param {Array<string|null|undefined>} companyRoles
+ * @returns {string|null} the highest-ranked role present, or `null`.
+ */
+export function highestCompanyRole(companyRoles) {
+  return COMPANY_ROLE_RANK.find((role) => companyRoles.includes(role)) ?? null;
+}
+
+/**
+ * @param {string|null|undefined} companyRole - one of `COMPANY_ROLES`.
  * @param {string} capability - one of `PARTNER_CAPABILITIES`.
  * @returns {boolean}
  */
-export function roleHasCapability(roleCode, capability) {
-  if (!roleCode) return false;
-  const granted = ROLE_CAPABILITIES[roleCode];
+export function companyRoleHasCapability(companyRole, capability) {
+  const granted = COMPANY_ROLE_CAPABILITIES[companyRole];
   return granted ? granted.includes(capability) : false;
 }
 
-export default { PARTNER_CAPABILITIES, roleHasCapability };
+/**
+ * Membership-code convenience wrapper over `companyRoleHasCapability`.
+ *
+ * @param {string|null|undefined} membershipRoleCode
+ * @param {string} capability
+ * @returns {boolean}
+ */
+export function roleHasCapability(membershipRoleCode, capability) {
+  return companyRoleHasCapability(
+    companyRoleForMembership(membershipRoleCode),
+    capability,
+  );
+}
+
+export default {
+  COMPANY_ROLES,
+  PARTNER_CAPABILITIES,
+  companyRoleForMembership,
+  highestCompanyRole,
+  companyRoleHasCapability,
+  roleHasCapability,
+};

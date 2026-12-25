@@ -31,6 +31,8 @@ import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { sweepExpiredHolds } from '../../../src/modules/booking-holds/jobs/holdExpirySweep.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -60,9 +62,7 @@ let today;
 const day = (offset) => addIsoDays(today, offset);
 
 async function login(who) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send(DEV_CREDENTIALS[who]);
+  const res = await signIn(app, DEV_CREDENTIALS[who]);
   return res.body.data.access_token;
 }
 
@@ -76,14 +76,12 @@ function registerUnit(body, token = vendor) {
 /** A second, approved Partner company (the `openingHours.test.js` fixture shape). */
 async function registerApprovedOtherPartner() {
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-  const registered = await request(app)
-    .post('/api/v1/auth/register')
-    .send({
-      email: `other-vendor-hourly-${suffix}@example.com`,
-      password: 'OtherVendor!2024',
-      firstName: 'Other',
-      lastName: 'Vendor',
-    });
+  const registered = await registerAccount(app, {
+    email: `other-vendor-hourly-${suffix}@example.com`,
+    password: 'OtherVendor!Fixture2024',
+    firstName: 'Other',
+    lastName: 'Vendor',
+  });
   const token = registered.body.data.access_token;
   const application = await request(app)
     .post('/api/v1/partners/applications')
@@ -488,7 +486,7 @@ describe('room-level opt-in and configuration', () => {
     );
 
     const foreign = await patchUnit(unitId, { hourlyEnabled: true }, customer);
-    expect(foreign.status).toBe(403);
+    expect(foreign.status).toBe(404);
   });
 
   test('another company’s Partner cannot change a room’s hourly settings; an admin keeps its existing access', async () => {
@@ -500,7 +498,7 @@ describe('room-level opt-in and configuration', () => {
       { hourlyEnabled: false },
       otherPartner,
     );
-    expect(crossTenant.status).toBe(403);
+    expect(crossTenant.status).toBe(404);
     const crossTenantRegister = await registerUnit(
       {
         listingId: unit.listing_id,
@@ -510,7 +508,7 @@ describe('room-level opt-in and configuration', () => {
       },
       otherPartner,
     );
-    expect(crossTenantRegister.status).toBe(403);
+    expect(crossTenantRegister.status).toBe(404);
 
     const byAdmin = await patchUnit(
       unit.id,

@@ -16,6 +16,7 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { v4 as uuid } from 'uuid';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let app;
 let up;
@@ -28,7 +29,7 @@ let pool;
 let sharedUser; // ONE user, ONE token, used for every request in this file
 
 let partnerAId; // OWNER membership for sharedUser
-let partnerBId; // ANALYTICS_VIEWER membership for sharedUser
+let partnerBId; // MANAGER membership for sharedUser (D24 Company Manager, holds VIEW_ANALYTICS)
 let partnerCId; // EDITOR membership (no VIEW_ANALYTICS) for sharedUser
 let partnerDId; // NO membership at all for sharedUser
 
@@ -47,9 +48,12 @@ let promotionA;
 let promotionB;
 
 async function register(email, password, firstName, lastName) {
-  const res = await request(app)
-    .post('/api/v1/auth/register')
-    .send({ email, password, firstName, lastName });
+  const res = await registerAccount(app, {
+    email,
+    password,
+    firstName,
+    lastName,
+  });
   return res.body.data.user.id;
 }
 
@@ -246,21 +250,27 @@ beforeAll(async () => {
   // request in this entire file (brief §3: "Use ONE issued access
   // token/session for all requests"). ---
   const email = `a51-multi-partner-${Date.now()}@example.com`;
-  const userId = await register(email, 'MultiPartner!2024', 'Multi', 'Partner');
-  const { accessToken } = await login(email, 'MultiPartner!2024');
+  const userId = await register(
+    email,
+    'MultiPartner!Fixture2024',
+    'Multi',
+    'Partner',
+  );
+  const { accessToken } = await login(email, 'MultiPartner!Fixture2024');
   sharedUser = { userId, accessToken };
 
-  // --- Partner A: OWNER (implicit bypass). Partner B: ANALYTICS_VIEWER
-  // (the capability this step exists to prove is evaluated PER
-  // membership, not globally). Partner C: EDITOR — active membership,
-  // but NO VIEW_ANALYTICS grant (brief §9's "third partner" strong
-  // test). Partner D: created by a DIFFERENT owner — sharedUser has NO
+  // --- Partner A: OWNER (implicit bypass). Partner B: MANAGER (the
+  // capability this step exists to prove is evaluated PER membership, not
+  // globally — Phase 1.4 / D24: analytics belong to the Owner and
+  // Managers; the former ANALYTICS_VIEWER code is an Employee). Partner C:
+  // EDITOR (a D24 Employee) — active membership, but NO VIEW_ANALYTICS
+  // grant (brief §9's "third partner" strong test). Partner D: created by a DIFFERENT owner — sharedUser has NO
   // membership row at all (brief §10). ---
   partnerAId = await insertPartner('A51 Partner A');
   await addMembership(partnerAId, 'OWNER');
 
   partnerBId = await insertPartner('A51 Partner B');
-  await addMembership(partnerBId, 'ANALYTICS_VIEWER');
+  await addMembership(partnerBId, 'MANAGER');
 
   partnerCId = await insertPartner('A51 Partner C');
   await addMembership(partnerCId, 'EDITOR');
@@ -268,7 +278,7 @@ beforeAll(async () => {
   const otherOwnerEmail = `a51-other-owner-${Date.now()}@example.com`;
   const otherOwnerUserId = await register(
     otherOwnerEmail,
-    'OtherOwner!2024',
+    'OtherOwner!Fixture2024',
     'Other',
     'Owner',
   );
@@ -513,7 +523,7 @@ describe('Per-membership permission scoping (brief §9/§10/§11)', () => {
     expect(res.status).toBe(403);
   });
 
-  test('Partner D (same user, NO membership row at all — distinct from Partner C, which HAS an active row that merely lacks the capability) is blocked with exactly 403', async () => {
+  test('Partner D (same user, NO membership row at all — distinct from Partner C, which HAS an active row that merely lacks the capability) is blocked with exactly 404', async () => {
     // Verified directly against the fixture data: zero partner_employees
     // rows exist for (sharedUser, partnerD) — Partner D is owned by a
     // completely different user, and sharedUser was never added to it.
@@ -525,22 +535,22 @@ describe('Per-membership permission scoping (brief §9/§10/§11)', () => {
 
     // `#assertAnalyticsAccess` has exactly one throw path for both "no
     // membership row" and "membership exists but role lacks the
-    // capability" — `getPartnerEmployeeRoleCode` returns `null` here
-    // (vs. `'EDITOR'` for Partner C), and `roleHasCapability(null, ...)`
-    // returns `false` via its own `if (!roleCode) return false` guard,
-    // falling through to the identical `AuthorizationError` (403) — this
+    // capability" — `resolveCompanyRole` returns `null` here (vs. the
+    // Employee role for Partner C's EDITOR), and a null company role holds
+    // no capability, falling through to the identical
+    // `AuthorizationError` (403) — this
     // codebase's established anti-enumeration convention never
     // distinguishes "not a member" from "a member without permission"
     // by status code.
     const res = await getOverview(partnerDId, '&range=90');
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('changing partnerId on consecutive requests with the identical token always re-authorizes fresh — A succeeds, D fails, A succeeds again', async () => {
     const first = await getOverview(partnerAId, '&range=90');
     expect(first.status).toBe(200);
     const second = await getOverview(partnerDId, '&range=90');
-    expect(second.status).toBe(403);
+    expect(second.status).toBe(404);
     const third = await getOverview(partnerAId, '&range=90');
     expect(third.status).toBe(200);
     expect(third.body.data.listing_impressions).toBe(20);

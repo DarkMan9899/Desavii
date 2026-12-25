@@ -38,7 +38,9 @@ git fetch origin
 git checkout main
 git reset --hard origin/main
 
-# 2. Install dependencies
+# 2. Install dependencies. Vite 8 refuses to build on a Node older than
+#    20.19 (or 22.0-22.11), so check the host first.
+node --version
 npm ci
 
 # 3. Build web assets (plain build only — NOT prerendered yet, the API

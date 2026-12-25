@@ -53,6 +53,30 @@ describe('LocalStorageProvider (Sprint 5 §8)', () => {
     await fs.rm(customRoot, { recursive: true, force: true });
   });
 
+  test('openReadStream() returns the stored bytes and size, and null for anything that is not a file', async () => {
+    const customRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'local-storage-provider-test-'),
+    );
+    const provider = new LocalStorageProvider({ rootDir: customRoot });
+    const data = Buffer.from('private bytes');
+    await provider.put('messaging/1/a.bin', data);
+
+    const { stream, sizeBytes } =
+      await provider.openReadStream('messaging/1/a.bin');
+    const chunks = await stream.toArray();
+    expect(Buffer.concat(chunks)).toEqual(data);
+    expect(sizeBytes).toBe(data.length);
+
+    await expect(
+      provider.openReadStream('messaging/1/missing.bin'),
+    ).resolves.toBeNull();
+    await expect(provider.openReadStream('../../etc/passwd')).rejects.toThrow(
+      /escapes the storage root/,
+    );
+
+    await fs.rm(customRoot, { recursive: true, force: true });
+  });
+
   test('rejects a storage key that attempts to escape rootDir', async () => {
     const provider = new LocalStorageProvider();
     await expect(provider.delete('../../etc/passwd')).rejects.toThrow(

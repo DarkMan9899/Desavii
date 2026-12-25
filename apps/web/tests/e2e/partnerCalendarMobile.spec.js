@@ -30,6 +30,7 @@ import {
   resetRateLimits,
   request as playwrightRequest,
 } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
@@ -39,7 +40,7 @@ const HOTEL_SLUG = 'demo-vendor-boutique-yerevan-hotel';
 
 async function login(page) {
   await resetRateLimits();
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill(VENDOR.email);
   await page.getByLabel(/^Password/).fill(VENDOR.password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -122,14 +123,12 @@ test.describe('Partner Calendar — Sprint 5 closeout (time-slot persistence + m
     await login(page);
     await page.goto(`/en/partner/listings/${listing.id}/rooms`);
 
-    await page.getByRole('button', { name: 'Register unit' }).click();
-    await page.getByLabel('Unit type').click();
-    await page.getByRole('option', { name: 'Tour departure' }).click();
-    await page.getByLabel('Room/unit name').fill('Morning Departure');
-    await page.getByLabel('Departure start time').fill('09:00');
-    await page.getByLabel('Departure end time').fill('13:00');
-    await page.getByLabel('Inventory quantity').fill('12');
-    await page.getByRole('button', { name: 'Register unit' }).last().click();
+    await page.getByRole('button', { name: 'Add departure' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Morning Departure');
+    await page.getByLabel('Start time').fill('09:00');
+    await page.getByLabel('End time').fill('13:00');
+    await page.getByLabel('Seats per departure').fill('12');
+    await page.getByRole('button', { name: 'Add departure' }).click();
 
     await expect(page.getByText('Morning Departure')).toBeVisible({
       timeout: 10_000,

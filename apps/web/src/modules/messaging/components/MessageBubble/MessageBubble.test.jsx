@@ -4,8 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import MessageBubble from './MessageBubble.jsx';
 
+// `MessageAttachment` has its own test file; here, only what it is given.
+vi.mock('../MessageAttachment/MessageAttachment.jsx', () => ({
+  default: ({ conversationId, attachment }) => (
+    <span>{`attachment ${conversationId}/${attachment.id}`}</span>
+  ),
+}));
+
 const BASE_MESSAGE = {
   id: 1,
+  conversation_id: 7,
   body: 'Hello there',
   created_at: new Date().toISOString(),
   is_edited: false,
@@ -59,24 +67,12 @@ describe('MessageBubble (apps/web/src/modules/messaging)', () => {
     expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
   });
 
-  test('renders an image attachment as a thumbnail', () => {
+  test('renders every attachment within the message’s own conversation', () => {
     renderBubble({
-      message: {
-        ...BASE_MESSAGE,
-        attachments: [{ id: 5, url: '/uploads/a.png', media_type: 'IMAGE' }],
-      },
+      message: { ...BASE_MESSAGE, attachments: [{ id: 5 }, { id: 6 }] },
     });
-    expect(screen.getByRole('img')).toHaveAttribute('src', '/uploads/a.png');
-  });
-
-  test('renders a document attachment as a file link', () => {
-    renderBubble({
-      message: {
-        ...BASE_MESSAGE,
-        attachments: [{ id: 5, url: '/uploads/a.pdf', media_type: 'DOCUMENT' }],
-      },
-    });
-    expect(screen.getByRole('link')).toHaveAttribute('href', '/uploads/a.pdf');
+    expect(screen.getByText('attachment 7/5')).toBeInTheDocument();
+    expect(screen.getByText('attachment 7/6')).toBeInTheDocument();
   });
 
   test('shows a grouped reaction count and highlights the current user’s own reaction', () => {

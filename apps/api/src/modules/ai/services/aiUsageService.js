@@ -14,11 +14,8 @@
  * not an admin capability.
  */
 
-import {
-  AuthenticationError,
-  AuthorizationError,
-} from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { assertPartnerCapability } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 
 export class AiUsageService {
   #aiUsageRepository;
@@ -40,9 +37,12 @@ export class AiUsageService {
   }
 
   async getPartnerUsage(principal, partnerId, { since } = {}) {
-    if (!principal) throw new AuthenticationError();
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (!isOwner) throw new AuthorizationError();
+    // AI usage is a cost report — company finances, Owner only (D24).
+    await assertPartnerCapability(
+      principal,
+      partnerId,
+      PARTNER_CAPABILITIES.VIEW_FINANCES,
+    );
 
     const [stats, recent] = await Promise.all([
       this.#aiUsageRepository.getAggregateStats({ since, partnerId }),

@@ -35,4 +35,20 @@ export async function isManagerAssignedToPartner(
   return rows.length > 0;
 }
 
+/**
+ * Phase 1.7: every company the user is actively assigned to as a platform
+ * Manager — the assignment half of `partnerAuthorization.listCompanyIds`.
+ *
+ * @returns {Promise<number[]>}
+ */
+export async function listAssignedPartnerIds(userId, pool = getMysqlPool()) {
+  const [rows] = await pool.query(
+    `SELECT partner_id
+     FROM manager_companies
+     WHERE manager_user_id = ? AND deleted_at IS NULL`,
+    [userId],
+  );
+  return rows.map((row) => row.partner_id);
+}
+
 export default isManagerAssignedToPartner;

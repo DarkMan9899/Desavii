@@ -1,21 +1,14 @@
 /**
  * OpeningHoursService — Pass 6 (Restaurant vertical, owner issue #13).
  *
- * Same "Owner or `listing.update`" authorization shape `RestaurantMenuService`
- * already uses (reimplemented here for the same reason that file gives:
- * `ListingService#isOwnerOrHasPermission` is private) — not a divergent
- * rule.
+ * Authorization (Phase 1.4, D24): the shared company resolver — opening
+ * hours are listing content, so the listing company's `MANAGE_LISTINGS`
+ * capability or the global `listing.update` permission.
  */
 
-import {
-  AuthenticationError,
-  AuthorizationError,
-  NotFoundError,
-} from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
-import { isManagerAssignedToPartner } from '../../../infrastructure/database/repositories/managerAssignmentRepository.js';
-
-const MANAGER_ALLOWED_PERMISSION_KEYS = new Set(['listing.update']);
+import { NotFoundError } from '../../../errors/AppError.js';
+import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 
 export class OpeningHoursService {
   #openingHoursRepository;
@@ -38,34 +31,15 @@ export class OpeningHoursService {
     this.#permissionResolver = permissionResolver;
   }
 
-  async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    if (
-      MANAGER_ALLOWED_PERMISSION_KEYS.has(permissionKey) &&
-      principal.roles.includes('MANAGER')
-    ) {
-      const isAssignedManager = await isManagerAssignedToPartner(
-        principal.userId,
-        partnerId,
-      );
-      if (isAssignedManager) return true;
-    }
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
-      permissionKey,
-    );
-  }
-
+  /** Company `MANAGE_LISTINGS` (D24) or the global `listing.update` permission. */
   async #assertOwnerOrPermission(principal, partnerId) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+    await assertCompanyCapabilityOrPermission({
       principal,
       partnerId,
-      'listing.update',
-    );
-    if (!allowed) throw new AuthorizationError();
+      capability: PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+      permissionKey: 'listing.update',
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   async #getListingOrThrow(listingId) {

@@ -2,24 +2,28 @@
  * Sprint 10: the booking status machine's transition endpoints, reusing
  * `core/domain/bookingStatusTransitions.js` unchanged. Exercises every
  * legal transition this sprint exposes plus an illegal one, and confirms
- * reject/cancel restore the capacity their items had consumed.
+ * reject/cancel/expire restore the capacity their items had consumed.
  */
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import { up } from '../../../src/infrastructure/database/migrate.js';
 import { seedAll } from '../../../src/infrastructure/database/seeds/index.js';
-import app from '../../../src/app.js';
+import app, { services } from '../../../src/app.js';
 import {
   getMysqlPool,
   closeMysqlPool,
 } from '../../../src/infrastructure/database/mysqlPool.js';
+import { findBookingStatusCode } from '../../../src/infrastructure/database/repositories/bookingStatusRepository.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
+import { sweepPendingVendorBookings } from '../../../src/modules/bookings/jobs/pendingVendorSlaSweep.js';
+import { ageBookingRequest } from '../helpers/ageBookingRequest.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
+import { signIn } from '../helpers/signIn.js';
 
 let vendor;
 let customer;
@@ -28,9 +32,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -202,7 +204,7 @@ describe('POST /bookings/:id/confirm', () => {
     expect(res.body.error.code).toBe('INVALID_BOOKING_TRANSITION');
   });
 
-  test('a non-owner without booking.confirm is rejected with 403', async () => {
+  test('a non-owner without booking.confirm is rejected with 404', async () => {
     const { bookingId } = await createPendingBooking({
       dateFrom: '2027-04-10',
       dateTo: '2027-04-11',
@@ -210,7 +212,7 @@ describe('POST /bookings/:id/confirm', () => {
     const res = await request(app)
       .post(`/api/v1/bookings/${bookingId}/confirm`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an admin can confirm via the booking.confirm permission fallback', async () => {
@@ -358,5 +360,98 @@ describe('POST /bookings/:id/complete and /no-show', () => {
       .set('Authorization', `Bearer ${vendor.accessToken}`);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('INVALID_BOOKING_TRANSITION');
+  });
+});
+
+describe('PENDING_VENDOR SLA sweep — a request nobody answered', () => {
+  const sweep = () => sweepPendingVendorBookings(services.bookingService);
+
+  const tryHold = ({ unitId, dateFrom, dateTo }) =>
+    request(app)
+      .post('/api/v1/booking-holds')
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({
+        items: [{ bookableUnitId: unitId, dateFrom, dateTo, quantity: 1 }],
+      });
+
+  async function expiries(bookingId) {
+    const [rows] = await getMysqlPool().query(
+      `SELECT h.changed_by FROM booking_status_history h
+       JOIN booking_statuses s ON s.id = h.to_status_id
+       WHERE h.booking_id = ? AND s.code = 'EXPIRED'`,
+      [bookingId],
+    );
+    return rows;
+  }
+
+  test('expires after the time to answer, and frees the unit', async () => {
+    const booking = await createPendingBooking({
+      dateFrom: '2027-07-01',
+      dateTo: '2027-07-02',
+    });
+    await sweep();
+    expect(await findBookingStatusCode(booking.bookingId)).toBe(
+      'PENDING_VENDOR',
+    );
+    expect((await tryHold(booking)).status).toBe(409);
+
+    await ageBookingRequest(booking.bookingId);
+    expect(await sweep()).toBe(1);
+
+    expect(await findBookingStatusCode(booking.bookingId)).toBe('EXPIRED');
+    expect(await expiries(booking.bookingId)).toEqual([{ changed_by: null }]);
+    expect((await tryHold(booking)).status).toBe(201);
+  });
+
+  test('an answered booking never expires', async () => {
+    const { bookingId } = await createPendingBooking({
+      dateFrom: '2027-07-05',
+      dateTo: '2027-07-06',
+    });
+    await request(app)
+      .post(`/api/v1/bookings/${bookingId}/confirm`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    await ageBookingRequest(bookingId);
+
+    expect(await sweep()).toBe(0);
+    expect(await findBookingStatusCode(bookingId)).toBe('CONFIRMED');
+  });
+
+  test('two sweeps at once expire it once and free one place, not two', async () => {
+    const booking = await createPendingBooking({
+      dateFrom: '2027-07-10',
+      dateTo: '2027-07-11',
+    });
+    await ageBookingRequest(booking.bookingId);
+
+    const counts = await Promise.all([sweep(), sweep(), sweep()]);
+
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(await expiries(booking.bookingId)).toHaveLength(1);
+    expect((await tryHold(booking)).status).toBe(201);
+    expect((await tryHold(booking)).status).toBe(409);
+  });
+
+  test('a booking somebody is working on is left for the next sweep', async () => {
+    const { bookingId } = await createPendingBooking({
+      dateFrom: '2027-07-15',
+      dateTo: '2027-07-16',
+    });
+    await ageBookingRequest(bookingId);
+    const connection = await getMysqlPool().getConnection();
+    try {
+      await connection.beginTransaction();
+      await connection.query(
+        'SELECT id FROM bookings WHERE id = ? FOR UPDATE',
+        [bookingId],
+      );
+      expect(await sweep()).toBe(0);
+      expect(await findBookingStatusCode(bookingId)).toBe('PENDING_VENDOR');
+    } finally {
+      await connection.rollback();
+      connection.release();
+    }
+    expect(await sweep()).toBe(1);
+    expect(await findBookingStatusCode(bookingId)).toBe('EXPIRED');
   });
 });

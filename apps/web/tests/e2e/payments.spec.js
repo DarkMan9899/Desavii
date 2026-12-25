@@ -22,13 +22,19 @@
  * effects doubled every one of these refresh calls, silently doubling
  * this file's real rate-limit consumption — fixed at the source, not
  * worked around here.)
+ *
+ * Payments are a switch of the API (`PAYMENTS_ENABLED`), off at launch. The
+ * specs below check the state the API under test is in: with payments off,
+ * that nothing can be paid; with payments on, the simulated provider's
+ * flows. See ./README.md for running both.
  */
 
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
 const API_BASE_URL = 'http://localhost:4000/api/v1';
 const DEMO_PASSWORD = 'DemoPass!2024';
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 
 // A reliably high-capacity, always-available unit — never depleted by
 // other specs (inventory.spec.js's own capacity-consuming flows use the
@@ -65,7 +71,7 @@ function futureISO(daysFromNow) {
 // finite-capacity flows. Building the precondition here instead makes
 // this test infinitely re-runnable without depending on reseed timing.
 async function loginAndCreateConfirmedBooking(page, request, email) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/account'));
   // The frontend dev server proxies `/api/v1/*` to the backend (see
   // `vite.config.js`), so the login request the browser actually makes
   // is same-origin (`http://localhost:5173/api/v1/auth/login`), not the
@@ -152,13 +158,10 @@ async function loginAndCreateConfirmedBooking(page, request, email) {
   // the identical permission) — a direct API call, not a second UI login/
   // page load, to keep this within the file's own documented rate-limit
   // budget.
-  const adminLoginResponse = await request.post(`${API_BASE_URL}/auth/login`, {
-    data: ADMIN,
-  });
-  const { data: adminAuth } = await adminLoginResponse.json();
+  const adminToken = await apiAccessToken(ADMIN);
   const confirmResponse = await request.post(
     `${API_BASE_URL}/bookings/${booking.id}/confirm`,
-    { headers: { Authorization: `Bearer ${adminAuth.access_token}` } },
+    { headers: { Authorization: `Bearer ${adminToken}` } },
   );
   if (!confirmResponse.ok()) {
     throw new Error(
@@ -169,19 +172,60 @@ async function loginAndCreateConfirmedBooking(page, request, email) {
   return booking;
 }
 
-// Client-side navigation to a specific booking's detail page — reuses
-// the already-loaded app shell (no full reload, no extra
-// `/auth/refresh` call), via the real "Bookings" nav link.
-async function goToBookingDetailInApp(page, bookingId) {
-  await page.getByRole('link', { name: 'Bookings', exact: true }).click();
-  await page
-    .locator(`a[href$="/account/bookings/${bookingId}"]`)
-    .first()
-    .click();
+// The booking was made outside the page, so its cached "My bookings" list
+// may not have it yet: open the booking itself.
+async function openBooking(page, bookingId) {
+  await page.goto(`/en/account/bookings/${bookingId}`);
 }
 
-test.describe.serial('Payments', () => {
-  test.describe.configure({ retries: 1 });
+async function arePaymentsEnabled(request) {
+  const response = await request.get(`${API_BASE_URL}/payments/config`);
+  return (await response.json()).data.enabled;
+}
+
+test.describe('Payments switched off', () => {
+  test.beforeEach(async ({ request }) => {
+    test.skip(
+      await arePaymentsEnabled(request),
+      'The API under test has payments switched on.',
+    );
+  });
+
+  test('a confirmed booking says online payments are not available and the API refuses one', async ({
+    page,
+    request,
+  }) => {
+    const booking = await loginAndCreateConfirmedBooking(
+      page,
+      request,
+      'elena.simonyan@example.com',
+    );
+    await openBooking(page, booking.id);
+    await expect(
+      page.getByText("Online payments aren't available yet"),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pay now' })).toHaveCount(0);
+
+    const token = await apiAccessToken({
+      email: 'elena.simonyan@example.com',
+      password: DEMO_PASSWORD,
+    });
+    const refused = await request.post(`${API_BASE_URL}/payments`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { bookingId: booking.id },
+    });
+    expect(refused.status()).toBe(503);
+    expect((await refused.json()).error.code).toBe('PAYMENTS_DISABLED');
+  });
+});
+
+test.describe('Payments switched on (simulated provider)', () => {
+  test.beforeEach(async ({ request }) => {
+    test.skip(
+      !(await arePaymentsEnabled(request)),
+      'The API under test has payments switched off.',
+    );
+  });
 
   test('a SUCCESS simulated payment shows the paid summary on the booking detail page and in payment history', async ({
     page,
@@ -193,7 +237,7 @@ test.describe.serial('Payments', () => {
       'elena.simonyan@example.com',
     );
 
-    await goToBookingDetailInApp(page, booking.id);
+    await openBooking(page, booking.id);
     await expect(
       page.getByRole('heading', { name: 'Pay for this booking' }),
     ).toBeVisible({ timeout: 10_000 });
@@ -236,7 +280,7 @@ test.describe.serial('Payments', () => {
       'tigran.vardanyan@example.com',
     );
 
-    await goToBookingDetailInApp(page, booking.id);
+    await openBooking(page, booking.id);
     await expect(
       page.getByRole('heading', { name: 'Pay for this booking' }),
     ).toBeVisible({ timeout: 10_000 });
@@ -255,27 +299,14 @@ test.describe.serial('Payments', () => {
     ).toBeVisible({ timeout: 10_000 });
   });
 
-  test('the partner dashboard shows a real payable balance card', async ({
-    page,
-  }) => {
-    await page.goto('/en/auth/login');
-    await page.getByLabel('Email').fill('partner.hotels@example.com');
-    await page.getByLabel(/^Password/).fill(DEMO_PASSWORD);
-    await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page).toHaveURL(/\/en\/partner$/, { timeout: 10_000 });
-
-    await expect(
-      page.getByRole('heading', { name: 'Payable balance' }),
-    ).toBeVisible({ timeout: 10_000 });
-  });
-
   test('an admin can inspect the payments list/detail and issue a simulated refund', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/, { timeout: 10_000 });
 
     await page.getByRole('link', { name: 'Payments', exact: true }).click();
@@ -307,5 +338,21 @@ test.describe.serial('Payments', () => {
       timeout: 10_000,
     });
     await expect(page.getByText('Refunds')).toBeVisible({ timeout: 10_000 });
+  });
+});
+
+test.describe('Payments — partner balance', () => {
+  test('the partner dashboard shows a real payable balance card', async ({
+    page,
+  }) => {
+    await page.goto(loginPageReturningTo('/en/partner'));
+    await page.getByLabel('Email').fill('partner.hotels@example.com');
+    await page.getByLabel(/^Password/).fill(DEMO_PASSWORD);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page).toHaveURL(/\/en\/partner$/, { timeout: 10_000 });
+
+    await expect(
+      page.getByRole('heading', { name: 'Payable balance' }),
+    ).toBeVisible({ timeout: 10_000 });
   });
 });

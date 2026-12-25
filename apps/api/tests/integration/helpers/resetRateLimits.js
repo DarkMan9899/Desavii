@@ -25,7 +25,8 @@
  *    later file in the same run that needs to log in as it — the exact
  *    same "shared counter across files" hazard the rate-limit reset
  *    above already exists to prevent, just for a second Redis-backed
- *    guard.
+ *    guard. The same goes for the emails-per-address counters
+ *    (`EmailSendLimiter`, keyspace `session:account_emails:`).
  */
 
 import {
@@ -42,6 +43,7 @@ export async function resetRateLimits() {
         redis.keys(`${REDIS_KEY_PREFIXES.RATE_LIMIT}${tier}:*`),
       ),
       redis.keys(`${REDIS_KEY_PREFIXES.SESSION}login_attempts:*`),
+      redis.keys(`${REDIS_KEY_PREFIXES.SESSION}account_emails:*`),
     ])
   ).flat();
   if (keys.length > 0) {

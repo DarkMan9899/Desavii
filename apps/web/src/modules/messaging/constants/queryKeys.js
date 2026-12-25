@@ -18,6 +18,12 @@ const messagingKeys = {
     'messages',
     conversationId,
   ],
+  attachment: (conversationId, attachmentId) => [
+    ...messagingKeys.all,
+    'attachment',
+    conversationId,
+    attachmentId,
+  ],
   typingUsers: (conversationId) => [
     ...messagingKeys.all,
     'typingUsers',

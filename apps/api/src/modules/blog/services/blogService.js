@@ -50,18 +50,22 @@ export class BlogService {
 
   #userService;
 
+  #runInTransaction;
+
   constructor({
     repository,
     permissionResolver,
     auditLogger,
     storageProvider,
     userService,
+    runInTransaction = withTransaction,
   }) {
     this.#repository = repository;
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
     this.#storageProvider = storageProvider;
     this.#userService = userService;
+    this.#runInTransaction = runInTransaction;
   }
 
   async #assertCanManage(principal) {
@@ -190,7 +194,7 @@ export class BlogService {
       throw new ValidationError(`Unknown language code "${languageCode}".`);
     }
 
-    const postId = await withTransaction(async (connection) => {
+    const postId = await this.#runInTransaction(async (connection) => {
       const id = await this.#repository.create(
         {
           slug,

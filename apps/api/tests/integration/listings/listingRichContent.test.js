@@ -125,7 +125,7 @@ describe('PATCH /listings/:id/highlights', () => {
       .patch(`/api/v1/listings/${listingId}/highlights`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ highlights: [{ iconCode: 'x', text: 'nope' }] });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('rejects a malformed highlight entry', async () => {
@@ -455,6 +455,6 @@ describe('GET /listings/:id/completeness', () => {
     const res = await request(app)
       .get(`/api/v1/listings/${listingId}/completeness`)
       .set('Authorization', `Bearer ${customer.accessToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });

@@ -1,8 +1,9 @@
 /**
  * RequireAuth — FRONTEND_ARCHITECTURE.md §12: renders its children if
  * `isAuthenticated`; otherwise redirects to `/auth/login`, preserving
- * the intended destination as a `redirect` query param for the
- * post-login return. Renders `PageLoader` while `isBootstrapping` is
+ * the intended destination — path, query and fragment — as a `redirect`
+ * query param for the post-login return (D07: the login page sends the
+ * user back there when they may open it, `resolvePostLoginPath`). Renders `PageLoader` while `isBootstrapping` is
  * true so a logged-in user refreshing the page never sees a flash
  * redirect to login before the silent session-restore has resolved.
  *
@@ -27,7 +28,7 @@ export default function RequireAuth({ children }) {
 
   if (!isAuthenticated) {
     const redirectTarget = encodeURIComponent(
-      `${location.pathname}${location.search}`,
+      `${location.pathname}${location.search}${location.hash}`,
     );
     return (
       <Navigate

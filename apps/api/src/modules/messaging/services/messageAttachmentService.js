@@ -4,16 +4,21 @@
  * Reuses the existing `StorageProvider` port (Sprint 5 §8) exactly as
  * `listingService.attachMedia` already does — no new storage abstraction,
  * no provider-specific coupling here. Depends on `ConversationService`'s
- * public `assertCanWrite` for participant access control, never
- * re-implementing it.
+ * public `assertCanWrite`/`assertCanRead` for participant access control,
+ * never re-implementing it.
+ *
+ * Attachments are private (Phase 1.7, TD-077): they live in storage that has
+ * no public path, and `openAttachment` is the only way to read one.
  *
  * Publishes `ATTACHMENT_UPLOADED` after the file is durably stored and
  * the `media` row committed — matching every other event-publish rule
  * from Phase 13/14 (after the write, never inside a transaction).
  */
 
+import { randomUUID } from 'node:crypto';
 import {
   AuthenticationError,
+  NotFoundError,
   ValidationError,
 } from '../../../errors/AppError.js';
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
@@ -59,7 +64,9 @@ export class MessageAttachmentService {
 
     const category = classifyMimeType(mimeType); // 'image' | 'video' | 'document'
     const extension = mimeType.split('/')[1];
-    const key = `messaging/${conversationId}/${Date.now()}-${principal.userId}.${extension}`;
+    // An unguessable name, same pattern as listing/room photos. Access never
+    // depends on it — see `openAttachment`.
+    const key = `messaging/${conversationId}/${randomUUID()}.${extension}`;
     const { url } = await this.#storageProvider.put(key, buffer, {
       contentType: mimeType,
     });
@@ -88,6 +95,32 @@ export class MessageAttachmentService {
     );
 
     return media;
+  }
+
+  /**
+   * Opens an attachment for a reader who may read its conversation right now
+   * — decided on every request, so a removed participant or a revoked
+   * permission stops the next download. A file that is not sent yet belongs
+   * to its uploader alone.
+   *
+   * @returns {Promise<{ stream: import('node:stream').Readable, sizeBytes: number, mimeType: string }>}
+   */
+  async openAttachment(principal, conversationId, attachmentId) {
+    if (!principal) throw new AuthenticationError();
+    await this.#conversationService.assertCanRead(principal, conversationId);
+
+    const attachment =
+      await this.#messageAttachmentRepository.findInConversation(
+        attachmentId,
+        conversationId,
+      );
+    const isUnsent = attachment?.mediableType === 'conversation';
+    const mayOpen =
+      attachment && (!isUnsent || attachment.ownerUserId === principal.userId);
+    const key = mayOpen && this.#storageProvider.getKeyFromUrl(attachment.url);
+    const file = key && (await this.#storageProvider.openReadStream(key));
+    if (!file) throw new NotFoundError('Attachment not found.');
+    return { ...file, mimeType: attachment.mimeType };
   }
 }
 

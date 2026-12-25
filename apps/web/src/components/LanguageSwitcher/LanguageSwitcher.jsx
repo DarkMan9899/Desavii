@@ -11,10 +11,17 @@
  * No dedicated `LocaleContext` yet — the URL segment IS the source of
  * truth (§13.3), and this is its only non-route consumer so far; a
  * Context is introduced once a second one exists (§7's promotion rule).
+ *
+ * The target is built from the router's LATEST location, read at click
+ * time (TD-072): while a workspace switch is still loading, the previous
+ * workspace stays on screen with this switcher in it, and rebuilding its
+ * path would send the user back to the workspace they just left. The
+ * pressed state keeps describing the page on screen.
  */
 
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import useLatestLocation from '../../hooks/useLatestLocation.js';
 import { SUPPORTED_LOCALES } from '../../translations/i18n.js';
 import styles from './LanguageSwitcher.module.scss';
 
@@ -23,14 +30,15 @@ const LOCALE_LABELS = { hy: 'ՀՅ', ru: 'РУ', en: 'EN' };
 export default function LanguageSwitcher() {
   const { t, i18n } = useTranslation();
   const { locale } = useParams();
-  const location = useLocation();
+  const getLatestLocation = useLatestLocation();
   const navigate = useNavigate();
 
   function switchTo(nextLocale) {
-    if (nextLocale === locale) return;
+    const { pathname, search } = getLatestLocation();
+    const [, currentLocale, ...restOfPath] = pathname.split('/');
+    if (nextLocale === currentLocale) return;
     i18n.changeLanguage(nextLocale);
-    const restOfPath = location.pathname.replace(`/${locale}`, '');
-    navigate(`/${nextLocale}${restOfPath}${location.search}`);
+    navigate(`/${[nextLocale, ...restOfPath].join('/')}${search}`);
   }
 
   return (

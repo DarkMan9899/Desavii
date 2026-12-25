@@ -74,10 +74,8 @@ export class MySqlUserRepository extends UserRepositoryPort {
 
   /**
    * `statusId` is never a caller-supplied param — every new account
-   * starts `ACTIVE` (resolved via subquery; Sprint 6's register flow has
-   * no separate "unverified" account *status*, see
-   * docs/SPRINT_6_AUTH_FOUNDATION.md's Architecture Decisions — only the
-   * pre-existing `is_email_verified` flag distinguishes that).
+   * starts `ACTIVE` (resolved via subquery). Whether the address is
+   * verified is the separate `is_email_verified` flag (`markEmailVerified`).
    */
   async create(data, connection = this.#pool) {
     try {
@@ -222,6 +220,15 @@ export class MySqlUserRepository extends UserRepositoryPort {
       passwordHash,
       id,
     ]);
+  }
+
+  /** Keeps the first verification date if the address is already verified. */
+  async markEmailVerified(id, connection = this.#pool) {
+    await connection.query(
+      `UPDATE users SET is_email_verified = 1, email_verified_at = COALESCE(email_verified_at, ?)
+       WHERE id = ?`,
+      [new Date(), id],
+    );
   }
 
   async updateAvatarMediaId(id, avatarMediaId, connection = this.#pool) {

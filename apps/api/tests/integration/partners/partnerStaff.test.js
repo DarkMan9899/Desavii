@@ -24,14 +24,14 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -40,7 +40,7 @@ async function login(email, password) {
 
 async function registerUser(label) {
   const email = `staff-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'StaffFixture!2024',
     firstName: 'Staff',
@@ -116,12 +116,19 @@ describe('Partner staff management (P1.4)', () => {
     const inviteRes = await request(app)
       .post(`/api/v1/partners/${partnerId}/staff/invitations`)
       .set('Authorization', `Bearer ${owner.accessToken}`)
-      .send({ email: invitee.email, roleCode: 'EDITOR', locale: 'en' });
+      // Phase 1.4 (D24 owner decision): an Owner invites a Manager or an
+      // Employee (stored as BOOKING_MANAGER); EDITOR is no longer offered.
+      .send({
+        email: invitee.email,
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
     expect(inviteRes.status).toBe(201);
-    expect(inviteRes.body.data.role).toBe('EDITOR');
+    expect(inviteRes.body.data.role).toBe('BOOKING_MANAGER');
     expect(inviteRes.body.data.invite_url).toEqual(
       expect.stringContaining('/partner/invitations/'),
     );
+    expect(inviteRes.body.data.is_email_sent).toBe(true);
 
     const token = tokenFromInviteUrl(inviteRes.body.data.invite_url);
 
@@ -131,13 +138,14 @@ describe('Partner staff management (P1.4)', () => {
     );
     expect(previewRes.status).toBe(200);
     expect(previewRes.body.data.partner_name).toBe('Dilijan Adventures');
-    expect(previewRes.body.data.role_name).toBe('Editor');
+    expect(previewRes.body.data.role).toBe('BOOKING_MANAGER');
+    expect(previewRes.body.data.role_name).toBe('Booking Manager');
 
     const acceptRes = await request(app)
       .post(`/api/v1/partners/invitations/${token}/accept`)
       .set('Authorization', `Bearer ${invitee.accessToken}`);
     expect(acceptRes.status).toBe(200);
-    expect(acceptRes.body.data.role).toBe('EDITOR');
+    expect(acceptRes.body.data.role).toBe('BOOKING_MANAGER');
     expect(acceptRes.body.data.email).toBe(invitee.email);
 
     const staffRes = await request(app)
@@ -165,7 +173,11 @@ describe('Partner staff management (P1.4)', () => {
     const inviteRes = await request(app)
       .post(`/api/v1/partners/${partnerId}/staff/invitations`)
       .set('Authorization', `Bearer ${owner.accessToken}`)
-      .send({ email: invitee.email, roleCode: 'EDITOR', locale: 'en' });
+      .send({
+        email: invitee.email,
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
     const token = tokenFromInviteUrl(inviteRes.body.data.invite_url);
 
     const acceptRes = await request(app)
@@ -196,7 +208,11 @@ describe('Partner staff management (P1.4)', () => {
     const inviteRes = await request(app)
       .post(`/api/v1/partners/${partnerId}/staff/invitations`)
       .set('Authorization', `Bearer ${editor.accessToken}`)
-      .send({ email: 'nobody@example.com', roleCode: 'EDITOR', locale: 'en' });
+      .send({
+        email: 'nobody@example.com',
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
     expect(inviteRes.status).toBe(403);
 
     const [[targetRow]] = await pool.query(
@@ -215,13 +231,16 @@ describe('Partner staff management (P1.4)', () => {
     expect(removeRes.status).toBe(403);
   });
 
-  test('a MANAGER can change a peer role and remove them; a removed employee genuinely loses access', async () => {
+  // Phase 1.4 (D24): staff/membership management is Owner-only — a
+  // Manager is refused (it used to be allowed) and the Owner keeps every
+  // operation, including the removed member genuinely losing access.
+  test('a MANAGER cannot change a peer role or remove them (403); the target is untouched', async () => {
     const owner = await registerUser('managerowner');
     const manager = await registerUser('managermanager');
     const target = await registerUser('managertarget');
     const partnerId = await createApprovedPartner(owner, 'Manager Staff Co');
     await addStaff(partnerId, manager.userId, 'MANAGER');
-    await addStaff(partnerId, target.userId, 'EDITOR');
+    await addStaff(partnerId, target.userId, 'BOOKING_MANAGER');
 
     const [[targetRow]] = await pool.query(
       'SELECT id FROM partner_employees WHERE partner_id = ? AND user_id = ?',
@@ -231,13 +250,54 @@ describe('Partner staff management (P1.4)', () => {
     const roleChangeRes = await request(app)
       .patch(`/api/v1/partners/${partnerId}/staff/${targetRow.id}`)
       .set('Authorization', `Bearer ${manager.accessToken}`)
+      .send({ roleCode: 'MANAGER' });
+    expect(roleChangeRes.status).toBe(403);
+
+    const removeRes = await request(app)
+      .delete(`/api/v1/partners/${partnerId}/staff/${targetRow.id}`)
+      .set('Authorization', `Bearer ${manager.accessToken}`);
+    expect(removeRes.status).toBe(403);
+
+    const inviteRes = await request(app)
+      .post(`/api/v1/partners/${partnerId}/staff/invitations`)
+      .set('Authorization', `Bearer ${manager.accessToken}`)
+      .send({
+        email: 'manager-invite@example.com',
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
+    expect(inviteRes.status).toBe(403);
+
+    const [[unchanged]] = await pool.query(
+      `SELECT per.code, pe.deleted_at FROM partner_employees pe
+       JOIN partner_employee_roles per ON per.id = pe.role_id WHERE pe.id = ?`,
+      [targetRow.id],
+    );
+    expect(unchanged.code).toBe('BOOKING_MANAGER');
+    expect(unchanged.deleted_at).toBeNull();
+  });
+
+  test('the OWNER can change a member role and remove them; a removed employee genuinely loses access', async () => {
+    const owner = await registerUser('staffowner');
+    const target = await registerUser('stafftarget');
+    const partnerId = await createApprovedPartner(owner, 'Owner Staff Co');
+    await addStaff(partnerId, target.userId, 'EDITOR');
+
+    const [[targetRow]] = await pool.query(
+      'SELECT id FROM partner_employees WHERE partner_id = ? AND user_id = ?',
+      [partnerId, target.userId],
+    );
+
+    const roleChangeRes = await request(app)
+      .patch(`/api/v1/partners/${partnerId}/staff/${targetRow.id}`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
       .send({ roleCode: 'BOOKING_MANAGER' });
     expect(roleChangeRes.status).toBe(200);
     expect(roleChangeRes.body.data.role).toBe('BOOKING_MANAGER');
 
     const removeRes = await request(app)
       .delete(`/api/v1/partners/${partnerId}/staff/${targetRow.id}`)
-      .set('Authorization', `Bearer ${manager.accessToken}`);
+      .set('Authorization', `Bearer ${owner.accessToken}`);
     expect(removeRes.status).toBe(204);
 
     // Revoked user genuinely loses access — the profile endpoint (any
@@ -245,7 +305,7 @@ describe('Partner staff management (P1.4)', () => {
     const profileRes = await request(app)
       .get(`/api/v1/partners/${partnerId}/profile`)
       .set('Authorization', `Bearer ${target.accessToken}`);
-    expect(profileRes.status).toBe(403);
+    expect(profileRes.status).toBe(404);
 
     // And they no longer appear on the active roster.
     const staffRes = await request(app)
@@ -256,11 +316,11 @@ describe('Partner staff management (P1.4)', () => {
     );
   });
 
+  // Phase 1.4 (D24): only the Owner holds MANAGE_STAFF, so the Owner is the
+  // actor that proves the OWNER row itself is protected.
   test('the OWNER row can never be role-changed or removed via this endpoint (403)', async () => {
     const owner = await registerUser('ownerprotectowner');
-    const manager = await registerUser('ownerprotectmanager');
     const partnerId = await createApprovedPartner(owner, 'Owner Protect Co');
-    await addStaff(partnerId, manager.userId, 'MANAGER');
 
     const [[ownerRow]] = await pool.query(
       "SELECT pe.id FROM partner_employees pe JOIN partner_employee_roles per ON per.id = pe.role_id WHERE pe.partner_id = ? AND per.code = 'OWNER'",
@@ -269,17 +329,17 @@ describe('Partner staff management (P1.4)', () => {
 
     const roleChangeRes = await request(app)
       .patch(`/api/v1/partners/${partnerId}/staff/${ownerRow.id}`)
-      .set('Authorization', `Bearer ${manager.accessToken}`)
-      .send({ roleCode: 'EDITOR' });
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ roleCode: 'MANAGER' });
     expect(roleChangeRes.status).toBe(403);
 
     const removeRes = await request(app)
       .delete(`/api/v1/partners/${partnerId}/staff/${ownerRow.id}`)
-      .set('Authorization', `Bearer ${manager.accessToken}`);
+      .set('Authorization', `Bearer ${owner.accessToken}`);
     expect(removeRes.status).toBe(403);
   });
 
-  test("a stranger cannot manage another partner's staff, and cross-partner ids never resolve (404, existence not masked differently)", async () => {
+  test("a stranger cannot manage another partner's staff, and cross-partner ids never resolve (404, like missing ones)", async () => {
     const ownerA = await registerUser('crossownerA');
     const ownerB = await registerUser('crossownerB');
     const partnerA = await createApprovedPartner(ownerA, 'Partner A Co');
@@ -288,15 +348,23 @@ describe('Partner staff management (P1.4)', () => {
     const inviteRes = await request(app)
       .post(`/api/v1/partners/${partnerB}/staff/invitations`)
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
-      .send({ email: 'x@example.com', roleCode: 'EDITOR', locale: 'en' });
-    expect(inviteRes.status).toBe(403);
+      .send({
+        email: 'x@example.com',
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
+    expect(inviteRes.status).toBe(404);
 
     // B's own invitation id, requested through A's partnerId in the URL,
     // must not be reachable at all.
     const bInviteRes = await request(app)
       .post(`/api/v1/partners/${partnerB}/staff/invitations`)
       .set('Authorization', `Bearer ${ownerB.accessToken}`)
-      .send({ email: 'y@example.com', roleCode: 'EDITOR', locale: 'en' });
+      .send({
+        email: 'y@example.com',
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
     const bInvitationId = bInviteRes.body.data.id;
 
     const crossRevokeRes = await request(app)
@@ -313,7 +381,11 @@ describe('Partner staff management (P1.4)', () => {
     const firstInviteRes = await request(app)
       .post(`/api/v1/partners/${partnerId}/staff/invitations`)
       .set('Authorization', `Bearer ${owner.accessToken}`)
-      .send({ email: invitee.email, roleCode: 'EDITOR', locale: 'en' });
+      .send({
+        email: invitee.email,
+        roleCode: 'BOOKING_MANAGER',
+        locale: 'en',
+      });
     const firstToken = tokenFromInviteUrl(firstInviteRes.body.data.invite_url);
 
     const secondInviteRes = await request(app)
@@ -347,4 +419,38 @@ describe('Partner staff management (P1.4)', () => {
       .send({ email: 'x@example.com', roleCode: 'OWNER', locale: 'en' });
     expect(res.status).toBe(422);
   });
+
+  // Phase 1.4 (D24 owner decision): an Owner assigns only Manager or
+  // Employee (BOOKING_MANAGER). The legacy EDITOR / ANALYTICS_VIEWER codes
+  // stay valid for existing members but are never assignable.
+  test.each(['EDITOR', 'ANALYTICS_VIEWER'])(
+    'the legacy %s code can be neither invited nor assigned (422)',
+    async (roleCode) => {
+      const owner = await registerUser(`legacy${roleCode.toLowerCase()}owner`);
+      const target = await registerUser(
+        `legacy${roleCode.toLowerCase()}target`,
+      );
+      const partnerId = await createApprovedPartner(
+        owner,
+        `Legacy ${roleCode} Co`,
+      );
+      await addStaff(partnerId, target.userId, 'BOOKING_MANAGER');
+
+      const inviteRes = await request(app)
+        .post(`/api/v1/partners/${partnerId}/staff/invitations`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send({ email: 'legacy@example.com', roleCode, locale: 'en' });
+      expect(inviteRes.status).toBe(422);
+
+      const [[targetRow]] = await pool.query(
+        'SELECT id FROM partner_employees WHERE partner_id = ? AND user_id = ?',
+        [partnerId, target.userId],
+      );
+      const roleChangeRes = await request(app)
+        .patch(`/api/v1/partners/${partnerId}/staff/${targetRow.id}`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send({ roleCode });
+      expect(roleChangeRes.status).toBe(422);
+    },
+  );
 });

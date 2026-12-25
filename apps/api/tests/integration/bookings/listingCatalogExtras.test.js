@@ -27,6 +27,7 @@ import { addIsoDays, businessNow } from '../helpers/isoDates.js';
 import { publishFixtureListing } from '../helpers/publishFixtureListing.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -220,9 +221,9 @@ beforeAll(async () => {
   today = (await businessNow(pool)).date;
 
   const email = `extras-owner-b-${SUFFIX}@example.test`;
-  const reg = await request(app).post('/api/v1/auth/register').send({
+  const reg = await registerAccount(app, {
     email,
-    password: 'Extras-Pass1!',
+    password: 'Extras-Fixture-Pass1!',
     firstName: 'Owner',
     lastName: 'B',
   });
@@ -248,7 +249,7 @@ beforeAll(async () => {
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
     [partnerB.insertId, reg.body.data.user.id, ownerRole.id],
   );
-  otherOwner = (await login(email, 'Extras-Pass1!')).access_token;
+  otherOwner = (await login(email, 'Extras-Fixture-Pass1!')).access_token;
 }, 120_000);
 
 afterAll(async () => {
@@ -684,5 +685,13 @@ describe('concurrency', () => {
       [created.body.data.id],
     );
     expect(Number(total)).toBe(1);
+    // One booking, one "request received" for the customer.
+    const [requested] = await pool.query(
+      `SELECT resource_id FROM notifications
+       WHERE event_type = 'booking.requested'
+         AND JSON_EXTRACT(payload, '$.listingId') = ?`,
+      [hotel.listingId],
+    );
+    expect(requested).toEqual([{ resource_id: created.body.data.id }]);
   });
 });

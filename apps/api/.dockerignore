@@ -1,8 +1,4 @@
-node_modules
-npm-debug.log
-.env
-.env.*
-!.env.example
-coverage
-tests
-.git
+# The image is built from the repository root (see Dockerfile), where the
+# .dockerignore of the root applies. A build started from this folder by
+# mistake receives nothing.
+**

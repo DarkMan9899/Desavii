@@ -100,6 +100,26 @@ export class MySqlMessageAttachmentRepository {
     return toAttachmentDomain(rows[0]);
   }
 
+  /**
+   * One attachment of one conversation (Phase 1.7, TD-077): either sent with
+   * a message that still exists, or uploaded and not sent yet. Any other
+   * media row — another conversation's, a listing photo — is `null`.
+   */
+  async findInConversation(id, conversationId, connection = this.#pool) {
+    const [rows] = await connection.query(
+      `SELECT ${ATTACHMENT_SELECT} FROM media m
+       JOIN media_types mt ON mt.id = m.media_type_id
+       LEFT JOIN messages msg ON m.mediable_type = 'message'
+         AND msg.id = m.mediable_id AND msg.deleted_at IS NULL
+       WHERE m.id = ? AND m.deleted_at IS NULL
+         AND (msg.conversation_id = ?
+              OR (m.mediable_type = 'conversation' AND m.mediable_id = ?))
+       LIMIT 1`,
+      [id, conversationId, conversationId],
+    );
+    return toAttachmentDomain(rows[0]);
+  }
+
   /** Returns the number of rows actually re-parented (may be < mediaIds.length if some didn't belong to this conversation). */
   async attachToMessage(
     mediaIds,

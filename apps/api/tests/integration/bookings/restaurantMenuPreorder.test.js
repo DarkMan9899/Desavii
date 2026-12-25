@@ -26,6 +26,8 @@ import { addIsoDays, businessNow } from '../helpers/isoDates.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
 import { MAX_PREORDER_QUANTITY } from '../../../src/core/domain/restaurantPreorder.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -56,16 +58,14 @@ const nextDay = () => {
 const as = (token, req) => req.set('Authorization', `Bearer ${token}`);
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return res.body.data.access_token;
 }
 
 async function register(label) {
   const email = `preorder-${label}-${SUFFIX}@example.test`;
   const password = 'Preorder-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Preorder',
@@ -542,8 +542,8 @@ describe('a menu published for browsing only', () => {
 
   test('only the restaurant may change it, and only to a true/false value', async () => {
     const { menuId } = await createRestaurant();
-    expect((await setPreorders(menuId, false, otherOwner)).status).toBe(403);
-    expect((await setPreorders(menuId, false, customer)).status).toBe(403);
+    expect((await setPreorders(menuId, false, otherOwner)).status).toBe(404);
+    expect((await setPreorders(menuId, false, customer)).status).toBe(404);
     expect(
       (
         await request(app)

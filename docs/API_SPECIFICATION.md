@@ -182,6 +182,13 @@ C. HTTP Status Code Usage Summary
   carries the caller's resolved `roles` and `permissions`, and every
   endpoint in Part II declares the specific permission key(s) required
   (Appendix B is the full key reference).
+- **Roles are read live (Phase 1.7).** The access token proves *who* the
+  caller is; it is not the source of their roles. `authenticate`
+  (`apps/api/src/guards/authenticate.js`) loads the caller's current
+  platform roles from the database on every signed-in request, so a role
+  an admin removes stops working on the caller's next request, with the
+  same token. Company roles were already resolved live per request by
+  `partnerAuthorization.js` (memberships and Manager assignments).
 - **Ownership scoping.** Many endpoints additionally require that the
   authenticated principal *own* the resource (a partner may only update
   their own listings, a customer may only view their own bookings) — this
@@ -202,25 +209,26 @@ C. HTTP Status Code Usage Summary
 
 ## 6. JWT Flow
 
-1. **Login** (`POST /auth/login`, Section 27) validates credentials and
-   issues a short-lived **access token** (15 minutes) and a long-lived
-   **refresh token** (30 days), both JWTs.
-2. The access token's payload carries the minimum claims required to
-   authorize a request without a database round-trip on every call: user
-   ID, active role IDs, and (for partner-scoped accounts) the scoped
-   `partner_id` — permissions themselves are resolved from role IDs against
-   a short-TTL cache (Section 18), not embedded directly, so a permission
-   change takes effect within that cache's TTL rather than only at the
-   token's next refresh.
-3. Every protected endpoint verifies the access token's signature and
-   expiry before any business logic runs; an expired or invalid signature
-   returns `401 UNAUTHENTICATED` (Appendix A) immediately.
-4. Access tokens are **never** revocable individually before their natural
-   15-minute expiry (by design — this is what keeps them stateless and
-   fast to verify); anything requiring immediate effect (a banned account,
-   a forced logout) is enforced by revoking the *refresh* token (Section 7)
-   so no new access token can be issued, combined with the 15-minute
-   natural expiry bounding the exposure window.
+1. **Login** (`POST /auth/login`, Section 27) validates credentials. An
+   account without a second factor receives a short-lived **access token**
+   (15 minutes) and a **refresh token** that ends with the session (Section
+   7), both JWTs. An
+   account that has one, or whose role requires one, receives only a
+   purpose-bound challenge (Section 7.1) and no credential.
+2. The access token's payload identifies the user (`sub`) and the session
+   (`sid`, the refresh-token family). It carries no authorization: roles are
+   read live on every request (Phase 1.7).
+3. Every request with an access token is checked against the session's row
+   in one uncached database lookup: the session has not ended or passed its
+   absolute limit (Section 7), the
+   account is not suspended or banned, and the session passed the second
+   factor if the account needs one now. Otherwise a protected endpoint
+   answers `401 UNAUTHENTICATED` (Appendix A).
+4. Access tokens therefore stop working as soon as their session ends
+   (Phase 1.8, TD-061) — by logout, logout-all, ending the session from the
+   session list, a password change or reset, a second-factor change, or
+   suspension. A token without `sid` (issued before Phase 1.8) is not
+   accepted; the client renews it with its refresh token.
 
 ## 7. Refresh Tokens
 
@@ -233,6 +241,14 @@ C. HTTP Status Code Usage Summary
   entire token family is revoked and the user is forced to fully
   re-authenticate, treated as a possible compromise (`AUTH_TOKEN_REUSE_DETECTED`,
   Appendix A).
+- **Absolute limit (Phase 01).** A session ends at most **24 hours** after the
+  sign-in for an account with `SUPER_ADMIN`, `ADMIN` or `MODERATOR`, and at
+  most **30 days** after it for any other. Neither use nor a refresh moves
+  that moment: a new refresh token carries the original end. The roles held
+  now decide, so gaining one of the three ends a session older than 24 hours
+  at once; losing one gives no time back. Afterwards every request answers
+  `401 UNAUTHENTICATED` and a refresh `401 INVALID_REFRESH_TOKEN`; the person
+  signs in again. The rule is `core/domain/sessionLifetime.js`.
 - Refresh tokens are stored server-side (hashed) against the issuing user
   and device, enabling `POST /auth/logout` (revokes the current device's
   token) and `POST /auth/logout-all` (revokes every refresh token for the
@@ -240,6 +256,25 @@ C. HTTP Status Code Usage Summary
 - Refresh tokens are also the mechanism behind admin-forced session
   termination (an admin suspending a user, Section 68) — suspension
   immediately revokes all of that user's refresh tokens.
+
+### 7.1 Second factor (Phase 1.8)
+
+- **Mandatory** for accounts holding `ADMIN`, `SUPER_ADMIN` or `MODERATOR`,
+  whatever other roles they hold; **optional** for every other role and
+  enforced once enabled. The rule is applied where the access token is
+  checked (Section 6), so it holds for every endpoint and workspace.
+- Factor: authenticator app (TOTP, 6 digits, 30 s; the current and the
+  previous step are accepted, each step once per account), or one of ten
+  single-use recovery codes. Secrets are stored encrypted, recovery codes
+  hashed.
+- **Challenges** are random single-use tokens, stored hashed and bound to
+  one account and one purpose. They last 5 minutes for a login code and 15
+  for setting an authenticator up, and end after 5 wrong codes.
+- After 10 consecutive wrong codes on an account, codes are locked
+  (`TWO_FACTOR_LOCKED`) for 15 minutes, doubling up to 24 hours; after 100
+  until a recovery code is used.
+- There is no endpoint that resets another person's second factor. See
+  `OPERATIONS_ENVIRONMENT_CONFIGURATION.md` §7.1 for the operator procedure.
 
 ## 8. API Response Format
 
@@ -309,6 +344,9 @@ Every response, success or error, shares one envelope:
   `required`, `invalid_format`, `out_of_range`, `already_exists`) — never a
   single flattened message string, so the frontend can highlight the exact
   offending field(s).
+- A body may hold at most 5,000 list items in total, across all its lists.
+  A larger one is refused before its schema runs, with `field` `body`,
+  `issue` `TOO_MANY_LIST_ITEMS` and `maximum`.
 - Every module's endpoint tables in Part II list the validation rules
   specific to that resource; universal rules applied everywhere include:
   string fields are trimmed and length-capped, monetary fields must be
@@ -569,13 +607,20 @@ Full mapping in Appendix C. Summary of the codes used platform-wide:
 | 204 | No Content | Successful action with no meaningful response body (rare; most actions return the updated resource with 200) |
 | 400 | Bad Request | Malformed request syntax (unparseable JSON, missing required headers) |
 | 401 | Unauthenticated | Missing, invalid, or expired token |
-| 403 | Forbidden | Valid token, insufficient permission or ownership |
-| 404 | Not Found | Resource does not exist or is soft-deleted and caller lacks trashed-view permission |
+| 403 | Forbidden | Valid token; the caller may know the resource exists but lacks the permission for this action (see below) |
+| 404 | Not Found | Resource does not exist, is soft-deleted and caller lacks trashed-view permission, or belongs to someone else (see below) |
 | 409 | Conflict | State conflict — e.g., availability lost between check and hold (`BOOKING_ENGINE_ARCHITECTURE.md` §5.5) |
 | 422 | Unprocessable Entity | Validation failure (Section 10) |
 | 429 | Too Many Requests | Rate limit exceeded (Section 17) |
 | 500 | Internal Server Error | Unhandled backend fault |
 | 503 | Service Unavailable | Planned maintenance or dependency outage (e.g., Redis unavailable, per `BOOKING_ENGINE_ARCHITECTURE.md` §15.2's degraded-mode fallback still returning 200s where correctness is preserved — 503 is reserved for genuine unavailability, not degraded-but-correct operation) |
+
+**Someone else's resource answers `404`, never `403` (TD-078).** A `403` for
+an id the caller has no relationship to would confirm that the id exists.
+The answer is therefore the same as for an id that was never used: `404`
+`NOT_FOUND` with a generic message that names neither the resource type nor
+the id. `403` is kept for callers who already know the resource: staff of
+the same company without the needed permission, and admin-area roles.
 
 ## 22. Idempotency
 
@@ -767,20 +812,71 @@ Base path: `/api/v1/auth`. Maps to `users`, `login_history`
 this section is the endpoint reference.
 
 #### POST /auth/register
-Create a new customer account · Auth: No · Permission: Public
-- **Request:** `email`, `password`, `full_name`, `phone?`, `locale?`
-- **Response:** `user` object, `access_token`, `refresh_token`
-- **Validation:** valid email format; password meets minimum strength policy (length + character variety); email not already registered
-- **Errors:** `EMAIL_ALREADY_EXISTS` (409), `WEAK_PASSWORD` (422)
-- **Business Rules:** account created with `status = unverified`; a verification email is enqueued (Section 10 of `BOOKING_ENGINE_ARCHITECTURE.md`'s notification pattern applied to identity events); login is still permitted before verification, with reduced privileges (cannot complete a booking) until verified
+Ask for a new customer account · Auth: No · Permission: Public
+- **Request:** `email`, `password`, `firstName`, `lastName`, `phone?`, `locale?`
+- **Response:** 202 `next_step` (`EMAIL_VERIFICATION`), `resend_token`, `expires_at` — the same whether or not the address already has an account; only the email that arrives there differs
+- **Validation:** valid email format; new-password rule: 15–128 characters of any kind, not on the blocklist of common passwords and not built from the account's own email or name
+- **Errors:** `VALIDATION_FAILED` (422; issue `too_small`, `too_big` or `password_too_common` on the password field), `EMAIL_LIMIT_REACHED` (429), `EMAIL_DELIVERY_UNAVAILABLE` or `EMAIL_DELIVERY_FAILED` (503)
+- **Business Rules:** no account exists yet; the details wait for 24 hours
+
+#### POST /auth/register/resend
+Send the registration email again · Auth: No · Permission: Public
+- **Request:** `resend_token`, `locale?`
+- **Errors:** `REGISTRATION_OVER` (404), and the email errors above
+
+#### POST /auth/register/confirm
+Create the account from the emailed link and sign in · Auth: No · Permission: Public
+- **Request:** `token`, `password` — the password chosen at registration, so that neither the link alone nor somebody else's registration of the address is enough
+- **Response:** 201, as a login; the address is confirmed
+- **Business Rules:** the site language of this request (`Accept-Language`, §15) becomes the account's `preferred_language_id`, the language of its later emails
+- **Errors:** `REGISTRATION_PASSWORD_INCORRECT` (401; the link stops working after ten), `VERIFICATION_LINK_INVALID` (404), `EMAIL_ALREADY_EXISTS` (409, only to the holder of a valid link and password)
+
+#### POST /auth/email-verification/request · POST /auth/email-verification/confirm
+Confirm the address of an account that exists already · Auth: Required
+- **Request:** `locale?`; then `token`
+- **Errors:** `VERIFICATION_LINK_INVALID` (404; also for another account's link), and the email errors above
+- **Business Rules:** such an account signs in and works as before; `EMAIL_NOT_VERIFIED` (403) is returned only by `POST /bookings`, `POST /booking-holds`, `POST /partners/applications` and `POST /partners/applications/{id}/submit`. Completing a password reset confirms the address as well
 
 #### POST /auth/login
 Authenticate with email/password · Auth: No · Permission: Public
 - **Request:** `email`, `password`
-- **Response:** `user`, `access_token`, `refresh_token`
+- **Response:** `user`, `access_token`, `refresh_token` — or `next_step` (`TWO_FACTOR_VERIFICATION` | `TWO_FACTOR_ENROLLMENT`), `challenge_token`, `expires_at`
 - **Validation:** both fields required
-- **Errors:** `INVALID_CREDENTIALS` (401), `ACCOUNT_SUSPENDED` (403), `ACCOUNT_UNVERIFIED` (403, only for actions requiring verification)
+- **Errors:** `INVALID_CREDENTIALS` (401, identical for an unknown email and a wrong password), `ACCOUNT_SUSPENDED` (403, only after the correct password)
 - **Business Rules:** writes a `login_history` row (success or failure) every attempt; 5 consecutive failures within 15 minutes triggers a temporary lockout (`ACCOUNT_LOCKED`, 423) independent of the general rate limit
+
+#### POST /auth/two-factor/verify
+Finish a login with the second factor · Auth: No (challenge) · Permission: Public
+- **Request:** `challenge_token`, and either `code` or `recovery_code`
+- **Response:** as a login, plus `recovery_codes_remaining` (`null` unless a recovery code was used)
+- **Errors:** `TWO_FACTOR_CODE_INVALID`, `TWO_FACTOR_CHALLENGE_EXPIRED`, `TWO_FACTOR_ATTEMPTS_EXCEEDED` (401), `TWO_FACTOR_LOCKED` (423)
+
+#### POST /auth/two-factor/enrollment/start · POST /auth/two-factor/enrollment/confirm
+Set up a mandatory second factor during login · Auth: No (challenge) · Permission: Public
+- **Request:** `challenge_token`, `setup_code` (issued on the server, `OPERATIONS_ENVIRONMENT_CONFIGURATION.md` §7.1); then `challenge_token`, `code` to confirm
+- **Response:** `secret`, `otpauth_uri`; then as a login, plus `recovery_codes` (shown once)
+- **Errors:** `TWO_FACTOR_SETUP_CODE_INVALID` (401; counts against the challenge's five attempts), and those of `/two-factor/verify`
+
+#### GET /auth/two-factor
+The caller's own second factor · Auth: Required
+- **Response:** `is_enabled`, `is_mandatory`, `enabled_at`, `recovery_codes_remaining`
+
+#### POST /auth/two-factor/setup · POST /auth/two-factor/setup/confirm
+Enable the second factor or replace the authenticator · Auth: Required
+- **Request:** `password`, plus `code` or `recovery_code` if one is enabled; then `challenge_token`, `code`
+- **Response:** `challenge_token`, `expires_at`, `secret`, `otpauth_uri`; then `recovery_codes`
+- **Business Rules:** the current factor keeps working until the new one is confirmed; confirming ends the account's other sessions
+
+#### POST /auth/two-factor/recovery-codes · POST /auth/two-factor/disable
+New recovery codes (the old ones stop working) / turn the factor off · Auth: Required
+- **Request:** `password`, and `code` or `recovery_code`
+- **Errors:** `TWO_FACTOR_MANDATORY` (403, disabling for a role that requires it), `TWO_FACTOR_NOT_ENABLED` (409)
+- **Business Rules:** disabling ends the account's other sessions
+
+#### GET /auth/sessions · DELETE /auth/sessions/:id
+List the caller's live sessions / end one of them · Auth: Required
+- **Response:** `id`, `is_current`, `user_agent`, `created_at`, `last_used_at`
+- **Errors:** `SESSION_NOT_FOUND` (404) — also for another account's session, so its existence is not revealed
 
 #### POST /auth/refresh
 Exchange a refresh token for a new access token · Auth: No (token in body) · Permission: Public
@@ -789,12 +885,12 @@ Exchange a refresh token for a new access token · Auth: No (token in body) · P
 - **Errors:** `INVALID_REFRESH_TOKEN` (401), `AUTH_TOKEN_REUSE_DETECTED` (401, revokes full token family)
 
 #### POST /auth/logout
-Revoke the current device's refresh token · Auth: Required · Permission: Public (any authenticated user)
-- **Request:** none (token identified from the session)
+End the current session, and with it its refresh and access tokens · Auth: refresh cookie or access token · Permission: Public
+- **Request:** none (session identified from the cookie or the token)
 - **Response:** `{ "revoked": true }`
 
 #### POST /auth/logout-all
-Revoke every refresh token for the account · Auth: Required · Permission: Public
+End every session of the account · Auth: Required · Permission: Public
 - **Response:** `{ "revoked_count": <int> }`
 - **Business Rules:** used after a suspected compromise or a password change
 
@@ -802,13 +898,14 @@ Revoke every refresh token for the account · Auth: Required · Permission: Publ
 Request a password reset email · Auth: No · Permission: Public
 - **Request:** `email`
 - **Response:** generic success regardless of whether the email exists (`{ "message": "..." }`) — never reveals account existence
+- **Errors:** `EMAIL_LIMIT_REACHED` (429; five emails an hour per address, counted alike whether or not it has an account), `EMAIL_DELIVERY_UNAVAILABLE` (503)
 - **Business Rules:** rate-limited more aggressively than default (Section 17) to prevent enumeration/abuse
 
 #### POST /auth/reset-password
 Complete a password reset · Auth: No · Permission: Public
 - **Request:** `reset_token`, `new_password`
 - **Errors:** `INVALID_OR_EXPIRED_TOKEN` (401), `WEAK_PASSWORD` (422)
-- **Business Rules:** on success, all existing refresh tokens for the account are revoked (Section 7)
+- **Business Rules:** the link works once, also when used several times at the same moment; on success, all existing refresh tokens for the account are revoked (Section 7) and the owner is told by email
 
 #### POST /auth/verify-email · POST /auth/verify-phone
 Confirm ownership of email/phone via a code · Auth: Required · Permission: Public
@@ -828,12 +925,12 @@ Base path: `/api/v1/users`. Maps to `users`, `addresses`.
 |---|---|---|---|---|
 | GET | `/users` | List/search users | Required | `user.list` (admin) |
 | GET | `/users/{id}` | Get a user | Required | Owner or `user.view` |
-| PATCH | `/users/{id}` | Update account fields (email, phone) | Required | Owner or `user.update` |
+| PATCH | `/users/{id}` | Update account fields (name, phone, language, currency) | Required | Owner or `user.update` |
 | DELETE | `/users/{id}` | Deactivate account (soft delete) | Required | Owner or `user.delete` |
 | POST | `/users/{id}/change-password` | Change password (requires current password) | Required | Owner |
 | POST | `/users/{id}/suspend` | Admin suspension | Required | `user.suspend` |
 
-**Validation:** email/phone changes trigger re-verification (Section 27) before the new value is considered confirmed; the old value remains active until confirmed. **Business Rules:** `DELETE` never removes booking history or reviews — per `DATABASE_ARCHITECTURE.md` §7, historical `bookings` rows are preserved and simply lose their live account association for future logins; `POST /suspend` immediately revokes all refresh tokens (Section 7) and writes an `audit_logs` entry.
+**Validation:** the email address of an account cannot be changed yet; an `email` field is ignored. **Notices:** a changed password is announced to the owner by email. **Business Rules:** `DELETE` never removes booking history or reviews — per `DATABASE_ARCHITECTURE.md` §7, historical `bookings` rows are preserved and simply lose their live account association for future logins; `POST /suspend` immediately revokes all refresh tokens (Section 7) and writes an `audit_logs` entry.
 
 ## 29. Profiles
 
@@ -900,6 +997,11 @@ linked to it directly; one without triggers the standard registration flow
 last remaining owner — this is a hard business rule enforced at the API
 layer (`LAST_OWNER_CANNOT_BE_REMOVED`, 422), preventing an orphaned
 partner account.
+
+**Implemented contract — invitations.** `POST /partners/{id}/staff/invitations`
+answers with `invite_url` and `is_email_sent`. `is_email_sent` is `true` only
+when the invitation email was handed to the email provider; when it is
+`false`, the inviter shares `invite_url` themselves (TD-097).
 
 ## 33. Roles
 
@@ -1150,7 +1252,8 @@ tour, an attraction / entertainment venue, or a car rental.
 | The listing's type takes no guest notes (hotels, stays, restaurants) | `422` | `notes` / `GUEST_NOTES_NOT_APPLICABLE` |
 | Unknown `kind`, blank or over-long `text`, more than 10 of one kind | `422` | validation error |
 | Not signed in | `401` | |
-| Neither the owner nor `listing.update` | `403` / `404` | |
+| Staff of the owning company without `listing.update` | `403` | |
+| No relationship to the owning company | `404` | |
 
 `GET /listings/{id}` returns `guest_notes`: every language's notes, each
 tagged `language_code` (like `highlights`, `faqs` and `included_items`);
@@ -2195,11 +2298,44 @@ Base path: `/api/v1/messaging`. Maps to `conversations`,
 | POST | `/messaging/conversations` | Start a conversation (e.g., guest-to-partner inquiry) | Required | Owner |
 | GET | `/messaging/conversations/{id}/messages` | List messages in a thread | Required | Owner (participant) |
 | POST | `/messaging/conversations/{id}/messages` | Send a message | Required | Owner (participant) |
+| GET | `/messaging/conversations/{id}/attachments/{attachmentId}` | Download one attachment (the file itself) | Required | Owner (participant) or `messaging.view_all` |
 
 **Validation:** the caller must be a `conversation_participants` row for
 the target conversation on every read/write — enforced independent of
 general authentication, since a valid token alone does not imply
 membership in a specific thread.
+**Who may start a conversation (Phase 1.7,
+`conversationAccessPolicy.js`).** Body: `participantUserIds` (up to 20),
+optional `contextType` (`booking` | `listing`) with its `contextId` (both
+or neither). Allowed only for:
+- a booking context: the booking's customer and that company's staff
+  (owner, staff, assigned Manager), and only those people as participants;
+  a booking the caller cannot see answers `404`, exactly like a missing
+  one;
+- staff of the same company with each other (no context);
+- callers with `messaging.view_all` (Admin, Super Admin, Support) with any
+  user;
+- a customer asking a company about a PUBLISHED listing (`contextType:
+  listing`): `participantUserIds` may be omitted and the server picks the
+  recipient (the company owner); any recipient given must be that
+  company's staff. A draft or unknown listing answers `404`.
+
+Anything else answers `403`; a malformed body answers `422`.
+**Who keeps a conversation (Phase 1.7, TD-077).** A participant row alone is
+not enough. Someone who joined as company staff or as platform support keeps
+the conversation only while they still are: once removed from the company,
+unassigned as its Manager, or without `messaging.view_all`, every read and
+write answers `403` and the conversation leaves their list, search, unread
+count and notifications. This is judged on live data at each request. A
+customer keeps their own conversations.
+**Attachments are private (Phase 1.7, TD-077).** A message's attachment
+carries `url` (the endpoint above) and `requires_auth: true`; the client
+sends its access token to fetch the file. The rules are those of reading the
+conversation, checked at every download: signed out `401`; not allowed to
+read the conversation `403`; no such file in this conversation, or its
+message was deleted, `404`. A file uploaded but not sent yet can be read by
+its uploader only. Responses are `Cache-Control: private, no-store`. The
+storage location is never returned and has no public address.
 **Business Rules:** sending a message enqueues a notification (Section 10)
 to the other participant(s) via their preferred channel; message content is
 never edited or hard-deleted once sent (a "delete" only removes it from
@@ -2457,6 +2593,14 @@ record will no longer exist to audit against).
 | `IDEMPOTENCY_KEY_CONFLICT` | 422 | Universal |
 | `INTERNAL_ERROR` | 500 | Universal |
 | `EMAIL_ALREADY_EXISTS` | 409 | Authentication |
+| `EMAIL_NOT_VERIFIED` | 403 | Authentication |
+| `EMAIL_LIMIT_REACHED` | 429 | Authentication |
+| `EMAIL_DELIVERY_UNAVAILABLE` | 503 | Authentication |
+| `EMAIL_DELIVERY_FAILED` | 503 | Authentication |
+| `VERIFICATION_LINK_INVALID` | 404 | Authentication |
+| `REGISTRATION_OVER` | 404 | Authentication |
+| `REGISTRATION_PASSWORD_INCORRECT` | 401 | Authentication |
+| `TWO_FACTOR_SETUP_CODE_INVALID` | 401 | Authentication |
 | `INVALID_CREDENTIALS` | 401 | Authentication |
 | `ACCOUNT_SUSPENDED` | 403 | Authentication |
 | `ACCOUNT_LOCKED` | 423 | Authentication |

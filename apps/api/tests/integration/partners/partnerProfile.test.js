@@ -27,14 +27,14 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return {
     accessToken: res.body.data.access_token,
     userId: res.body.data.user.id,
@@ -43,7 +43,7 @@ async function login(email, password) {
 
 async function registerUser(label) {
   const email = `profile-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password: 'ProfileFixture!2024',
     firstName: 'Profile',
@@ -175,7 +175,7 @@ describe('Partner company profile management (P1.3)', () => {
     expect(res.status).toBe(422);
   });
 
-  test("a stranger cannot read or write another partner's profile (403, existence not masked)", async () => {
+  test("a stranger cannot read or write another partner's profile (404, like a missing company)", async () => {
     const owner = await registerUser('strangerowner');
     const stranger = await registerUser('stranger');
     const partnerId = await createApprovedPartner(owner, 'Stranger Test Co');
@@ -183,13 +183,13 @@ describe('Partner company profile management (P1.3)', () => {
     const getRes = await request(app)
       .get(`/api/v1/partners/${partnerId}/profile`)
       .set('Authorization', `Bearer ${stranger.accessToken}`);
-    expect(getRes.status).toBe(403);
+    expect(getRes.status).toBe(404);
 
     const patchRes = await request(app)
       .patch(`/api/v1/partners/${partnerId}/profile`)
       .set('Authorization', `Bearer ${stranger.accessToken}`)
       .send({ displayName: 'Hijacked' });
-    expect(patchRes.status).toBe(403);
+    expect(patchRes.status).toBe(404);
   });
 
   test('an EDITOR staff member can read but cannot write the profile (no MANAGE_COMPANY_PROFILE capability)', async () => {
@@ -210,18 +210,32 @@ describe('Partner company profile management (P1.3)', () => {
     expect(patchRes.status).toBe(403);
   });
 
-  test('a MANAGER staff member can write the profile (has MANAGE_COMPANY_PROFILE)', async () => {
+  // Phase 1.4 (D24): primary profile editing is Owner-only — a Manager may
+  // read the profile (any active member) but never write it, and the
+  // refused write changes nothing.
+  test('a MANAGER staff member can read but not write the profile (MANAGE_COMPANY_PROFILE is Owner-only)', async () => {
     const owner = await registerUser('managerowner');
     const manager = await registerUser('manager');
     const partnerId = await createApprovedPartner(owner, 'Manager Test Co');
     await addStaff(partnerId, manager.userId, 'MANAGER');
 
+    const readRes = await request(app)
+      .get(`/api/v1/partners/${partnerId}/profile`)
+      .set('Authorization', `Bearer ${manager.accessToken}`);
+    expect(readRes.status).toBe(200);
+    const phoneBefore = readRes.body.data.phone;
+
     const patchRes = await request(app)
       .patch(`/api/v1/partners/${partnerId}/profile`)
       .set('Authorization', `Bearer ${manager.accessToken}`)
       .send({ phone: '+37400000200' });
-    expect(patchRes.status).toBe(200);
-    expect(patchRes.body.data.phone).toBe('+37400000200');
+    expect(patchRes.status).toBe(403);
+
+    const afterRes = await request(app)
+      .get(`/api/v1/partners/${partnerId}/profile`)
+      .set('Authorization', `Bearer ${owner.accessToken}`);
+    expect(afterRes.body.data.phone).toBe(phoneBefore);
+    expect(afterRes.body.data.phone).not.toBe('+37400000200');
   });
 
   test('logo upload sets logo_url and is rejected for a non-image content type', async () => {

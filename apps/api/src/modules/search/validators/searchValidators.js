@@ -110,7 +110,7 @@ function validateDynamicFilterKeys(data, ctx) {
       valid = isValidRoomParam(key, value);
     }
     if (!valid) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key] });
+      ctx.addIssue({ code: 'custom', path: [key] });
     }
   });
 }

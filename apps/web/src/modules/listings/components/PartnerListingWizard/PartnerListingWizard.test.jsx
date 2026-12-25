@@ -512,11 +512,14 @@ describe('PartnerListingWizard (orchestrator)', () => {
           screen.getByRole('button', { name: 'Upload photos' }),
         ),
       );
-      // The one-shot focus request is cleared; "fixing" mode stays.
-      const search = screen.getByTestId('location').textContent;
-      expect(search).toContain('step=media');
-      expect(search).toContain('returnTo=review');
-      expect(search).not.toContain('focus=');
+      // The one-shot focus request is cleared by a navigation of its own,
+      // which may commit just after the focus moved; "fixing" mode stays.
+      await waitFor(() => {
+        const search = screen.getByTestId('location').textContent;
+        expect(search).toContain('step=media');
+        expect(search).toContain('returnTo=review');
+        expect(search).not.toContain('focus=');
+      });
     });
 
     test('while fixing, each step lists its own remaining items and leads back to Final check', async () => {

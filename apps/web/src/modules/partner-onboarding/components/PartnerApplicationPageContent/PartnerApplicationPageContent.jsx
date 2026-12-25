@@ -11,11 +11,12 @@
  *  - an IN_PROGRESS application (DRAFT/PENDING/NEEDS_CHANGES) exists →
  *    status + edit view (editable only while DRAFT/NEEDS_CHANGES,
  *    read-only while PENDING).
- *  - no in-progress application, but an APPROVED one exists → this page
- *    has nothing left to do; redirect to the real partner dashboard.
- *  - neither (first-time applicant, or every prior application was
- *    REJECTED — REJECTED deliberately does not block starting a new one,
- *    same as the backend) → the create form.
+ *  - otherwise → the create form: a first-time applicant, a user whose
+ *    earlier application was REJECTED (which deliberately does not block
+ *    a new one, same as the backend), or (Phase 1.5, owner decision
+ *    "minimal unblock") an owner of an APPROVED company starting another
+ *    one. One account may own several companies; only a second
+ *    in-progress application is refused, by the backend.
  *
  * No document/KYC upload fields — see `partnerService.js`'s
  * `REQUIRED_FIELDS_TO_SUBMIT` comment for that deliberate future
@@ -36,7 +37,7 @@
 import PropTypes from 'prop-types';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Handshake } from 'lucide-react';
 import { Input, Textarea } from '@desavii/ui/components/form-controls';
@@ -47,10 +48,12 @@ import {
   ErrorState,
 } from '@desavii/ui/components/feedback-overlays';
 import { Container, Stack, Inline } from '@desavii/ui/components/layout';
+import EmailVerificationNotice from '../../../../components/EmailVerificationNotice/EmailVerificationNotice.jsx';
 import EditorialPageHero from '../../../../components/EditorialPageHero/EditorialPageHero.jsx';
 import { useToast } from '../../../../contexts/ToastContext.jsx';
 import useNoIndex from '../../../../seo/useNoIndex.js';
 import { submitPartnerApplication } from '../../../../api/partners.js';
+import { getApiErrorSummary } from '../../../../utils/apiErrorFeedback.js';
 import getLocalizedTranslation from '../../../listings/utils/getLocalizedTranslation.js';
 import onboardingKeys from '../../constants/queryKeys.js';
 import { useMyApplicationsQuery } from '../../queries/useMyApplicationsQuery.js';
@@ -281,8 +284,8 @@ export default function PartnerApplicationPageContent() {
   const inProgressSummary = applications.find((application) =>
     IN_PROGRESS_STATUSES.includes(application.verification_status),
   );
-  const hasApproved = applications.some(
-    (application) => application.verification_status === 'APPROVED',
+  const hasRejected = applications.some(
+    (application) => application.verification_status === 'REJECTED',
   );
 
   const applicationDetailQuery = useApplicationQuery(
@@ -318,10 +321,6 @@ export default function PartnerApplicationPageContent() {
     );
   }
 
-  if (!inProgressSummary && hasApproved) {
-    return <Navigate to={`/${locale}/partner`} replace />;
-  }
-
   const breadcrumbs = [
     { label: t('nav.home'), href: `/${locale}` },
     {
@@ -336,8 +335,8 @@ export default function PartnerApplicationPageContent() {
       showToast(t('partnerOnboarding.toast.createSuccess'), {
         variant: 'success',
       });
-    } catch {
-      showToast(t('partnerOnboarding.toast.error'), { variant: 'danger' });
+    } catch (err) {
+      showToast(getApiErrorSummary(t, err), { variant: 'danger' });
     }
   }
 
@@ -350,7 +349,7 @@ export default function PartnerApplicationPageContent() {
         variant: 'success',
       });
     } catch (err) {
-      showToast(err?.message ?? t('partnerOnboarding.toast.error'), {
+      showToast(getApiErrorSummary(t, err), {
         variant: 'danger',
       });
     }
@@ -362,8 +361,8 @@ export default function PartnerApplicationPageContent() {
       showToast(t('partnerOnboarding.toast.draftSaved'), {
         variant: 'success',
       });
-    } catch {
-      showToast(t('partnerOnboarding.toast.error'), { variant: 'danger' });
+    } catch (err) {
+      showToast(getApiErrorSummary(t, err), { variant: 'danger' });
     }
   }
 
@@ -375,7 +374,7 @@ export default function PartnerApplicationPageContent() {
         variant: 'success',
       });
     } catch (err) {
-      showToast(err?.message ?? t('partnerOnboarding.toast.error'), {
+      showToast(getApiErrorSummary(t, err), {
         variant: 'danger',
       });
     }
@@ -395,6 +394,7 @@ export default function PartnerApplicationPageContent() {
           title={t('partnerOnboarding.heading')}
           lead={t('partnerOnboarding.lead')}
         />
+        <EmailVerificationNotice />
         <Card padding="lg" elevated className={styles.formCard}>
           <Stack gap="4">
             <Inline justify="space-between" align="center" wrap>
@@ -448,11 +448,12 @@ export default function PartnerApplicationPageContent() {
         title={t('partnerOnboarding.heading')}
         lead={t('partnerOnboarding.lead')}
       />
-      {applications.length > 0 && (
+      {hasRejected && (
         <Alert variant="info">
           {t('partnerOnboarding.status.rejectedNotice')}
         </Alert>
       )}
+      <EmailVerificationNotice />
       <Card padding="lg" elevated className={styles.formCard}>
         <ApplicationForm
           defaultValues={toFormValues(null)}

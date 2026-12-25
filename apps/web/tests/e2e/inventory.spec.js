@@ -37,8 +37,7 @@ import {
   openPartnerCalendarDay,
 } from './calendarHelpers.js';
 import { aggregateAvailabilitySummaryByUnitType } from '../../src/modules/listings/utils/aggregateAvailabilitySummary.js';
-
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
+import { ADMIN } from './secondFactor.js';
 
 const SLUGS = {
   hotel: 'demo-vendor-boutique-yerevan-hotel',

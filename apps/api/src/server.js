@@ -18,6 +18,8 @@ import { registerHoldExpirySweepJob } from './modules/booking-holds/jobs/holdExp
 import { registerInventoryReconciliationSweepJob } from './modules/availability/jobs/inventoryReconciliationSweep.js';
 import { registerPendingVendorSlaSweepJob } from './modules/bookings/jobs/pendingVendorSlaSweep.js';
 import { registerNotificationDeliveryWorker } from './modules/notifications/jobs/notificationDeliveryQueue.js';
+import { registerEmailOutboxSweepJob } from './modules/notifications/jobs/emailOutboxSweep.js';
+import { registerExpiredDataCleanupJob } from './modules/auth/jobs/expiredDataCleanup.js';
 import { registerLocalProviderSettlementWorker } from './modules/payments/jobs/localProviderSettlementQueue.js';
 import { registerAdvertisementLifecycleSweepJob } from './modules/advertising/jobs/advertisementLifecycleSweep.js';
 import { registerScheduledPublishSweepJob } from './modules/blog/jobs/scheduledPublishSweep.js';
@@ -76,14 +78,23 @@ const inventoryReconciliationSweep = registerInventoryReconciliationSweepJob({
 const pendingVendorSlaSweep = registerPendingVendorSlaSweepJob({
   bookingService: services.bookingService,
 });
-// Phase 13: the Queue itself (the producer side `enqueueDelivery` adds
+// Phase 13: the Queue itself (the producer side `requestDelivery` adds
 // jobs to) is already constructed in the composition root
 // (`modules/notifications/module.container.js`) since HTTP requests
 // need to enqueue jobs, not just server.js — only the consumer-side
 // Worker is registered here.
 const notificationDelivery = registerNotificationDeliveryWorker({
   queue: services.notificationDeliveryQueue,
-  notificationDeliveryService: services.notificationDeliveryService,
+  emailOutboxService: services.emailOutboxService,
+});
+// TD-096: sends again what an outage of the provider or of Redis held up.
+const emailOutboxSweep = registerEmailOutboxSweepJob({
+  emailOutboxService: services.emailOutboxService,
+});
+// TD-090: personal data of people who never confirmed a registration, and
+// expired tokens, do not stay.
+const expiredDataCleanup = registerExpiredDataCleanupJob({
+  expiredDataCleanupService: services.expiredDataCleanupService,
 });
 // Phase 16: resolves LocalPaymentProvider's simulated `PROCESSING`
 // scenario a few seconds after creation — see
@@ -139,6 +150,10 @@ async function shutdown(signal) {
       pendingVendorSlaSweep.queue.close(),
       notificationDelivery.worker.close(),
       notificationDelivery.queue.close(),
+      emailOutboxSweep.worker.close(),
+      emailOutboxSweep.queue.close(),
+      expiredDataCleanup.worker.close(),
+      expiredDataCleanup.queue.close(),
       localProviderSettlement.worker.close(),
       localProviderSettlement.queue.close(),
       advertisementLifecycleSweep.worker.close(),

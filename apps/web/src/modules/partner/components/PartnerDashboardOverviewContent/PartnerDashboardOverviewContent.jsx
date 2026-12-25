@@ -51,6 +51,10 @@ import {
 import { toISODate } from '../../../listings/utils/reservationEstimate.js';
 import { AskAiButton } from '../../../ai/index.js';
 import { PartnerPayableBalanceCard } from '../../../payments/index.js';
+import {
+  usePartnerCapability,
+  PARTNER_CAPABILITIES,
+} from '../../../availability/index.js';
 
 const ACTIVE_BOOKING_STATUSES = ['PENDING_VENDOR', 'CONFIRMED'];
 const SECTION_LIMIT = 5;
@@ -89,6 +93,15 @@ export default function PartnerDashboardOverviewContent() {
   const { locale } = useParams();
   const navigate = useNavigate();
   const { activePartnerId, activePartner } = usePartnerContext();
+  // Phase 1.4 (D24): the payable balance is company finances (Owner only)
+  // and the listings panel links into listing administration (Owner and
+  // Managers) — neither is offered to a role the API would refuse.
+  const canViewFinances = usePartnerCapability(
+    PARTNER_CAPABILITIES.VIEW_FINANCES,
+  );
+  const canManageListings = usePartnerCapability(
+    PARTNER_CAPABILITIES.MANAGE_LISTINGS,
+  );
 
   const listingsQuery = useMyListingsQuery({ partnerId: activePartnerId });
   const bookingsQuery = usePartnerBookingsQuery({ partnerId: activePartnerId });
@@ -179,7 +192,9 @@ export default function PartnerDashboardOverviewContent() {
             />
           </Grid>
 
-          <PartnerPayableBalanceCard partnerId={activePartnerId} />
+          {canViewFinances && (
+            <PartnerPayableBalanceCard partnerId={activePartnerId} />
+          )}
 
           <Card as="div" padding="lg">
             <Stack gap="3">
@@ -216,68 +231,75 @@ export default function PartnerDashboardOverviewContent() {
             </Stack>
           </Card>
 
-          <Card as="div" padding="lg">
-            <Stack gap="3">
-              <Inline justify="space-between" align="center">
-                <h2 className={styles.panelHeading}>
-                  <ListChecks aria-hidden="true" focusable="false" />
-                  {t('partner.dashboard.listings.heading')}
-                </h2>
-                {listings.length > 0 && (
-                  <RouterLink href={`/${locale}/partner/listings`}>
-                    {t('partner.dashboard.listings.viewAll')}
-                  </RouterLink>
+          {canManageListings && (
+            <Card as="div" padding="lg">
+              <Stack gap="3">
+                <Inline justify="space-between" align="center">
+                  <h2 className={styles.panelHeading}>
+                    <ListChecks aria-hidden="true" focusable="false" />
+                    {t('partner.dashboard.listings.heading')}
+                  </h2>
+                  {listings.length > 0 && (
+                    <RouterLink href={`/${locale}/partner/listings`}>
+                      {t('partner.dashboard.listings.viewAll')}
+                    </RouterLink>
+                  )}
+                </Inline>
+                {isPending && <ListingRowListSkeleton />}
+                {!isPending && displayedListings.length === 0 && (
+                  <EmptyState
+                    title={t('partner.dashboard.listings.emptyTitle')}
+                    description={t(
+                      'partner.dashboard.listings.emptyDescription',
+                    )}
+                    actionLabel={t('partner.dashboard.listings.emptyAction')}
+                    onAction={() => navigate(`/${locale}/partner/listings/new`)}
+                  />
                 )}
-              </Inline>
-              {isPending && <ListingRowListSkeleton />}
-              {!isPending && displayedListings.length === 0 && (
-                <EmptyState
-                  title={t('partner.dashboard.listings.emptyTitle')}
-                  description={t('partner.dashboard.listings.emptyDescription')}
-                  actionLabel={t('partner.dashboard.listings.emptyAction')}
-                  onAction={() => navigate(`/${locale}/partner/listings/new`)}
-                />
-              )}
-              {!isPending && displayedListings.length > 0 && (
-                <Stack gap="3">
-                  {displayedListings.map((listing) => (
-                    <ListingTableRow
-                      key={listing.id}
-                      as={RouterLink}
-                      // Step L1: kept in sync with `PartnerListingsList
-                      // .jsx`'s own `onEdit` URL (explicit
-                      // `step=basicInfo`) for consistency, though
-                      // `ListingTableRow` doesn't currently accept
-                      // `as`/`href`/`interactive` at all (pre-existing,
-                      // unrelated to this step — this row isn't actually
-                      // rendered as a link today).
-                      href={`/${locale}/partner/listings/new?listingId=${listing.id}&step=basicInfo`}
-                      interactive
-                      title={listing.title ?? listing.slug}
-                      thumbnailUrl={listing.cover_image_url}
-                      typeBadge={
-                        <Badge
-                          variant="info"
-                          size="sm"
-                          label={t(`listings.type.${listing.listing_type}`, {
-                            defaultValue: listing.listing_type,
-                          })}
-                        />
-                      }
-                      statusBadge={
-                        <ListingStatusBadge status={listing.status} />
-                      }
-                      updatedAtLabel={t('partner.dashboard.listings.listedOn', {
-                        date: createDateFormatter(i18n.language, {
-                          dateStyle: 'medium',
-                        }).format(new Date(listing.created_at)),
-                      })}
-                    />
-                  ))}
-                </Stack>
-              )}
-            </Stack>
-          </Card>
+                {!isPending && displayedListings.length > 0 && (
+                  <Stack gap="3">
+                    {displayedListings.map((listing) => (
+                      <ListingTableRow
+                        key={listing.id}
+                        as={RouterLink}
+                        // Step L1: kept in sync with `PartnerListingsList
+                        // .jsx`'s own `onEdit` URL (explicit
+                        // `step=basicInfo`) for consistency, though
+                        // `ListingTableRow` doesn't currently accept
+                        // `as`/`href`/`interactive` at all (pre-existing,
+                        // unrelated to this step — this row isn't actually
+                        // rendered as a link today).
+                        href={`/${locale}/partner/listings/new?listingId=${listing.id}&step=basicInfo`}
+                        interactive
+                        title={listing.title ?? listing.slug}
+                        thumbnailUrl={listing.cover_image_url}
+                        typeBadge={
+                          <Badge
+                            variant="info"
+                            size="sm"
+                            label={t(`listings.type.${listing.listing_type}`, {
+                              defaultValue: listing.listing_type,
+                            })}
+                          />
+                        }
+                        statusBadge={
+                          <ListingStatusBadge status={listing.status} />
+                        }
+                        updatedAtLabel={t(
+                          'partner.dashboard.listings.listedOn',
+                          {
+                            date: createDateFormatter(i18n.language, {
+                              dateStyle: 'medium',
+                            }).format(new Date(listing.created_at)),
+                          },
+                        )}
+                      />
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            </Card>
+          )}
         </Stack>
       )}
     </Section>

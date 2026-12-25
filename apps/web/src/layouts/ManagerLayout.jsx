@@ -8,7 +8,9 @@
  * irrelevant Admin routes" applies equally to over-copying Partner's).
  *
  * Composed behind `RequireAuth` + `RequireManager` + `ManagerProvider`
- * (`routes/index.jsx`).
+ * (`routes/index.jsx`). Phase 1.5 (multi-company): the routed page is
+ * keyed by the active company id, so switching company remounts it and
+ * no page-local state (filters, open forms) carries over.
  */
 
 import { Outlet, useParams, useLocation } from 'react-router-dom';
@@ -19,6 +21,7 @@ import {
   ListChecks,
   CalendarCheck,
   BarChart3,
+  MessageCircle,
 } from 'lucide-react';
 import { Sidebar } from '@desavii/ui/components/navigation';
 import { Container } from '@desavii/ui/components/layout';
@@ -29,6 +32,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher/LanguageSwitcher.js
 import RouterLink from '../components/RouterLink.jsx';
 import { NotificationBell } from '../modules/notifications/index.js';
 import { MessagingBell } from '../modules/messaging/index.js';
+import { useManagerContext } from '../contexts/ManagerContext.jsx';
 import useNoIndex from '../seo/useNoIndex.js';
 import styles from './ManagerLayout.module.scss';
 
@@ -36,6 +40,7 @@ export default function ManagerLayout() {
   const { t } = useTranslation();
   const { locale } = useParams();
   const location = useLocation();
+  const { activeCompanyId } = useManagerContext();
   useNoIndex();
 
   const navItems = [
@@ -68,6 +73,14 @@ export default function ManagerLayout() {
       label: t('manager.nav.analytics'),
       href: `/${locale}/manager/analytics`,
       icon: <BarChart3 aria-hidden="true" focusable="false" />,
+    },
+    // Phase 1.4 (D24): customer communication is a Manager right; this is
+    // where "Message customer" on a booking opens the conversation.
+    {
+      id: 'messages',
+      label: t('manager.nav.messages'),
+      href: `/${locale}/manager/messages`,
+      icon: <MessageCircle aria-hidden="true" focusable="false" />,
     },
   ];
 
@@ -105,7 +118,7 @@ export default function ManagerLayout() {
           className={styles.sidebar}
         />
         <div className={styles.content}>
-          <Outlet />
+          <Outlet key={activeCompanyId} />
         </div>
       </Container>
     </AppLayout>

@@ -28,6 +28,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let pool;
 let vendor;
@@ -41,17 +43,15 @@ let menuId;
 let sectionId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
 async function registerAndApproveOtherPartner() {
   const email = `other-vendor-menu-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email,
-    password: 'OtherVendor!2024',
+    password: 'OtherVendor!Fixture2024',
     firstName: 'Other',
     lastName: 'Vendor',
   });
@@ -178,7 +178,7 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
       .post(`/api/v1/listings/${restaurantListingId}/menu`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ name: 'Dinner Menu' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("a genuinely distinct partner owner cannot create a menu on another partner's listing", async () => {
@@ -186,7 +186,7 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
       .post(`/api/v1/listings/${restaurantListingId}/menu`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`)
       .send({ name: 'Hacked Menu' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('creating a menu on a non-RESTAURANT listing is rejected', async () => {
@@ -253,7 +253,7 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
         priceAmount: 3500,
         priceCurrencyCode: 'AMD',
       });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a genuinely distinct partner owner cannot add an item, update the section, or delete either', async () => {
@@ -261,23 +261,23 @@ describe('Restaurant Menu (POST/GET/PATCH/DELETE)', () => {
       .post(`/api/v1/listings/menu/sections/${sectionId}/items`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`)
       .send({ title: 'Khinkali', priceAmount: 3500, priceCurrencyCode: 'AMD' });
-    expect(addItem.status).toBe(403);
+    expect(addItem.status).toBe(404);
 
     const updateSection = await request(app)
       .patch(`/api/v1/listings/menu/sections/${sectionId}`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`)
       .send({ title: 'Hacked Section' });
-    expect(updateSection.status).toBe(403);
+    expect(updateSection.status).toBe(404);
 
     const deleteSection = await request(app)
       .delete(`/api/v1/listings/menu/sections/${sectionId}`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`);
-    expect(deleteSection.status).toBe(403);
+    expect(deleteSection.status).toBe(404);
 
     const deleteMenu = await request(app)
       .delete(`/api/v1/listings/menu/${menuId}`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`);
-    expect(deleteMenu.status).toBe(403);
+    expect(deleteMenu.status).toBe(404);
   });
 
   test('an unknown currency code is rejected', async () => {
@@ -360,6 +360,20 @@ describe('Phase B5 — restaurant menu closure', () => {
   let hiddenId;
   let ownMediaId;
 
+  async function uploadPhoto(listingId) {
+    const res = await request(app)
+      .post(`/api/v1/listings/${listingId}/media`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .set('Content-Type', 'image/png')
+      .send(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      );
+    return res.body.data.id;
+  }
+
   beforeAll(async () => {
     const menu = await request(app)
       .post(`/api/v1/listings/${restaurantListingId}/menu`)
@@ -370,17 +384,7 @@ describe('Phase B5 — restaurant menu closure', () => {
       .set('Authorization', `Bearer ${vendor.accessToken}`)
       .send({ title: 'B5 Mains' });
     b5SectionId = section.body.data.id;
-    const media = await request(app)
-      .post(`/api/v1/listings/${restaurantListingId}/media`)
-      .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .set('Content-Type', 'image/png')
-      .send(
-        Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-          'base64',
-        ),
-      );
-    ownMediaId = media.body.data.id;
+    ownMediaId = await uploadPhoto(restaurantListingId);
     const add = (title, extra = {}) =>
       request(app)
         .post(`/api/v1/listings/menu/sections/${b5SectionId}/items`)
@@ -415,7 +419,7 @@ describe('Phase B5 — restaurant menu closure', () => {
     const rival = await request(app)
       .get(`/api/v1/listings/${restaurantListingId}/menu/manage`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`);
-    expect(rival.status).toBe(403);
+    expect(rival.status).toBe(404);
     const owner = await request(app)
       .get(`/api/v1/listings/${restaurantListingId}/menu/manage?locale=en`)
       .set('Authorization', `Bearer ${vendor.accessToken}`);
@@ -438,15 +442,11 @@ describe('Phase B5 — restaurant menu closure', () => {
   });
 
   test('another listing’s photo is refused (cross-listing / cross-tenant reference)', async () => {
-    const [[foreign]] = await pool.query(
-      `SELECT id FROM media WHERE mediable_type = 'listing' AND mediable_id <> ?
-         AND deleted_at IS NULL ORDER BY id LIMIT 1`,
-      [restaurantListingId],
-    );
+    const otherPhotoId = await uploadPhoto(hotelListingId);
     const res = await request(app)
       .patch(`/api/v1/listings/menu/items/${visibleId}`)
       .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({ mediaId: foreign.id });
+      .send({ mediaId: otherPhotoId });
     expect(res.status).toBe(422);
     expect(res.body.error.details.map((d) => d.issue)).toContain(
       'MEDIA_NOT_OWNED',
@@ -489,6 +489,6 @@ describe('Phase B5 — restaurant menu closure', () => {
       .put(`/api/v1/listings/menu/sections/${b5SectionId}/items/order`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`)
       .send({ orderedIds: [visibleId, hiddenId] });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });

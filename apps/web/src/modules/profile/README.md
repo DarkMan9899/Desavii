@@ -10,9 +10,11 @@ consume.
 — quick stats + recent/upcoming bookings, reusing the `bookings` module's
 own data layer), `/:locale/account/profile` (`ProfilePageContent` — avatar
 upload, personal info, language/currency preferences, all via `PATCH
-/users/:id` and `POST /users/:id/avatar`), and `/:locale/account/settings`
+/users/:id` and `POST /users/:id/avatar`; plus the shared
+`EmailVerificationNotice` while the address is unconfirmed), and `/:locale/account/settings`
 (`SettingsPageContent` — change password via `POST
-/users/:id/change-password`, plus an honest, non-interactive Danger Zone
+/users/:id/change-password`, two-factor authentication and active sessions
+(the `auth` module's panels, Phase 1.8), plus an honest, non-interactive Danger Zone
 since no self-service account-deletion endpoint exists). Bookings itself
 stays `bookings`-owned, per the cross-module reuse rule.
 

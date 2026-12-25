@@ -4,6 +4,8 @@
  * are always self-service (a customer's own holds), never an admin/
  * partner-management view, since `reservation_holds` has no
  * ownership-adjacent use case beyond "the customer currently checking out."
+ * Creating one is the first step of a booking, so it needs the same verified
+ * email address (Phase 1.8 closure).
  */
 
 import { Router } from 'express';
@@ -19,11 +21,12 @@ export default function createBookingHoldRoutes({
   guards,
 }) {
   const router = Router();
-  const { requireAuth } = guards;
+  const { requireAuth, requireVerifiedEmail } = guards;
 
   router.post(
     '/',
     requireAuth,
+    requireVerifiedEmail,
     validate(createHoldsSchema),
     bookingHoldController.create,
   );

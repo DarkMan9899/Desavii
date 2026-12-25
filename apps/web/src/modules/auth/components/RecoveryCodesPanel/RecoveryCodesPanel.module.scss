@@ -1,0 +1,17 @@
+// RecoveryCodesPanel — tokens only.
+
+@use 'tokens' as tokens;
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(tokens.$space-24 * 2, 1fr));
+  gap: tokens.$space-2 tokens.$space-4;
+  margin: 0;
+  padding: tokens.$space-4;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.$color-gray-100;
+  color: tokens.$color-gray-900;
+  font-size: tokens.$font-size-body;
+  line-height: tokens.$line-height-body;
+  list-style: none;
+}

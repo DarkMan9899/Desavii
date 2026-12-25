@@ -8,168 +8,127 @@ const NOTIFICATION = {
   categoryCode: 'BOOKING',
   payload: { bookingReference: 'BK-9' },
 };
+const EMAIL_ID = 40;
 
-function buildService(overrides = {}) {
-  const notificationRepository = {
-    findByIdUnscoped: jest.fn().mockResolvedValue(NOTIFICATION),
-    ...overrides.notificationRepository,
-  };
+function buildService({
+  notification = NOTIFICATION,
+  recipient = { id: 5, email: 'traveler@example.com', preferredLanguageId: 3 },
+  isEmailEnabled = true,
+  emailId = EMAIL_ID,
+  requestDelivery = jest.fn().mockResolvedValue(undefined),
+  bookingStatus = 'PENDING_VENDOR',
+} = {}) {
   const preferenceService = {
-    isChannelEnabled: jest.fn().mockResolvedValue(true),
-    ...overrides.preferenceService,
+    isChannelEnabled: jest.fn().mockResolvedValue(isEmailEnabled),
   };
-  const userService = {
-    findById: jest
-      .fn()
-      .mockResolvedValue({ id: 5, email: 'traveler@example.com' }),
-    ...overrides.userService,
+  const emailOutboxService = {
+    registerComposer: jest.fn(),
+    enqueue: jest.fn().mockResolvedValue(emailId),
   };
-  const emailAdapter = {
-    send: jest.fn().mockResolvedValue({ delivered: true, provider: 'console' }),
-    ...overrides.emailAdapter,
-  };
-  const enqueueDelivery = jest.fn().mockResolvedValue(undefined);
-  const emailDeliveryRepository = {
-    create: jest.fn().mockResolvedValue(undefined),
-    ...overrides.emailDeliveryRepository,
-  };
-  const resolveLanguageCode =
-    overrides.resolveLanguageCode ?? jest.fn().mockResolvedValue('en');
+  const resolveLanguageCode = jest.fn().mockResolvedValue('hy');
   const service = new NotificationDeliveryService({
-    notificationRepository,
+    notificationRepository: {
+      findByIdUnscoped: jest.fn().mockResolvedValue(notification),
+    },
     preferenceService,
-    userService,
-    emailAdapter,
-    enqueueDelivery,
-    emailDeliveryRepository,
+    userService: { findById: jest.fn().mockResolvedValue(recipient) },
+    emailOutboxService,
+    requestDelivery,
     resolveLanguageCode,
+    resolveBookingStatus: async () => bookingStatus,
   });
+  const [[kind, compose]] = emailOutboxService.registerComposer.mock.calls;
   return {
     service,
-    notificationRepository,
     preferenceService,
-    userService,
-    emailAdapter,
-    enqueueDelivery,
-    emailDeliveryRepository,
+    emailOutboxService,
+    requestDelivery,
     resolveLanguageCode,
+    kind,
+    compose,
   };
 }
 
 describe('NotificationDeliveryService', () => {
-  test('dispatch enqueues an EMAIL delivery job when the category has email enabled', async () => {
-    const { service, preferenceService, enqueueDelivery } = buildService();
-    await service.dispatch(NOTIFICATION);
-    expect(preferenceService.isChannelEnabled).toHaveBeenCalledWith(
+  test('stores the email in the language of the recipient, then asks for its delivery', async () => {
+    const setup = buildService();
+    await setup.service.dispatch(NOTIFICATION);
+    expect(setup.preferenceService.isChannelEnabled).toHaveBeenCalledWith(
       5,
       'BOOKING',
       'EMAIL',
     );
-    expect(enqueueDelivery).toHaveBeenCalledWith({
+    expect(setup.resolveLanguageCode).toHaveBeenCalledWith(3);
+    expect(setup.emailOutboxService.enqueue).toHaveBeenCalledWith({
+      kind: setup.kind,
+      userId: 5,
+      recipientEmail: 'traveler@example.com',
+      locale: 'hy',
       notificationId: 1,
-      channel: 'EMAIL',
     });
+    expect(setup.requestDelivery).toHaveBeenCalledWith(EMAIL_ID);
   });
 
-  test('dispatch does not enqueue anything when email is disabled for the category', async () => {
-    const { service, enqueueDelivery } = buildService({
-      preferenceService: {
-        isChannelEnabled: jest.fn().mockResolvedValue(false),
-      },
-    });
+  test.each([
+    ['email is switched off for the category', { isEmailEnabled: false }],
+    ['the recipient no longer exists', { recipient: null }],
+  ])('stores nothing when %s', async (_, options) => {
+    const { service, emailOutboxService, requestDelivery } =
+      buildService(options);
     await service.dispatch(NOTIFICATION);
-    expect(enqueueDelivery).not.toHaveBeenCalled();
+    expect(emailOutboxService.enqueue).not.toHaveBeenCalled();
+    expect(requestDelivery).not.toHaveBeenCalled();
   });
 
-  test('deliverViaChannel renders the template and sends via the email adapter', async () => {
-    const { service, emailAdapter, userService } = buildService();
-    const result = await service.deliverViaChannel(1, 'EMAIL');
-    expect(userService.findById).toHaveBeenCalledWith(5);
-    expect(emailAdapter.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: expect.any(String),
-        body: expect.any(String),
-      }),
-      'traveler@example.com',
-    );
-    expect(result).toEqual({ delivered: true, provider: 'console' });
+  test('does not ask again for an email that exists already', async () => {
+    const { service, requestDelivery } = buildService({ emailId: null });
+    await service.dispatch(NOTIFICATION);
+    expect(requestDelivery).not.toHaveBeenCalled();
   });
 
-  test('deliverViaChannel is a safe no-op when the notification no longer exists', async () => {
-    const { service, emailAdapter } = buildService({
-      notificationRepository: {
-        findByIdUnscoped: jest.fn().mockResolvedValue(null),
-      },
+  test('does not wait for the queue: with Redis down it never answers', async () => {
+    const { service } = buildService({
+      requestDelivery: jest.fn(() => new Promise(() => {})),
     });
-    const result = await service.deliverViaChannel(999, 'EMAIL');
-    expect(result).toBeNull();
-    expect(emailAdapter.send).not.toHaveBeenCalled();
+    await expect(service.dispatch(NOTIFICATION)).resolves.toBeUndefined();
   });
 
-  test('deliverViaChannel is a safe no-op when the recipient no longer exists', async () => {
-    const { service, emailAdapter } = buildService({
-      userService: { findById: jest.fn().mockResolvedValue(null) },
-    });
-    const result = await service.deliverViaChannel(1, 'EMAIL');
-    expect(result).toBeNull();
-    expect(emailAdapter.send).not.toHaveBeenCalled();
-  });
-
-  test('deliverViaChannel returns null for an unrecognized channel', async () => {
-    const { service, emailAdapter } = buildService();
-    const result = await service.deliverViaChannel(1, 'SMS');
-    expect(result).toBeNull();
-    expect(emailAdapter.send).not.toHaveBeenCalled();
-  });
-
-  test('(P0.3) deliverViaChannel resolves the recipient locale and renders the template in it', async () => {
-    const { service, resolveLanguageCode, emailAdapter } = buildService({
-      userService: {
-        findById: jest.fn().mockResolvedValue({
-          id: 5,
-          email: 'traveler@example.com',
-          preferredLanguageId: 3,
-        }),
-      },
-      resolveLanguageCode: jest.fn().mockResolvedValue('hy'),
-    });
-    await service.deliverViaChannel(1, 'EMAIL');
-    expect(resolveLanguageCode).toHaveBeenCalledWith(3);
-    expect(emailAdapter.send).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: 'Ամրագրումը հաստատվել է' }),
-      'traveler@example.com',
-    );
-  });
-
-  test('(P0.3) deliverViaChannel persists a SENT delivery record on success', async () => {
-    const { service, emailDeliveryRepository } = buildService();
-    await service.deliverViaChannel(1, 'EMAIL');
-    expect(emailDeliveryRepository.create).toHaveBeenCalledWith({
+  test('the text is made from the notification, in the stored language', async () => {
+    const { compose } = buildService();
+    const { subject, body } = await compose({
       notificationId: 1,
-      recipientEmail: 'traveler@example.com',
-      provider: 'console',
-      status: 'SENT',
-      errorMessage: null,
+      locale: 'hy',
     });
+    expect(subject).toBe('Ամրագրումը հաստատվել է');
+    expect(body).toContain('BK-9');
   });
 
-  test('(P0.3) deliverViaChannel persists a FAILED delivery record when the adapter reports failure', async () => {
-    const { service, emailDeliveryRepository } = buildService({
-      emailAdapter: {
-        send: jest.fn().mockResolvedValue({
-          delivered: false,
-          provider: 'resend',
-          error: 'Invalid recipient address',
-        }),
-      },
-    });
-    await service.deliverViaChannel(1, 'EMAIL');
-    expect(emailDeliveryRepository.create).toHaveBeenCalledWith({
-      notificationId: 1,
-      recipientEmail: 'traveler@example.com',
-      provider: 'resend',
-      status: 'FAILED',
-      errorMessage: 'Invalid recipient address',
-    });
+  test.each([
+    ['PENDING_VENDOR', true],
+    ['CONFIRMED', false],
+    ['REJECTED', false],
+    ['EXPIRED', false],
+    ['CANCELLED_BY_CUSTOMER', false],
+    [null, false],
+  ])(
+    '"awaiting confirmation" of a booking that is %s: sent is %s',
+    async (bookingStatus, isSent) => {
+      const { compose } = buildService({
+        bookingStatus,
+        notification: {
+          ...NOTIFICATION,
+          eventType: 'booking.requested',
+          resourceType: 'booking',
+          resourceId: 9,
+        },
+      });
+      const email = await compose({ notificationId: 1, locale: 'en' });
+      expect(email !== null).toBe(isSent);
+    },
+  );
+
+  test('there is no text once the notification is gone', async () => {
+    const { compose } = buildService({ notification: null });
+    expect(await compose({ notificationId: 1, locale: 'en' })).toBeNull();
   });
 });

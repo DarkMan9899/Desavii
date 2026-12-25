@@ -13,11 +13,12 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
 
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
 
 async function login(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill(VENDOR.email);
   await page.getByLabel(/^Password/).fill(VENDOR.password);
   await page.getByRole('button', { name: 'Log in' }).click();

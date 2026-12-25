@@ -1,9 +1,10 @@
 /**
  * Wraps `@playwright/test`'s `test` with an autouse fixture that flushes
- * the same two Redis-backed, IP/account-keyed counters `globalSetup.js`
+ * the same three Redis-backed, IP/account-keyed counters `globalSetup.js`
  * flushes once for the whole run — rate-limit buckets (`ratelimit:*`,
- * `sensitive` tier default 10/min) and login-attempt lockout counters
- * (`session:login_attempts:*`). A once-per-run flush isn't enough here:
+ * `sensitive` tier default 10/min), login-attempt lockout counters
+ * (`session:login_attempts:*`) and the emails sent per address and hour
+ * (`session:account_emails:*`). A once-per-run flush isn't enough here:
  * this suite has ~15 spec files that each log in at least once, all from
  * the same local IP, so the `sensitive` tier's budget is exhausted well
  * before the run finishes even with a single worker. Flushing before
@@ -43,6 +44,7 @@ export async function resetRateLimits() {
       await Promise.all([
         redis.keys('ratelimit:*'),
         redis.keys('session:login_attempts:*'),
+        redis.keys('session:account_emails:*'),
       ])
     ).flat();
     if (keys.length > 0) {

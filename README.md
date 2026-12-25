@@ -72,15 +72,23 @@ eye — actually installed, linted, tested, and built):
 - Husky pre-commit (lint-staged), commit-msg (commitlint), and pre-push
   (unit tests) hooks are installed and verified firing correctly
 
-### Known, tracked issue (not silently ignored)
+### Build tooling
 
-`npm audit` reports one critical and one high-severity finding, both in
-**development-only tooling** (Vite's dev server and Vitest's UI server —
-neither ships in the production build). The available fix requires a
-major-version bump (Vite 5→6+/8, Vitest 2→3+) which was deliberately
-**not** force-applied in this sprint, to avoid destabilizing a foundation
-that has just been verified working end-to-end over an unforced upgrade.
-This is tracked as a follow-up dependency-upgrade task, not ignored.
+Vite 8, Vitest 4 and Storybook 10.
+
+### Node.js
+
+Node 24 LTS, at least 24.24.0, on every machine that installs, builds or runs
+the project: developers, CI and servers. `.nvmrc` holds the exact version; CI
+reads it, and `package.json` (`engines`) and `apps/api/Dockerfile` name the
+same one. To move to a newer patch, change these three places together and run
+`npm install --package-lock-only`.
+
+On Windows: `nvm install 24.24.0`, then `nvm use 24.24.0`.
+
+The Vite, Vitest and Storybook advisories reported earlier are resolved by
+these versions. `npm audit` still lists findings in other packages; one of
+them, a moderate one in `glob`, comes with Storybook and never ships.
 
 ## Local Development Workflow
 

@@ -266,7 +266,10 @@ const ROLE_PERMISSIONS = {
   ADMIN: PERMISSIONS.map((permission) => permission.key).filter(
     (key) => key !== 'role.manage',
   ),
+  // D24 Moderator: company approval and moderation (`partner.verify` +
+  // `partner.moderate`, Phase 1.4 / TD-035), listing and review moderation.
   MODERATOR: [
+    'partner.verify',
     'listing.moderate',
     'review.moderate',
     'media.moderate',

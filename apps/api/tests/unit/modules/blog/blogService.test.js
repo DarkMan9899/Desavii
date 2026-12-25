@@ -92,6 +92,8 @@ function buildService(overrides = {}) {
     auditLogger,
     storageProvider,
     userService,
+    // A unit test never opens a database connection.
+    runInTransaction: (work) => work({}),
   });
   return {
     service,

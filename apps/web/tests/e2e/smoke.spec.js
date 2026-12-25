@@ -27,7 +27,7 @@ test('switching to an unsupported locale segment shows a 404 page', async ({
   page,
 }) => {
   await page.goto('/xx');
-  await expect(page.getByRole('heading', { level: 3 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
 test('each supported locale renders without error', async ({ page }) => {

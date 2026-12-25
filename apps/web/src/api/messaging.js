@@ -126,6 +126,20 @@ export function uploadMessageAttachment(conversationId, file) {
     .then((response) => response.data);
 }
 
+/**
+ * `GET /messaging/conversations/:id/attachments/:attachmentId` — the file
+ * itself, authorized per request (Phase 1.7, TD-077).
+ * @returns {Promise<Blob>}
+ */
+export function getMessageAttachment(conversationId, attachmentId) {
+  return apiClient
+    .get(
+      `/messaging/conversations/${conversationId}/attachments/${attachmentId}`,
+      { responseType: 'blob' },
+    )
+    .then((response) => response.data);
+}
+
 /** `POST /messaging/conversations/:id/typing` — fire-and-forget presence ping. */
 export function setTyping(conversationId) {
   return apiClient

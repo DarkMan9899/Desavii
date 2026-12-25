@@ -1,36 +1,38 @@
 /**
- * PartnerProvider — Phase 9 (Partner Dashboard). Defaults `activePartnerId`
- * to the first entry in `AuthContext.partnerships` (already sorted by
- * `display_name` server-side, `mysqlPartnerRepository.js`'s own query) and
- * exposes a setter for the rare multi-partnership case. Mounted inside
- * `RequirePartner` in `routes/index.jsx` — never at the app root, since it
- * has nothing meaningful to hold for a non-partner visitor.
+ * PartnerProvider: Phase 9 (Partner Dashboard), multi-company context
+ * since Phase 1.5. Holds which of the user's companies the Partner
+ * Workspace acts for. `partnerships` is `AuthContext.partnerships`
+ * (`GET /partners/mine`: every APPROVED company this user belongs to,
+ * sorted by `display_name` server-side). The active company comes from
+ * `useActiveCompany`: this tab's selection, else a still-authorized
+ * stored preference (refresh, new tab, direct link), else the first
+ * company. `setActivePartnerId` only accepts one of `partnerships`.
+ * Mounted inside `RequirePartner` in `routes/index.jsx`, never at the app
+ * root, since it has nothing meaningful to hold for a non-partner visitor.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import PartnerContext from '../contexts/PartnerContext.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import useActiveCompany from '../hooks/useActiveCompany.js';
 
 export default function PartnerProvider({ children }) {
-  const { partnerships } = useAuth();
-  const [activePartnerId, setActivePartnerId] = useState(
-    () => partnerships[0]?.partner_id ?? null,
-  );
-
-  const activePartner =
-    partnerships.find((p) => p.partner_id === activePartnerId) ??
-    partnerships[0] ??
-    null;
+  const { partnerships, user } = useAuth();
+  const { activeCompany, activeCompanyId, selectCompany } = useActiveCompany({
+    workspace: 'partner',
+    userId: user?.id,
+    companies: partnerships,
+  });
 
   const value = useMemo(
     () => ({
       partnerships,
-      activePartnerId: activePartner?.partner_id ?? null,
-      activePartner,
-      setActivePartnerId,
+      activePartnerId: activeCompanyId,
+      activePartner: activeCompany,
+      setActivePartnerId: selectCompany,
     }),
-    [partnerships, activePartner],
+    [partnerships, activeCompanyId, activeCompany, selectCompany],
   );
 
   return (

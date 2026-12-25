@@ -8,12 +8,22 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { registerByApi } from './accounts.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
+import {
+  createListingAwaitingReview,
+  deleteListing,
+  publishAsAdmin,
+} from './listingFixtures.js';
+import { createApprovedCompany } from './partnerFixtures.js';
 
 async function loginAsDevAdmin(page) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
 }
 
@@ -49,7 +59,7 @@ test.describe('Admin RBAC denial', () => {
   test('a CUSTOMER account visiting /admin directly sees the 403 page, not the dashboard', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -62,7 +72,7 @@ test.describe('Admin RBAC denial', () => {
   test('a CUSTOMER account visiting /admin/users directly sees the 403 page', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -95,12 +105,16 @@ test.describe('Admin User Management (Stage 11.1)', () => {
     await expect(page.getByText('Partner memberships')).toBeVisible();
   });
 
+  // An account of its own: a suspended one is signed out everywhere, which
+  // would break any other spec using it at that moment.
   test('suspending and reactivating a user updates the status badge live', async ({
     page,
+    request,
   }) => {
+    const { email } = await registerByApi(request, 'e2e-suspend');
     await loginAsDevAdmin(page);
     await page.goto('/en/admin/users');
-    await page.getByLabel('Search users').fill('vendor@travelhub.dev');
+    await page.getByLabel('Search users').fill(email);
     await page.keyboard.press('Enter');
     // Filtered to exactly one row, so the row's own "Suspend" button is
     // unique until the confirmation modal opens its own second one.
@@ -147,16 +161,14 @@ test.describe('Admin Partner Management (Stage 11.2)', () => {
 
   test('rejecting and re-approving verification, then suspending and restoring visibility, all update live', async ({
     page,
+    request,
   }) => {
+    const { name } = await createApprovedCompany(request, 'e2e-verification');
     await loginAsDevAdmin(page);
     await page.goto('/en/admin/partners');
-    await page
-      .getByLabel('Search partners')
-      .fill('Yerevan Boutique Hospitality');
+    await page.getByLabel('Search partners').fill(name);
     await page.keyboard.press('Enter');
-    await page
-      .getByRole('link', { name: 'Yerevan Boutique Hospitality' })
-      .click();
+    await page.getByRole('link', { name }).click();
     await expect(page).toHaveURL(/\/en\/admin\/partners\/\d+$/);
 
     await page.getByRole('button', { name: 'Reject' }).click();
@@ -181,15 +193,18 @@ test.describe('Admin Partner Management (Stage 11.2)', () => {
   });
 });
 
-// Serial: the approve/reject tests each deplete one filtered view's row
-// count, so they must not run concurrently against the same rows.
-// Demo-seeded listings (seedDemoMarketplace.js) are written directly with
-// moderation_status_id = APPROVED or REJECTED, never PENDING (only a
-// listing created through the real wizard starts PENDING) — so the
-// page's own PENDING-default filter is legitimately empty against demo
-// data; these tests select the APPROVED/REJECTED filters explicitly to
-// exercise real seeded rows.
-test.describe.serial('Admin Listing Moderation (Stage 11.3)', () => {
+// The queue opens on listings that wait for review, and a decision follows
+// from the listing's status (`listingModerationDecisions.js`): a waiting one
+// is approved or returned, a published one is rejected or flagged. The
+// decision tests act on listings of their own, never on a seeded row.
+test.describe('Admin Listing Moderation (Stage 11.3)', () => {
+  let listingId;
+
+  test.afterEach(async () => {
+    if (listingId) await deleteListing(listingId);
+    listingId = undefined;
+  });
+
   test('lists real seeded listings with title/partner/status/moderation columns', async ({
     page,
   }) => {
@@ -199,72 +214,61 @@ test.describe.serial('Admin Listing Moderation (Stage 11.3)', () => {
     await page.getByRole('link', { name: 'Listings', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/listings$/);
 
-    await page.getByRole('combobox', { name: 'Moderation' }).click();
-    await page.getByRole('option', { name: 'Approved' }).click();
-    await expect(page.getByRole('row').nth(1)).toBeVisible({
-      timeout: 10_000,
-    });
+    await page.getByRole('combobox', { name: 'Status', exact: true }).click();
+    await page.getByRole('option', { name: 'Published', exact: true }).click();
+    const firstListing = page.getByRole('row').nth(1);
+    await expect(firstListing.getByRole('link').first()).toBeVisible();
     await expect(
-      page.getByText('Approved', { exact: true }).first(),
+      firstListing.getByText('Published', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      firstListing.getByText('Approved', { exact: true }),
     ).toBeVisible();
   });
 
-  test('approving a rejected listing moves it out of the REJECTED filter', async ({
+  test('approving a listing that waits for review publishes it and takes it out of the queue', async ({
     page,
   }) => {
+    const title = `E2E Moderation Approve ${Date.now()}`;
+    listingId = await createListingAwaitingReview(title);
     await loginAsDevAdmin(page);
-    await page.goto('/en/admin/listings');
-    await page.getByRole('combobox', { name: 'Moderation' }).click();
-    await page.getByRole('option', { name: 'Rejected' }).click();
-    await expect(
-      page.getByRole('button', { name: 'Approve' }).first(),
-    ).toBeVisible({ timeout: 10_000 });
-    const rowCountBefore = await page.getByRole('row').count();
+    const keyword = encodeURIComponent(title);
+    await page.goto(`/en/admin/listings?keyword=${keyword}`);
+    const listing = page.getByRole('row').filter({ hasText: title });
 
-    await page
-      .getByRole('row')
-      .nth(1)
-      .getByRole('button', { name: 'Approve' })
-      .click();
+    await listing.getByRole('button', { name: 'Approve' }).click();
     await page.getByRole('button', { name: 'Approve' }).last().click();
     await expect(page.getByText('Listing approved.')).toBeVisible();
-    await expect(page.getByRole('row')).toHaveCount(rowCountBefore - 1, {
-      timeout: 10_000,
-    });
+    await expect(listing).toHaveCount(0);
+
+    await page.goto(`/en/admin/listings?status=PUBLISHED&keyword=${keyword}`);
+    await expect(listing.getByText('Approved', { exact: true })).toBeVisible();
   });
 
-  test('rejecting an approved listing with notes moves it out of the APPROVED filter', async ({
+  test('rejecting a published listing needs a reason and unpublishes it', async ({
     page,
+    request,
   }) => {
+    const title = `E2E Moderation Reject ${Date.now()}`;
+    listingId = await createListingAwaitingReview(title);
+    await publishAsAdmin(request, listingId);
     await loginAsDevAdmin(page);
-    await page.goto('/en/admin/listings');
-    await page.getByRole('combobox', { name: 'Moderation' }).click();
-    await page.getByRole('option', { name: 'Approved' }).click();
-    await expect(
-      page.getByRole('button', { name: 'Reject' }).first(),
-    ).toBeVisible({ timeout: 10_000 });
-    // The APPROVED filter has 70 real demo rows (more than one page), so
-    // rejecting one backfills the vacancy from page 2 — the visible row
-    // *count* stays at the page size. Assert by the specific row's title
-    // disappearing instead of a count delta.
-    const rejectedTitle = await page
-      .getByRole('row')
-      .nth(1)
-      .locator('td')
-      .first()
-      .textContent();
+    const keyword = encodeURIComponent(title);
+    await page.goto(`/en/admin/listings?status=PUBLISHED&keyword=${keyword}`);
+    const listing = page.getByRole('row').filter({ hasText: title });
 
-    await page
-      .getByRole('row')
-      .nth(1)
-      .getByRole('button', { name: 'Reject' })
-      .click();
-    await page.getByLabel('Notes (optional)').fill('Missing required photos.');
-    await page.getByRole('button', { name: 'Reject' }).last().click();
+    await listing.getByRole('button', { name: 'Reject' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Reject' }).click();
+    await expect(dialog.getByText('A reason is required.')).toBeVisible();
+
+    await dialog.getByLabel('Reason').fill('Missing required photos.');
+    await dialog.getByRole('button', { name: 'Reject' }).click();
     await expect(page.getByText('Listing rejected.')).toBeVisible();
-    await expect(
-      page.getByRole('cell', { name: rejectedTitle, exact: true }),
-    ).toHaveCount(0, { timeout: 10_000 });
+    await expect(listing).toHaveCount(0);
+
+    await page.goto(`/en/admin/listings?status=UNPUBLISHED&keyword=${keyword}`);
+    await expect(listing.getByText('Rejected', { exact: true })).toBeVisible();
   });
 });
 
@@ -412,7 +416,7 @@ test.describe.serial('Admin Marketplace Configuration (Stage 11.5)', () => {
   test('a MODERATOR (no marketplace.configure) sees the data but cannot write', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/partner'));
     await page.getByLabel('Email').fill('vendor@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevVendor!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -536,7 +540,7 @@ test.describe('Admin Audit Logs (Stage 11.7)', () => {
   test('a CUSTOMER account visiting /admin/audit-logs directly sees the 403 page', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -573,7 +577,7 @@ test.describe('Admin System Health (Stage 11.8)', () => {
   test('a CUSTOMER account visiting /admin/system-health directly sees the 403 page', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -645,7 +649,7 @@ test.describe('Admin Settings (Stage 11.9)', () => {
   test('a CUSTOMER account visiting /admin/settings directly sees the 403 page', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('customer@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevCustomer!2024');
     await page.getByRole('button', { name: 'Log in' }).click();

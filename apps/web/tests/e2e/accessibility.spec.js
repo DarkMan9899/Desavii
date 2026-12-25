@@ -15,6 +15,8 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, request as playwrightRequest } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { passSecondFactor } from './secondFactor.js';
 
 // Every `packages/ui` overlay/transition (EmptyState, Drawer, Modal, ...)
 // implements `reduced-motion-safe` (tokens/_motion.scss), which collapses
@@ -127,7 +129,7 @@ test('Listing detail page has no serious/critical accessibility violations', asy
 test('Partner dashboard has no serious/critical accessibility violations', async ({
   page,
 }) => {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/partner'));
   await page.getByLabel('Email').fill('partner.hotels@example.com');
   await page.getByLabel(/^Password/).fill('DemoPass!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -142,10 +144,11 @@ test('Partner dashboard has no serious/critical accessibility violations', async
 test('Admin dashboard has no serious/critical accessibility violations', async ({
   page,
 }) => {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo('/en/admin'));
   await page.getByLabel('Email').fill('admin@travelhub.dev');
   await page.getByLabel(/^Password/).fill('DevAdmin!2024');
   await page.getByRole('button', { name: 'Log in' }).click();
+  await passSecondFactor(page);
   await expect(page).toHaveURL(/\/en\/admin$/);
   const violations = await seriousOrCriticalViolations(page);
   expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
@@ -157,10 +160,11 @@ test('Admin dashboard has no serious/critical accessibility violations', async (
 // token rotation), so this stays `.serial` for the identical reason.
 test.describe.serial('Admin Sprint 2 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 
@@ -217,10 +221,11 @@ test.describe.serial('Admin Sprint 2 pages', () => {
 
 test.describe.serial('Admin Sprint 3 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 
@@ -244,7 +249,7 @@ test.describe.serial('Admin Sprint 3 pages', () => {
     // demo listing — not relying on queue order, same reasoning as the
     // Sprint 2 keyword-filtered detail tests above.
     await page.goto(
-      '/en/admin/listings?moderationStatus=&keyword=Ararat+Valley+Fleet',
+      '/en/admin/listings?status=PUBLISHED&keyword=Ararat+Valley+Fleet',
     );
     await page.getByRole('link', { name: 'Ararat Valley Fleet' }).click();
     await expect(page).toHaveURL(/\/en\/admin\/listings\/\d+$/);
@@ -257,7 +262,7 @@ test.describe.serial('Admin Sprint 3 pages', () => {
   }) => {
     await loginAsAdmin(page);
     await page.goto(
-      '/en/admin/listings?moderationStatus=&keyword=Ararat+Valley+Fleet',
+      '/en/admin/listings?status=PUBLISHED&keyword=Ararat+Valley+Fleet',
     );
     await page.getByRole('link', { name: 'Ararat Valley Fleet' }).click();
     await expect(page).toHaveURL(/\/en\/admin\/listings\/\d+$/);
@@ -273,10 +278,11 @@ test.describe.serial('Admin Sprint 3 pages', () => {
 
 test.describe.serial('Admin Sprint 4 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 
@@ -335,10 +341,11 @@ test.describe.serial('Admin Sprint 4 pages', () => {
 // concurrent-login race as the other `Admin Sprint N pages` blocks.
 test.describe.serial('Admin Sprint 5 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 
@@ -397,7 +404,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('Notifications page has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -414,7 +421,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('Notification bell dropdown has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -429,7 +436,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('Messaging page (chat window) has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -458,7 +465,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('Messaging bell dropdown has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -478,7 +485,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('AI Trip Planner page has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -496,7 +503,7 @@ test.describe.serial('Customer account pages (same shared account)', () => {
   test('AI Assistant drawer has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -525,7 +532,7 @@ test.describe.serial('Payments accessibility', () => {
   test('My payments page has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -543,7 +550,7 @@ test.describe.serial('Payments accessibility', () => {
   test('A booking detail page with an active payment has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/account'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -566,10 +573,11 @@ test.describe.serial('Payments accessibility', () => {
   test('Admin payments list and payment detail page have no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
 
     await page.getByRole('link', { name: 'Payments', exact: true }).click();
@@ -603,10 +611,11 @@ test.describe.serial('Payments accessibility', () => {
 // (list, and the per-locale editor with its locale-status badges).
 test.describe.serial('Admin Sprint 6 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 
@@ -712,7 +721,7 @@ test.describe('Phase 18 accessibility', () => {
     page,
   }) => {
     const tourId = await resolveListingId(PHASE_18_FLAGSHIP_SLUGS.tour);
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/partner'));
     await page.getByLabel('Email').fill('vendor@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevVendor!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
@@ -828,10 +837,11 @@ test.describe('Phase 18 accessibility', () => {
 // pages` block in this file documents, so this stays `.serial` too.
 test.describe.serial('Admin Sprint 7 pages', () => {
   async function loginAsAdmin(page) {
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill('admin@travelhub.dev');
     await page.getByLabel(/^Password/).fill('DevAdmin!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
   }
 

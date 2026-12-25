@@ -501,6 +501,88 @@ describe('Fresh migration from an empty database (Sprint 5 Quality Gate #4)', ()
     }
     await up(undefined, { databaseName: MIGRATION_CHECK_DATABASE });
   });
+
+  // Phase 01: devices signed in before 0060 keep their session, counted
+  // from the real sign-in and not from the latest token renewal. The
+  // migration may run twice, so its own file is applied again here.
+  test('migration 0060 carries signed-in devices over from their real sign-in', async () => {
+    const connection = await mysql.createConnection({
+      host: config.database.host,
+      port: config.database.port,
+      database: MIGRATION_CHECK_DATABASE,
+      user: config.database.user,
+      password: config.database.password,
+      multipleStatements: true,
+      dateStrings: true,
+    });
+    const token = (family, tag, createdAt, expiresAt, revokedAt = null) => [
+      1,
+      family,
+      tag.padEnd(64, '0'),
+      revokedAt,
+      expiresAt,
+      createdAt,
+    ];
+    try {
+      await connection.query('SET FOREIGN_KEY_CHECKS = 0');
+      await connection.query(
+        `INSERT INTO refresh_tokens (user_id, family_id, token_hash, revoked_at, expires_at, created_at) VALUES ?`,
+        [
+          [
+            token(
+              'renewed',
+              'a1',
+              '2026-11-01 10:00:00',
+              '2026-12-01 10:00:00',
+              '2026-11-20 10:00:00',
+            ),
+            token(
+              'renewed',
+              'a2',
+              '2026-11-20 10:00:00',
+              '2026-12-20 10:00:00',
+            ),
+            token('fresh', 'b1', '2026-11-25 10:00:00', '2026-12-25 10:00:00'),
+            token(
+              'signed-out',
+              'c1',
+              '2026-11-25 10:00:00',
+              '2026-12-25 10:00:00',
+              '2026-11-26 10:00:00',
+            ),
+          ],
+        ],
+      );
+      await connection.query(
+        readFileSync(
+          path.join(MIGRATIONS_DIR, '0060_two_factor_and_sessions.up.sql'),
+          'utf8',
+        ),
+      );
+
+      const [sessions] = await connection.query(
+        'SELECT id, created_at, last_used_at, expires_at FROM user_sessions ORDER BY id',
+      );
+      expect(sessions).toEqual([
+        {
+          id: 'fresh',
+          created_at: '2026-11-25 10:00:00.000',
+          last_used_at: '2026-11-25 10:00:00.000',
+          expires_at: '2026-12-25 10:00:00.000',
+        },
+        {
+          id: 'renewed',
+          created_at: '2026-11-01 10:00:00.000',
+          last_used_at: '2026-11-20 10:00:00.000',
+          expires_at: '2026-12-01 10:00:00.000',
+        },
+      ]);
+    } finally {
+      await connection.query('DELETE FROM user_sessions');
+      await connection.query('DELETE FROM refresh_tokens');
+      await connection.end();
+    }
+  });
 });
 
 /**

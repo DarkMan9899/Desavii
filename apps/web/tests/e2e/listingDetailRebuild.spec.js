@@ -21,10 +21,11 @@ import {
   resetRateLimits,
   request as playwrightRequest,
 } from './fixtures.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const YEREVAN_CITY_ID = 1;
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -38,11 +39,6 @@ const createdListingIds = [];
 
 async function apiContext() {
   return playwrightRequest.newContext({ baseURL: API_BASE });
-}
-
-async function token(ctx, account) {
-  const res = await ctx.post('auth/login', { data: account });
-  return (await res.json()).data.access_token;
 }
 
 async function send(ctx, method, url, bearer, data, contentType) {
@@ -82,7 +78,7 @@ async function createListing({
 }) {
   await resetRateLimits();
   const ctx = await apiContext();
-  const vendor = await token(ctx, VENDOR);
+  const vendor = await apiAccessToken(VENDOR);
   const categoryId = await categoryIdBySlug(ctx, categorySlug);
   const metadata = (
     await (
@@ -128,7 +124,7 @@ async function createListing({
 
   let { slug } = await send(ctx, 'get', `listings/${id}`, vendor);
   if (publish) {
-    const admin = await token(ctx, ADMIN);
+    const admin = await apiAccessToken(ADMIN);
     ({ slug } = await send(ctx, 'post', `listings/${id}/publish`, admin, {
       publicationPeriodDays: 30,
     }));
@@ -191,7 +187,7 @@ async function seriousOrCriticalViolations(page) {
 test.afterAll(async () => {
   await resetRateLimits();
   const ctx = await apiContext();
-  const vendor = await token(ctx, VENDOR);
+  const vendor = await apiAccessToken(VENDOR);
   await Promise.all(
     createdListingIds.map((id) =>
       send(ctx, 'delete', `listings/${id}`, vendor),
@@ -303,10 +299,11 @@ test.describe('Listing Detail — admin edit', () => {
   }) => {
     const { id } = await createListing({ ...TOUR, publish: false });
 
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill(ADMIN.email);
     await page.getByLabel(/^Password/).fill(ADMIN.password);
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
 
     await page.goto(`/en/admin/listings/${id}`);
@@ -329,7 +326,7 @@ test.describe('Listing Detail — admin edit', () => {
 
     await resetRateLimits();
     const ctx = await apiContext();
-    const admin = await token(ctx, ADMIN);
+    const admin = await apiAccessToken(ADMIN);
     const { slug } = await send(ctx, 'post', `listings/${id}/publish`, admin, {
       publicationPeriodDays: 30,
     });
@@ -345,10 +342,11 @@ test.describe('Listing Detail — admin edit', () => {
   }) => {
     const { id } = await createListing({ ...TOUR });
 
-    await page.goto('/en/auth/login');
+    await page.goto(loginPageReturningTo('/en/admin'));
     await page.getByLabel('Email').fill(ADMIN.email);
     await page.getByLabel(/^Password/).fill(ADMIN.password);
     await page.getByRole('button', { name: 'Log in' }).click();
+    await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
 
     await page.goto(`/en/admin/listings/${id}`);

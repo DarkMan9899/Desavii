@@ -19,6 +19,8 @@ import { getMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js'
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { sweepScheduledPublish } from '../../../src/modules/blog/jobs/scheduledPublishSweep.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
@@ -26,9 +28,7 @@ let marketing;
 let marketingUserId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -37,7 +37,7 @@ async function registerFreshUser(label) {
     .toString(36)
     .slice(2, 8)}@example.test`;
   const password = 'Sprint-H-Test-Pass1!';
-  const res = await request(app).post('/api/v1/auth/register').send({
+  const res = await registerAccount(app, {
     email,
     password,
     firstName: 'Sprint H',

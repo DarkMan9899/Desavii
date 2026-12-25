@@ -83,6 +83,7 @@ export default function BasicInfoStep({
   listingId = null,
   categoryId = null,
   partnerships,
+  defaultPartnerId = null,
   initialTranslations = [],
   authoringLocale,
   onAuthoringLocaleChange,
@@ -124,7 +125,13 @@ export default function BasicInfoStep({
     formState: { errors },
   } = useForm({
     defaultValues: {
-      partnerId: partnerships[0]?.partner_id ?? null,
+      // Phase 1.5: a new listing belongs to the workspace's active company
+      // unless the user picks another; never silently the first one.
+      partnerId: partnerships.some(
+        (partnership) => partnership.partner_id === defaultPartnerId,
+      )
+        ? defaultPartnerId
+        : (partnerships[0]?.partner_id ?? null),
     },
   });
 
@@ -444,6 +451,7 @@ BasicInfoStep.propTypes = {
   listingId: PropTypes.number,
   categoryId: PropTypes.number,
   partnerships: PropTypes.arrayOf(partnershipShape).isRequired,
+  defaultPartnerId: PropTypes.number,
   initialTranslations: PropTypes.arrayOf(translationShape),
   authoringLocale: PropTypes.oneOf(SUPPORTED_LOCALES).isRequired,
   onAuthoringLocaleChange: PropTypes.func.isRequired,

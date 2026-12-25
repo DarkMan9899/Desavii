@@ -33,6 +33,7 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -60,9 +61,7 @@ function ensure(res, status) {
 }
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -411,7 +410,7 @@ describe('category integrity', () => {
       .patch(`/api/v1/listings/${id}`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ location: { cityId: cityIds.yerevan, ...POINT } });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 

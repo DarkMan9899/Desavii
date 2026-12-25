@@ -21,6 +21,8 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { YEREVAN_CITY_ID } from '../helpers/seededCities.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const ONE_PX_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -37,9 +39,7 @@ let listingId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -178,9 +178,9 @@ beforeAll(async () => {
 
   // No dev account is seeded with MODERATOR — assign it directly to a
   // throwaway registered user, same pattern Stage 11.2's test uses.
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'listing.moderator@example.com',
-    password: 'ListingModerator!2024',
+    password: 'ListingModerator!Fixture2024',
     firstName: 'Listing',
     lastName: 'Moderator',
   });
@@ -191,7 +191,7 @@ beforeAll(async () => {
   );
   moderator = await login(
     'listing.moderator@example.com',
-    'ListingModerator!2024',
+    'ListingModerator!Fixture2024',
   );
 }, 60_000);
 
@@ -709,9 +709,9 @@ describe('POST /listings/:id/renew as Admin (Step B8 §22)', () => {
     expect(res.status).toBe(422);
   });
 
-  test('a CUSTOMER is rejected with 403', async () => {
+  test('a CUSTOMER is rejected with 404', async () => {
     const id = await createActiveListing({ periodDays: 30 });
     const res = await renew(id, 30, customer.accessToken);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });

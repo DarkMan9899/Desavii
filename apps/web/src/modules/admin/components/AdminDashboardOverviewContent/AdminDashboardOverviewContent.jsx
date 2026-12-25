@@ -19,14 +19,6 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import PropTypes from 'prop-types';
-import {
-  CircleCheck,
-  UserCheck,
-  ListChecks,
-  CalendarClock,
-} from 'lucide-react';
 import { Section, Stack, Grid, Inline } from '@desavii/ui/components/layout';
 import { StatCard, Chart } from '@desavii/ui/components/dashboard';
 import { Card } from '@desavii/ui/components/primitives';
@@ -38,8 +30,8 @@ import {
 import { createDateFormatter } from '@desavii/ui/utils/dateFormat';
 import { createNumberFormatter } from '@desavii/ui/utils/numberFormat';
 import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
 import { useAdminDashboardQuery } from '../../queries/useAdminDashboardQuery.js';
+import AdminAttentionPanel from './AdminAttentionPanel.jsx';
 import styles from './AdminDashboardOverviewContent.module.scss';
 
 function formatAmount(locale, total) {
@@ -56,42 +48,8 @@ function humanizeAction(action) {
   return `${scope.replace(/_/g, ' ')}: ${verb}`;
 }
 
-function AttentionTile({ href, icon, count = undefined, label, isLoading }) {
-  const isZero = !isLoading && (count ?? 0) === 0;
-  return (
-    <Card
-      as={RouterLink}
-      href={href}
-      padding="md"
-      interactive
-      className={[styles.attentionTile, isZero && styles['attentionTile--zero']]
-        .filter(Boolean)
-        .join(' ')}
-    >
-      <span className={styles.attentionIcon}>{icon}</span>
-      <span>
-        {isLoading ? (
-          <Skeleton variant="text" width="40%" />
-        ) : (
-          <p className={styles.attentionValue}>{count}</p>
-        )}
-        <p className={styles.attentionLabel}>{label}</p>
-      </span>
-    </Card>
-  );
-}
-
-AttentionTile.propTypes = {
-  href: PropTypes.string.isRequired,
-  icon: PropTypes.node.isRequired,
-  count: PropTypes.number,
-  label: PropTypes.string.isRequired,
-  isLoading: PropTypes.bool.isRequired,
-};
-
 export default function AdminDashboardOverviewContent() {
   const { t, i18n } = useTranslation();
-  const { locale } = useParams();
   const { data, isPending, isError, refetch } = useAdminDashboardQuery();
 
   if (isError) {
@@ -112,51 +70,16 @@ export default function AdminDashboardOverviewContent() {
   const bookingValueByCurrency = data?.booking_value_by_currency ?? [];
   const bookingsByDay = data?.bookings_by_day ?? [];
   const recentActivity = data?.recent_activity ?? [];
-  const totalPending =
-    (pendingActions?.pending_partners ?? 0) +
-    (pendingActions?.pending_listings ?? 0) +
-    (pendingActions?.pending_bookings ?? 0);
 
   return (
     <Section spacing="default">
       <PageHeader title={t('admin.dashboard.heading')} />
 
       <Stack gap="8">
-        <Stack gap="3">
-          <h2 className={styles.sectionHeading}>
-            {t('admin.dashboard.pendingActions.heading')}
-          </h2>
-          {!isPending && totalPending === 0 ? (
-            <p className={styles.allClear}>
-              <CircleCheck aria-hidden="true" focusable="false" />
-              {t('admin.dashboard.pendingActions.allClear')}
-            </p>
-          ) : (
-            <div className={styles.attentionGrid}>
-              <AttentionTile
-                href={`/${locale}/admin/partners?verificationStatus=PENDING`}
-                icon={<UserCheck aria-hidden="true" focusable="false" />}
-                count={pendingActions?.pending_partners}
-                label={t('admin.dashboard.pendingActions.partners')}
-                isLoading={isPending}
-              />
-              <AttentionTile
-                href={`/${locale}/admin/listings`}
-                icon={<ListChecks aria-hidden="true" focusable="false" />}
-                count={pendingActions?.pending_listings}
-                label={t('admin.dashboard.pendingActions.listings')}
-                isLoading={isPending}
-              />
-              <AttentionTile
-                href={`/${locale}/admin/bookings?status=PENDING_VENDOR`}
-                icon={<CalendarClock aria-hidden="true" focusable="false" />}
-                count={pendingActions?.pending_bookings}
-                label={t('admin.dashboard.pendingActions.bookings')}
-                isLoading={isPending}
-              />
-            </div>
-          )}
-        </Stack>
+        <AdminAttentionPanel
+          pendingActions={pendingActions}
+          isPending={isPending}
+        />
 
         <Grid columns={3} gap="4">
           <StatCard

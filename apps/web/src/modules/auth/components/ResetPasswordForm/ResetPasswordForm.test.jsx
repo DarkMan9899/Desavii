@@ -53,9 +53,7 @@ describe('ResetPasswordForm (apps/web/src/modules/auth)', () => {
       screen.getByLabelText(/Հաստատեք նոր գաղտնաբառը/),
       'Different!2024',
     );
-    await user.click(
-      screen.getByRole('button', { name: 'Վերականգնել գաղտնաբառը' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Փոխել գաղտնաբառը' }));
 
     expect(
       screen.getByText('Գաղտնաբառերը չեն համընկնում։'),
@@ -81,9 +79,7 @@ describe('ResetPasswordForm (apps/web/src/modules/auth)', () => {
       screen.getByLabelText(/Հաստատեք նոր գաղտնաբառը/),
       'NewStrongPass!2024',
     );
-    await user.click(
-      screen.getByRole('button', { name: 'Վերականգնել գաղտնաբառը' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Փոխել գաղտնաբառը' }));
 
     expect(mutateAsync).toHaveBeenCalledWith({
       token: 'the-real-token-value',

@@ -23,6 +23,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let admin;
 let customer;
@@ -30,9 +32,7 @@ let moderator;
 let pool;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -51,9 +51,9 @@ beforeAll(async () => {
     DEV_CREDENTIALS.customer.password,
   );
 
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email: 'settings.moderator@example.com',
-    password: 'SettingsModerator!2024',
+    password: 'SettingsModerator!Fixture2024',
     firstName: 'Settings',
     lastName: 'Moderator',
   });
@@ -64,7 +64,7 @@ beforeAll(async () => {
   );
   moderator = await login(
     'settings.moderator@example.com',
-    'SettingsModerator!2024',
+    'SettingsModerator!Fixture2024',
   );
 }, 60_000);
 

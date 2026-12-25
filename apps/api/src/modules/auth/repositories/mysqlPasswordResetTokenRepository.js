@@ -66,11 +66,13 @@ export class MySqlPasswordResetTokenRepository {
     return toDomain(rows[0]);
   }
 
-  async markUsed(id, connection = this.#pool) {
-    await connection.query(
-      'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP(3) WHERE id = ?',
+  /** @returns {Promise<boolean>} `false` when another request used it first */
+  async consume(id, connection = this.#pool) {
+    const [result] = await connection.query(
+      'UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP(3) WHERE id = ? AND used_at IS NULL',
       [id],
     );
+    return result.affectedRows === 1;
   }
 
   /**

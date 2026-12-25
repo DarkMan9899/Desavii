@@ -19,6 +19,7 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
 
 let pool;
 let vendor;
@@ -28,9 +29,7 @@ let partnerId;
 let languageId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
@@ -138,7 +137,7 @@ describe('Inventory connections + sync', () => {
       .post(`/api/v1/inventory-connections/${connection.id}/sync`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({});
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("syncAllActiveConnections (the scheduled reconciliation sweep's entry point) syncs every active connection and skips disconnected ones", async () => {

@@ -7,6 +7,7 @@
  * belonging to multiple partner organizations, Sprint 5 §5).
  */
 
+import { readFile } from 'node:fs/promises';
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import { up } from '../../../src/infrastructure/database/migrate.js';
 import { seedAll } from '../../../src/infrastructure/database/seeds/index.js';
@@ -14,6 +15,9 @@ import {
   getMysqlPool,
   closeMysqlPool,
 } from '../../../src/infrastructure/database/mysqlPool.js';
+
+const MODERATOR_APPROVAL_MIGRATION =
+  '../../../src/infrastructure/database/migrations/0063_moderator_company_approval';
 
 let pool;
 
@@ -55,6 +59,8 @@ describe('Global RBAC (role_user / permission_role)', () => {
     expect(keys).toContain('listing.moderate');
   });
 
+  // Phase 1.4 (D24 / TD-035): company approval is a Moderator right, so
+  // `partner.verify` joins the moderation subset — and nothing else does.
   test('MODERATOR is limited to a moderation-focused subset', async () => {
     const keys = await permissionKeysForRole('MODERATOR');
     expect(keys.sort()).toEqual(
@@ -63,12 +69,49 @@ describe('Global RBAC (role_user / permission_role)', () => {
         'media.moderate',
         'messaging.moderate',
         'partner.moderate',
+        'partner.verify',
         'promotion.approve',
         'review.moderate',
       ].sort(),
     );
     expect(keys).not.toContain('role.manage');
     expect(keys).not.toContain('user.suspend');
+    expect(keys).not.toContain('settings.manage');
+    expect(keys).not.toContain('booking.view_all');
+    expect(keys).not.toContain('payment.view');
+  });
+
+  test('a database that already holds data gets company approval from migration 0063, and nothing else', async () => {
+    const run = async (direction) =>
+      pool.query(
+        await readFile(
+          new URL(
+            `${MODERATOR_APPROVAL_MIGRATION}.${direction}.sql`,
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      );
+    const everyRight = async () => {
+      const [rows] = await pool.query(
+        `SELECT r.code, p.\`key\`
+           FROM permission_role pr
+           JOIN roles r ON r.id = pr.role_id
+           JOIN permissions p ON p.id = pr.permission_id
+          ORDER BY r.code, p.\`key\``,
+      );
+      return rows.map((row) => `${row.code} ${row.key}`);
+    };
+    const approved = await everyRight();
+
+    await run('down');
+    expect(await everyRight()).toEqual(
+      approved.filter((right) => right !== 'MODERATOR partner.verify'),
+    );
+
+    await run('up');
+    await run('up');
+    expect(await everyRight()).toEqual(approved);
   });
 
   test('CUSTOMER has zero RBAC permissions (ownership checks apply instead)', async () => {

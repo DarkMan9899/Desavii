@@ -10,13 +10,11 @@
  * exactly the "promote to `ui/` once a second consumer needs the same
  * pattern" case the previous version's own doc comment called out
  * (`Header`'s new nav dropdowns were the first consumer). Also adds the
- * workspace-aware entry this phase requires: a user who belongs to at
- * least one partner org (`partnerships.length > 0`) sees a "Workspace"
- * section with Customer Account / Partner Dashboard links, the current
- * one marked `aria-current`; picking one persists the choice via
- * `setLastWorkspace` so `LoginForm`'s next redirect remembers it. A
- * plain customer (no partnerships) sees no such section — nothing to
- * switch between.
+ * workspace-aware entry this phase requires. Phase 1.6 generalises it into
+ * `WorkspaceMenuSection`: every workspace the person may open (Customer,
+ * Partner, Manager, Admin, Marketing — the route guards' own rules), the
+ * one the current page belongs to marked `aria-current`. A single-workspace
+ * account sees no such section — nothing to switch between.
  *
  * Role-aware "My account": it opens the signed-in person's primary
  * workspace — `resolveHomePath`, the same decision the login redirect
@@ -30,19 +28,17 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, Avatar } from '@desavii/ui/components/primitives';
 import { Popover } from '@desavii/ui/components/navigation';
-import { Stack, Divider } from '@desavii/ui/components/layout';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { setLastWorkspace } from '../../utils/workspacePreference.js';
 import { resolveHomePath } from '../../utils/authDestinations.js';
+import WorkspaceMenuSection from './WorkspaceMenuSection.jsx';
 import styles from './UserMenu.module.scss';
 
 export default function UserMenu() {
   const { t } = useTranslation();
   const { locale } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const {
     isAuthenticated,
@@ -76,9 +72,6 @@ export default function UserMenu() {
   }
 
   const fullName = `${user.first_name} ${user.last_name}`.trim();
-  const isInPartnerWorkspace = location.pathname.startsWith(
-    `/${locale}/partner`,
-  );
 
   async function handleLogout() {
     setIsOpen(false);
@@ -88,12 +81,6 @@ export default function UserMenu() {
     // RequireAuth's own redirect-to-login, which won and stranded the user
     // on the login page with a stale `?redirect=` instead of the homepage.
     await logout({ navigateAway: () => navigate(`/${locale}`) });
-  }
-
-  function switchWorkspace(workspace) {
-    setLastWorkspace(workspace);
-    setIsOpen(false);
-    navigate(`/${locale}/${workspace === 'partner' ? 'partner' : 'account'}`);
   }
 
   return (
@@ -116,32 +103,12 @@ export default function UserMenu() {
       }
     >
       <div role="menu">
-        {partnerships.length > 0 && (
-          <>
-            <p className={styles.sectionLabel}>{t('nav.workspace')}</p>
-            <Stack gap="0" role="none">
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={!isInPartnerWorkspace || undefined}
-                className={styles.menuItem}
-                onClick={() => switchWorkspace('customer')}
-              >
-                {t('nav.customerAccount')}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={isInPartnerWorkspace || undefined}
-                className={styles.menuItem}
-                onClick={() => switchWorkspace('partner')}
-              >
-                {t('nav.partnerDashboard')}
-              </button>
-            </Stack>
-            <Divider />
-          </>
-        )}
+        <WorkspaceMenuSection
+          roles={roles}
+          partnerships={partnerships}
+          locale={locale}
+          onNavigate={() => setIsOpen(false)}
+        />
         <Link
           role="menuitem"
           to={resolveHomePath({ roles, partnerships, locale })}

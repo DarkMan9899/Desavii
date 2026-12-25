@@ -20,6 +20,7 @@
  * `new` on a concrete infrastructure class.
  */
 
+import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -27,8 +28,9 @@ import cookieParser from 'cookie-parser';
 import config from './config/index.js';
 import logger from './logging/logger.js';
 import requestContext from './middleware/requestContext.js';
-import authenticate from './guards/authenticate.js';
+import { createAuthenticate } from './guards/authenticate.js';
 import requireAuth from './guards/requireAuth.js';
+import requireVerifiedEmail from './guards/requireVerifiedEmail.js';
 import { requireRole } from './guards/requireRole.js';
 import { createRequirePermissionGuard } from './guards/requirePermission.js';
 import { createRequireHostGuard } from './guards/requireHost.js';
@@ -49,8 +51,10 @@ import { PermissionResolver } from './core/domain/permissionResolver.js';
 import { MySqlPermissionRepository } from './infrastructure/database/repositories/permissionRepository.js';
 import { CachedPermissionRepository } from './infrastructure/cache/cachedPermissionRepository.js';
 import { isPartnerOwner } from './infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { MySqlUserSessionRepository } from './modules/auth/repositories/mysqlUserSessionRepository.js';
 import { createStorageProvider } from './infrastructure/storage/createStorageProvider.js';
 import { LocalStorageProvider } from './infrastructure/storage/localStorageProvider.js';
+import { PUBLIC_STORAGE_FOLDERS } from './infrastructure/storage/publicStorageFolders.js';
 
 const app = express();
 
@@ -94,6 +98,7 @@ const permissionResolver = new PermissionResolver(
 );
 const guards = {
   requireAuth,
+  requireVerifiedEmail,
   requireRole,
   requirePermission: createRequirePermissionGuard(permissionResolver),
   // Sprint 6's "Host" role -> the existing partner-scoped OWNER role
@@ -123,16 +128,21 @@ app.use(
 // reached there anyway; skipping the mount entirely keeps this
 // unambiguously dev/local-only. `express.static`'s own `send`-based path
 // resolution is what actually prevents `..` traversal escaping
-// `rootDir` — never a hand-rolled file-read endpoint. Public, unauthenticated,
+// a folder's root — never a hand-rolled file-read endpoint. Phase 1.7
+// (TD-077): only the folders in `PUBLIC_STORAGE_FOLDERS` are mounted, each
+// from its own root, so private message attachments in the same storage
+// directory have no public path at all. Public, unauthenticated,
 // unrate-limited (mounted ahead of both) — the same category as a public
 // listing photo already is, and a page's own image requests should never
 // compete with the visitor's own JSON-API rate-limit budget.
 const storageProvider = createStorageProvider();
 if (storageProvider instanceof LocalStorageProvider) {
-  app.use(
-    storageProvider.publicPathPrefix,
-    express.static(storageProvider.rootDir),
-  );
+  PUBLIC_STORAGE_FOLDERS.forEach((folder) => {
+    app.use(
+      `${storageProvider.publicPathPrefix}/${folder}`,
+      express.static(path.join(storageProvider.rootDir, folder)),
+    );
+  });
 }
 
 // 2. Body parsing — cookieParser reads the httpOnly refresh-token cookie
@@ -159,7 +169,16 @@ app.use(cookieParser());
 app.use(requestContext);
 
 // 4. Authentication — populate-only, never rejects (BACKEND_ARCHITECTURE.md §11's order).
-app.use(authenticate);
+// The caller's session, account status, second factor and global roles are
+// re-read on every request, so anything withdrawn stops working at once
+// (Phase 1.7 roles, Phase 1.8 sessions; see authenticate.js).
+const userSessionRepository = new MySqlUserSessionRepository();
+app.use(
+  createAuthenticate({
+    loadSessionAccess: (sessionId, userId) =>
+      userSessionRepository.findAccess(sessionId, userId),
+  }),
+);
 
 // 5. Rate-limit foundation, before any route/Controller code (BACKEND_
 // ARCHITECTURE.md §48). Health checks are exempt: orchestration
@@ -210,9 +229,12 @@ export const services = {
   // Phase 17: registers the scheduled inventory reconciliation sweep.
   inventoryConnectionService: v1.inventoryConnectionService,
   bookingService: v1.bookingService,
-  // Phase 13: registers the notification delivery worker.
-  notificationDeliveryService: v1.notificationDeliveryService,
+  // Phase 13: registers the notification delivery worker and the email
+  // outbox sweep.
+  emailOutboxService: v1.emailOutboxService,
   notificationDeliveryQueue: v1.notificationDeliveryQueue,
+  // Phase 01 closure: registers the clean-up of expired personal data.
+  expiredDataCleanupService: v1.expiredDataCleanupService,
   // Phase 16: registers the local-provider settlement worker.
   paymentService: v1.paymentService,
   // Sprint E: registers the advertisement lifecycle sweep.

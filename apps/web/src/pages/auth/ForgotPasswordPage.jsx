@@ -10,9 +10,9 @@ export default function ForgotPasswordPage() {
   const { t } = useTranslation();
 
   return (
-    <div className={styles.card}>
+    <main className={styles.card}>
       <h1 className={styles.title}>{t('auth.forgotPassword.title')}</h1>
       <ForgotPasswordForm />
-    </div>
+    </main>
   );
 }

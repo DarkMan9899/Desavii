@@ -12,6 +12,7 @@ import { seedAll } from '../../../src/infrastructure/database/seeds/index.js';
 import app from '../../../src/app.js';
 import { closeMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 
 beforeAll(async () => {
@@ -33,10 +34,13 @@ describe('Auth flow: register -> login -> me -> refresh -> logout', () => {
   const email = uniqueEmail('auth-flow');
   const password = 'StrongPass!2024';
 
-  test('POST /auth/register creates an account and returns tokens, never the password hash', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({ email, password, firstName: 'Test', lastName: 'User' });
+  test('registering and opening the emailed link creates an account and returns tokens, never the password hash', async () => {
+    const res = await registerAccount(app, {
+      email,
+      password,
+      firstName: 'Test',
+      lastName: 'User',
+    });
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
@@ -46,13 +50,14 @@ describe('Auth flow: register -> login -> me -> refresh -> logout', () => {
     expect(res.body.data.user.password_hash).toBeUndefined();
   });
 
-  test('POST /auth/register rejects a duplicate email with 409 EMAIL_ALREADY_EXISTS', async () => {
+  test('POST /auth/register for an address that has an account answers like any other and changes nothing', async () => {
     const res = await request(app)
       .post('/api/v1/auth/register')
       .send({ email, password, firstName: 'Test', lastName: 'User' });
 
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('EMAIL_ALREADY_EXISTS');
+    expect(res.status).toBe(202);
+    expect(res.body.data.next_step).toBe('EMAIL_VERIFICATION');
+    expect(res.body.data.access_token).toBeUndefined();
   });
 
   test('POST /auth/register rejects a weak password with 422', async () => {
@@ -180,9 +185,12 @@ describe('Auth flow: web-client session_hint cookie (Sprint L)', () => {
   }
 
   beforeAll(async () => {
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({ email, password, firstName: 'Test', lastName: 'User' });
+    await registerAccount(app, {
+      email,
+      password,
+      firstName: 'Test',
+      lastName: 'User',
+    });
   });
 
   test('POST /auth/login as a web client sets both refresh_token (httpOnly) and session_hint (not httpOnly)', async () => {

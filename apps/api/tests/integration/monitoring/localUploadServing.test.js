@@ -10,6 +10,9 @@
  * should be: a real 404 for a missing key (never the app's HTML/JSON
  * shell mistaken for a file), and no traversal past the configured root.
  *
+ * Phase 1.7 (TD-077): only the folders in `PUBLIC_STORAGE_FOLDERS` are
+ * served; every other folder of the same storage directory is private.
+ *
  * Mirrors `monitoring/health.test.js`'s own lean "real app via supertest,
  * no unrelated fixtures" convention.
  */
@@ -17,7 +20,8 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
 import app from '../../../src/app.js';
-import { LocalStorageProvider } from '../../../src/infrastructure/storage/localStorageProvider.js';
+import { createStorageProvider } from '../../../src/infrastructure/storage/createStorageProvider.js';
+import { PUBLIC_STORAGE_FOLDERS } from '../../../src/infrastructure/storage/publicStorageFolders.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { closeMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
 
@@ -26,30 +30,49 @@ const ONE_PX_PNG = Buffer.from(
   'base64',
 );
 
-// The SAME class every module's own container constructs — resolves the
-// real configured root directory (never a hand-guessed absolute path).
-const storageProvider = new LocalStorageProvider();
-const testKey = `test-fixtures/local-upload-serving-${Date.now()}.png`;
+// The SAME factory every module's own container uses — resolves the real
+// configured root directory (never a hand-guessed absolute path).
+const storageProvider = createStorageProvider();
+const fileName = `local-upload-serving-${Date.now()}.png`;
+const publicKeys = PUBLIC_STORAGE_FOLDERS.map(
+  (folder) => `${folder}/${fileName}`,
+);
+const privateKeys = [`messaging/${fileName}`, `unlisted-folder/${fileName}`];
+const testKeys = [...publicKeys, ...privateKeys];
 
 beforeAll(async () => {
-  await storageProvider.put(testKey, ONE_PX_PNG, { contentType: 'image/png' });
+  await Promise.all(
+    testKeys.map((key) =>
+      storageProvider.put(key, ONE_PX_PNG, { contentType: 'image/png' }),
+    ),
+  );
 });
 
 afterAll(async () => {
-  await storageProvider.delete(testKey);
+  await Promise.all(testKeys.map((key) => storageProvider.delete(key)));
   await closeRedisConnection();
   await closeMysqlPool();
 });
 
 describe('Local upload HTTP serving (media infrastructure fix)', () => {
-  test('a real file written via LocalStorageProvider is servable at its own public URL, with the right content-type', async () => {
-    const res = await request(app).get(
-      `${storageProvider.publicPathPrefix}/${testKey}`,
-    );
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toBe('image/png');
-    expect(Buffer.compare(res.body, ONE_PX_PNG)).toBe(0);
-  });
+  test.each(publicKeys)(
+    'a real file written via LocalStorageProvider (%s) is servable at its own public URL, with the right content-type',
+    async (key) => {
+      const res = await request(app).get(storageProvider.getUrl(key));
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('image/png');
+      expect(Buffer.compare(res.body, ONE_PX_PNG)).toBe(0);
+    },
+  );
+
+  test.each(privateKeys)(
+    'a stored file outside the public folders (%s) is not served',
+    async (key) => {
+      const res = await request(app).get(storageProvider.getUrl(key));
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+    },
+  );
 
   test('a non-existent upload key returns the app’s real 404 envelope, never the file silently substituted or a raw framework page', async () => {
     const res = await request(app).get(

@@ -11,6 +11,19 @@
 import { getMysqlPool } from '../mysqlPool.js';
 
 /**
+ * @param {string|null} code - e.g. 'hy'
+ * @param {import('mysql2/promise').Pool|import('mysql2/promise').PoolConnection} [connection]
+ * @returns {Promise<number|null>} `null` when no such language is stored
+ */
+export async function findLanguageIdByCode(code, connection = getMysqlPool()) {
+  const [[language]] = await connection.query(
+    'SELECT id FROM languages WHERE code = ? LIMIT 1',
+    [code],
+  );
+  return language?.id ?? null;
+}
+
+/**
  * @param {string|undefined} requestedCode - e.g. 'hy'
  * @param {import('mysql2/promise').Pool|import('mysql2/promise').PoolConnection} [connection]
  * @returns {Promise<{localeId: number|null, defaultLocaleId: number|null}>}
@@ -28,14 +41,11 @@ export async function resolveLocaleIds(
     return { localeId: defaultLocaleId, defaultLocaleId };
   }
 
-  const [[requestedLanguage]] = await connection.query(
-    'SELECT id FROM languages WHERE code = ? LIMIT 1',
-    [requestedCode],
+  const requestedLocaleId = await findLanguageIdByCode(
+    requestedCode,
+    connection,
   );
-  return {
-    localeId: requestedLanguage?.id ?? defaultLocaleId,
-    defaultLocaleId,
-  };
+  return { localeId: requestedLocaleId ?? defaultLocaleId, defaultLocaleId };
 }
 
 /**
@@ -66,4 +76,8 @@ export async function findLanguageCodeById(
   return defaultLanguage?.code ?? 'en';
 }
 
-export default { resolveLocaleIds, findLanguageCodeById };
+export default {
+  findLanguageIdByCode,
+  resolveLocaleIds,
+  findLanguageCodeById,
+};

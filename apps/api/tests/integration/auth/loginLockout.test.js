@@ -13,6 +13,7 @@ import app from '../../../src/app.js';
 import { closeMysqlPool } from '../../../src/infrastructure/database/mysqlPool.js';
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 const email = `lockout-${Date.now()}@example.com`;
 const password = 'StrongPass!2024';
@@ -21,9 +22,12 @@ beforeAll(async () => {
   await up();
   await seedAll();
   await resetRateLimits();
-  await request(app)
-    .post('/api/v1/auth/register')
-    .send({ email, password, firstName: 'Lock', lastName: 'Out' });
+  await registerAccount(app, {
+    email,
+    password,
+    firstName: 'Lock',
+    lastName: 'Out',
+  });
 }, 60_000);
 
 afterAll(async () => {

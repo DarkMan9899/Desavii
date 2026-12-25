@@ -18,6 +18,7 @@ import {
   decodeCursor,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
+import { SUPPORT_JOINED_ACTION } from '../../../core/domain/conversationContext.js';
 
 function toConversationDomain(row) {
   if (!row) return null;
@@ -188,6 +189,95 @@ export class MySqlConversationRepository {
     }));
   }
 
+  /**
+   * Phase 1.7 (TD-077): conversations the user still has a participant row
+   * in, but joined through a standing they have since lost. `activeCompanyIds`
+   * are the companies they are staff of NOW, resolved by the central
+   * `partnerAuthorization` — never re-derived here. A conversation is lost
+   * when none of its companies is among those, the user is not the booking's
+   * customer, and either
+   *  - they were linked to one of its companies when it started (a removed
+   *    employee or an unassigned Manager),
+   *  - they are recorded as having joined it as platform support
+   *    (`SUPPORT_JOINED_ACTION`), or
+   *  - they opened a booking conversation without being that booking's
+   *    customer or staff, which only platform support can do.
+   * Without one of these facts the participant keeps the conversation: a
+   * customer's own thread is never taken away on a guess.
+   * The company of a conversation is its booking's or listing's; without a
+   * context, every company the user and another participant were both
+   * linked to.
+   *
+   * @param {{userId: number, activeCompanyIds: number[], conversationId?: number|null}} args
+   * @returns {Promise<number[]>}
+   */
+  async listLostConversationIds(
+    { userId, activeCompanyIds, conversationId = null },
+    connection = this.#pool,
+  ) {
+    const conversationFilter = conversationId === null ? '' : 'AND c.id = ?';
+    const [rows] = await connection.query(
+      `WITH my_links AS (
+         SELECT partner_id, deleted_at FROM partner_employees WHERE user_id = ?
+         UNION ALL
+         SELECT partner_id, deleted_at FROM manager_companies
+         WHERE manager_user_id = ?
+       ),
+       my_threads AS (
+         SELECT c.id, c.context_type, c.created_by, c.created_at,
+                COALESCE(b.partner_id, l.partner_id) AS context_partner_id
+         FROM conversation_participants cp
+         JOIN conversations c ON c.id = cp.conversation_id
+         LEFT JOIN bookings b ON c.context_type = 'booking' AND b.id = c.context_id
+         LEFT JOIN listings l ON c.context_type = 'listing' AND l.id = c.context_id
+         WHERE cp.user_id = ? AND cp.left_at IS NULL
+           AND (b.id IS NULL OR b.customer_user_id != ?)
+           ${conversationFilter}
+       ),
+       thread_links AS (
+         SELECT t.id, k.partner_id,
+                (k.deleted_at IS NULL OR k.deleted_at > t.created_at) AS open_at_start
+         FROM my_threads t
+         JOIN my_links k
+           ON k.partner_id = t.context_partner_id
+           OR (t.context_partner_id IS NULL AND EXISTS (
+                SELECT 1 FROM conversation_participants other
+                WHERE other.conversation_id = t.id AND other.user_id != ?
+                  AND (EXISTS (SELECT 1 FROM partner_employees pe
+                               WHERE pe.user_id = other.user_id
+                                 AND pe.partner_id = k.partner_id)
+                       OR EXISTS (SELECT 1 FROM manager_companies mc
+                                  WHERE mc.manager_user_id = other.user_id
+                                    AND mc.partner_id = k.partner_id))))
+       )
+       SELECT t.id FROM my_threads t
+       WHERE NOT EXISTS (SELECT 1 FROM thread_links tl
+                         WHERE tl.id = t.id AND tl.partner_id IN (?))
+         AND (EXISTS (SELECT 1 FROM thread_links tl
+                      WHERE tl.id = t.id AND tl.open_at_start)
+              OR EXISTS (SELECT 1 FROM audit_logs al
+                         WHERE al.target_type = 'conversation'
+                           AND al.target_id = t.id AND al.action = ?
+                           AND JSON_CONTAINS(al.after_snapshot,
+                                 CAST(? AS JSON), '$.platformSupportUserIds'))
+              OR (t.created_by = ? AND t.context_type = 'booking'))`,
+      [
+        userId,
+        userId,
+        userId,
+        userId,
+        ...(conversationId === null ? [] : [conversationId]),
+        userId,
+        // `IN (NULL)` matches nothing: a user who is staff nowhere now.
+        activeCompanyIds.length > 0 ? activeCompanyIds : [null],
+        SUPPORT_JOINED_ACTION,
+        userId,
+        userId,
+      ],
+    );
+    return rows.map((row) => row.id);
+  }
+
   /** Lightweight id-only list — used by MessageService.searchMessages to scope a body search, never for display. */
   async listConversationIdsForUser(userId, connection = this.#pool) {
     const [rows] = await connection.query(
@@ -204,7 +294,10 @@ export class MySqlConversationRepository {
    * list-pagination convention applies here unchanged; only the message
    * *thread* itself paginates backward, see `mysqlMessageRepository.js`).
    */
-  async listForUser(userId, { status = 'all', search, cursor, limit } = {}) {
+  async listForUser(
+    userId,
+    { status = 'all', search, cursor, limit, excludedIds = [] } = {},
+  ) {
     const decoded = decodeCursor(cursor);
     const conditions = [
       'cp.user_id = ?',
@@ -212,6 +305,11 @@ export class MySqlConversationRepository {
       'c.deleted_at IS NULL',
     ];
     const params = [userId, userId];
+
+    if (excludedIds.length > 0) {
+      conditions.push('c.id NOT IN (?)');
+      params.push(excludedIds);
+    }
 
     if (status === 'archived') {
       conditions.push('cp.is_archived_for_participant = 1');
@@ -280,7 +378,8 @@ export class MySqlConversationRepository {
     );
   }
 
-  async countUnreadConversations(userId) {
+  async countUnreadConversations(userId, { excludedIds = [] } = {}) {
+    const exclusion = excludedIds.length > 0 ? 'AND c.id NOT IN (?)' : '';
     const [rows] = await this.#pool.query(
       `SELECT COUNT(*) AS count FROM (
          SELECT c.id
@@ -288,6 +387,7 @@ export class MySqlConversationRepository {
          JOIN conversation_participants cp ON cp.conversation_id = c.id
          WHERE cp.user_id = ? AND cp.left_at IS NULL
            AND cp.is_archived_for_participant = 0 AND c.deleted_at IS NULL
+           ${exclusion}
            AND EXISTS (
              SELECT 1 FROM messages m
              WHERE m.conversation_id = c.id AND m.deleted_at IS NULL
@@ -295,7 +395,7 @@ export class MySqlConversationRepository {
                AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
            )
        ) AS unread_conversations`,
-      [userId, userId],
+      [userId, ...(excludedIds.length > 0 ? [excludedIds] : []), userId],
     );
     return rows[0].count;
   }

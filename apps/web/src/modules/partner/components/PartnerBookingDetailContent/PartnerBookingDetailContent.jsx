@@ -72,16 +72,12 @@ const TIMELINE_FIELDS = [
 ];
 
 export default function PartnerBookingDetailContent({
-  // Sprint F (Manager Workspace): reused unmodified for
-  // `/manager/bookings/:id` — `basePath` redirects every internal link
-  // (breadcrumbs, not-found back-link) to `/manager/...` instead of
-  // `/partner/...`, and `readOnly` hides Confirm/Reject/Cancel/Complete/
-  // No-show (Manager gets booking VISIBILITY only, spec §17 — those
-  // mutations stay owner/admin-only server-side regardless, this just
-  // avoids offering a button that would always 403). Defaults preserve
-  // the existing Partner route's exact behavior.
+  // Reused for `/manager/bookings/:id`: `basePath` points every internal
+  // link (breadcrumbs, not-found back-link, the customer conversation) at
+  // `/manager/...` instead of `/partner/...`. Booking actions are offered
+  // in both workspaces — Owner, Manager and Employee all manage bookings
+  // (D24, Phase 1.4) — and the API still applies each one's status rules.
   basePath = 'partner',
-  readOnly = false,
 } = {}) {
   const { t, i18n } = useTranslation();
   const { locale, id } = useParams();
@@ -144,9 +140,9 @@ export default function PartnerBookingDetailContent({
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-  const canConfirmOrReject = !readOnly && booking.status === 'PENDING_VENDOR';
-  const canCancel = !readOnly && CANCELLABLE_STATUSES.includes(booking.status);
-  const canCompleteOrNoShow = !readOnly && booking.status === 'CONFIRMED';
+  const canConfirmOrReject = booking.status === 'PENDING_VENDOR';
+  const canCancel = CANCELLABLE_STATUSES.includes(booking.status);
+  const canCompleteOrNoShow = booking.status === 'CONFIRMED';
   const timeline = TIMELINE_FIELDS.filter(({ field }) => booking[field]);
 
   async function handleConfirm() {
@@ -258,7 +254,7 @@ export default function PartnerBookingDetailContent({
         contextType: 'booking',
         contextId: booking.id,
       });
-      navigate(`/${locale}/partner/messages/${result.data.id}`);
+      navigate(`/${locale}/${basePath}/messages/${result.data.id}`);
     } catch {
       showToast(t('partner.bookings.detail.messageCustomerError'), {
         variant: 'danger',
@@ -545,5 +541,4 @@ export default function PartnerBookingDetailContent({
 
 PartnerBookingDetailContent.propTypes = {
   basePath: PropTypes.string,
-  readOnly: PropTypes.bool,
 };

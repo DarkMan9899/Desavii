@@ -61,6 +61,10 @@
 
 .input {
   flex: 1;
+  // Together they let the field shrink with its container. With `min-width`
+  // alone the browser's own text-box width (about 20 characters) still counts
+  // when a parent works out its narrowest size, and phones scroll sideways.
+  width: 100%;
   min-width: 0;
   height: 100%;
   padding: 0;

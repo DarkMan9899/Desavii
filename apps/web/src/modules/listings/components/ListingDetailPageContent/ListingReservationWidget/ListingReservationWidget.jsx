@@ -87,6 +87,7 @@ import {
   Modal,
 } from '@desavii/ui/components/feedback-overlays';
 import Money from '../../../../../components/Money/Money.jsx';
+import EmailVerificationNotice from '../../../../../components/EmailVerificationNotice/EmailVerificationNotice.jsx';
 import { useAuth } from '../../../../../contexts/AuthContext.jsx';
 import { useToast } from '../../../../../contexts/ToastContext.jsx';
 import { formatTimeRange } from '../../../../../utils/formatTimeRange.js';
@@ -125,6 +126,7 @@ import {
 } from '../../../utils/bookingRuleWindow.js';
 import {
   parseApiError,
+  getApiErrorSummary,
   getIssueMessage,
 } from '../../../../../utils/apiErrorFeedback.js';
 import { SMALLINT_UNSIGNED_MAX } from '../../../../availability/index.js';
@@ -995,6 +997,8 @@ export default function ListingReservationWidget({
       if (contractIssue) message = getIssueMessage(t, contractIssue);
       else if (isConflict) {
         message = t('pages.listingDetail.reservation.availabilityConflict');
+      } else if (err?.code === 'EMAIL_NOT_VERIFIED') {
+        message = getApiErrorSummary(t, err);
       }
       showToast(message, { variant: 'danger' });
       if (isConflict && isHourlyMode) {
@@ -1505,6 +1509,8 @@ export default function ListingReservationWidget({
             {getIssueMessage(t, stayRuleIssue)}
           </p>
         )}
+
+        <EmailVerificationNotice />
 
         <Stack gap="2">
           <Button

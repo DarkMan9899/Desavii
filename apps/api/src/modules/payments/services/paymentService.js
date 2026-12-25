@@ -21,11 +21,16 @@ import {
   AuthenticationError,
   AuthorizationError,
   ConflictError,
+  IdempotencyKeyConflictError,
   ValidationError,
   NotFoundError,
   ServiceUnavailableError,
 } from '../../../errors/AppError.js';
-import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import {
+  assertCompanyCapabilityOrPermission,
+  hasCompanyCapabilityOrPermission,
+} from '../../partners/authorization/partnerAuthorization.js';
+import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { Money } from '../../../core/domain/money.js';
@@ -134,24 +139,25 @@ export class PaymentService {
     }
   }
 
+  /** Company `VIEW_FINANCES` (D24: Owner only) or the global `permissionKey`. */
   async #isOwnerOrHasPermission(principal, partnerId, permissionKey) {
-    if (!principal) return false;
-    const isOwner = await isPartnerOwner(principal.userId, partnerId);
-    if (isOwner) return true;
-    return this.#permissionResolver.hasPermission(
-      principal.roles,
+    return hasCompanyCapabilityOrPermission({
+      principal,
+      partnerId,
+      capability: PARTNER_CAPABILITIES.VIEW_FINANCES,
       permissionKey,
-    );
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   async #assertOwnerOrPermission(principal, partnerId, permissionKey) {
-    if (!principal) throw new AuthenticationError();
-    const allowed = await this.#isOwnerOrHasPermission(
+    await assertCompanyCapabilityOrPermission({
       principal,
       partnerId,
+      capability: PARTNER_CAPABILITIES.VIEW_FINANCES,
       permissionKey,
-    );
-    if (!allowed) throw new AuthorizationError();
+      permissionResolver: this.#permissionResolver,
+    });
   }
 
   async #hydrate(payment, connection) {
@@ -342,7 +348,17 @@ export class PaymentService {
     if (idempotencyKey) {
       const existing =
         await this.#paymentRepository.findByIdempotencyKey(idempotencyKey);
-      if (existing) return this.#hydrate(existing);
+      if (existing) {
+        // The key alone proves nothing: it only replays the caller's own
+        // payment for the same booking.
+        if (
+          existing.customerUserId !== principal.userId ||
+          existing.bookingId !== bookingId
+        ) {
+          throw new IdempotencyKeyConflictError();
+        }
+        return this.#hydrate(existing);
+      }
     }
 
     const booking = await this.#bookingService.getBooking(principal, bookingId);

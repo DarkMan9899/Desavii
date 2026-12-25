@@ -24,6 +24,8 @@ import { test, expect, request as playwrightRequest } from './fixtures.js';
 import { expectNoHorizontalOverflow } from './selectAssertions.js';
 import { VISUAL_QA_OUTPUT_DIR } from './visualQa.js';
 import { YEREVAN_CITY_ID } from './seededCities.js';
+import { loginPageReturningTo } from './loginReturn.js';
+import { ADMIN, apiAccessToken } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
 const WIDTHS = [390, 430, 768, 1024, 1280, 1440, 1920];
@@ -77,7 +79,6 @@ const HEADINGS = {
   },
 };
 const VENDOR = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
-const ADMIN = { email: 'admin@travelhub.dev', password: 'DevAdmin!2024' };
 const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
@@ -134,7 +135,7 @@ async function seriousOrCritical(page, include) {
 }
 
 async function login(page, { email, password }, landing) {
-  await page.goto('/en/auth/login');
+  await page.goto(loginPageReturningTo(landing));
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -150,11 +151,6 @@ async function api(method, pathName, authToken, body) {
   const json = await res.json().catch(() => null);
   await ctx.dispose();
   return { status: res.status(), json };
-}
-
-async function token(credentials) {
-  return (await api('post', 'auth/login', null, credentials)).json.data
-    .access_token;
 }
 
 test.describe('public catalogs — every locale and width', () => {
@@ -409,7 +405,7 @@ test.describe('restaurant menu, no-catalog listing, accessibility', () => {
     const { data: listing } = await (
       await page.request.get(`${API_BASE}listings/${BROWSE_ONLY_RESTAURANT}`)
     ).json();
-    const ownerToken = await token(RESTAURANT_PARTNER);
+    const ownerToken = await apiAccessToken(RESTAURANT_PARTNER);
     const { json: before } = await api(
       'get',
       `listings/${listing.id}/menu/manage?locale=en`,
@@ -627,8 +623,8 @@ test.describe('booking with optional extras', () => {
   let vendorToken;
 
   test.beforeAll(async () => {
-    vendorToken = await token(VENDOR);
-    const adminToken = await token(ADMIN);
+    vendorToken = await apiAccessToken(VENDOR);
+    const adminToken = await apiAccessToken(ADMIN);
     const { json: categories } = await api('get', 'search/categories');
     const hotels = categories.data.find((c) => c.slug === 'hotels');
     const created = await api('post', 'listings', vendorToken, {

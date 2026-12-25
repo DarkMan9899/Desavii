@@ -21,6 +21,7 @@ const CONFIG_MODULE_PATH = '../../../src/config/index.js';
 const REAL_JWT_ACCESS_SECRET = 'a-real-unique-production-secret-value-123';
 const REAL_JWT_REFRESH_SECRET = 'another-real-unique-production-secret-456';
 const REAL_CONNECTOR_KEY = 'a-real-unique-connector-encryption-key-789';
+const REAL_TWO_FACTOR_KEY = 'a-real-unique-two-factor-encryption-key-012';
 const DEV_ONLY_CONNECTOR_KEY = 'dev-only-connector-config-key-change-me';
 
 const ENV_KEYS = [
@@ -28,17 +29,19 @@ const ENV_KEYS = [
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
   'CONNECTOR_CONFIG_ENCRYPTION_KEY',
+  'TWO_FACTOR_ENCRYPTION_KEY',
+  'EMAIL_PROVIDER',
 ];
 const originalEnv = {};
 
 afterEach(() => {
   ENV_KEYS.forEach((key) => {
-    if (key in originalEnv) {
-      process.env[key] = originalEnv[key];
-      delete originalEnv[key];
-    } else {
+    if (originalEnv[key] === undefined) {
       delete process.env[key];
+    } else {
+      process.env[key] = originalEnv[key];
     }
+    delete originalEnv[key];
   });
   jest.resetModules();
 });
@@ -57,6 +60,8 @@ function setRealJwtSecrets() {
 describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflight guard', () => {
   test('NODE_ENV=production with the key missing entirely (empty string) refuses to load', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setRealJwtSecrets();
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', '');
     jest.resetModules();
@@ -68,6 +73,8 @@ describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflig
 
   test('NODE_ENV=production with the key still at its known development placeholder refuses to load', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setRealJwtSecrets();
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', DEV_ONLY_CONNECTOR_KEY);
     jest.resetModules();
@@ -79,6 +86,8 @@ describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflig
 
   test('NODE_ENV=production with a real key set (alongside real JWT secrets) boots successfully', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setRealJwtSecrets();
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', REAL_CONNECTOR_KEY);
     jest.resetModules();
@@ -92,6 +101,8 @@ describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflig
 
   test('a production boot that is otherwise safe (real JWT secrets) still refuses to start on the connector-key placeholder alone', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setRealJwtSecrets();
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', DEV_ONLY_CONNECTOR_KEY);
     jest.resetModules();
@@ -122,6 +133,8 @@ describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflig
 
   test('the failure message names the variable and explains the consequence, but never prints any secret value — including the real, valid JWT secrets present in the very same environment', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setEnv('JWT_ACCESS_SECRET', 'super-secret-access-value-do-not-leak-1');
     setEnv('JWT_REFRESH_SECRET', 'super-secret-refresh-value-do-not-leak-2');
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', DEV_ONLY_CONNECTOR_KEY);
@@ -153,6 +166,8 @@ describe('config/index.js — CONNECTOR_CONFIG_ENCRYPTION_KEY production preflig
 
   test('a real key of arbitrary (non-32-byte) length is accepted — SHA-256 derivation means no format/length requirement exists', async () => {
     setEnv('NODE_ENV', 'production');
+    setEnv('EMAIL_PROVIDER', 'console');
+    setEnv('TWO_FACTOR_ENCRYPTION_KEY', REAL_TWO_FACTOR_KEY);
     setRealJwtSecrets();
     setEnv('CONNECTOR_CONFIG_ENCRYPTION_KEY', 'short-but-real');
     jest.resetModules();

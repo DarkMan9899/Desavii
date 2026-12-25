@@ -20,6 +20,8 @@ import {
 import { closeRedisConnection } from '../../../src/infrastructure/cache/redisClient.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
+import { signIn } from '../helpers/signIn.js';
+import { registerAccount } from '../helpers/registerAccount.js';
 
 let pool;
 let vendor;
@@ -30,17 +32,15 @@ let languageId;
 let restaurantListingId;
 
 async function login(email, password) {
-  const res = await request(app)
-    .post('/api/v1/auth/login')
-    .send({ email, password });
+  const res = await signIn(app, { email, password });
   return { accessToken: res.body.data.access_token };
 }
 
 async function registerAndApproveOtherPartner() {
   const email = `other-vendor-oh-${Date.now()}-${Math.floor(Math.random() * 100000)}@example.com`;
-  const registerRes = await request(app).post('/api/v1/auth/register').send({
+  const registerRes = await registerAccount(app, {
     email,
-    password: 'OtherVendor!2024',
+    password: 'OtherVendor!Fixture2024',
     firstName: 'Other',
     lastName: 'Vendor',
   });
@@ -152,7 +152,7 @@ describe('Opening Hours (GET/PUT)', () => {
       .put(`/api/v1/listings/${restaurantListingId}/opening-hours`)
       .set('Authorization', `Bearer ${customer.accessToken}`)
       .send({ days: [{ dayOfWeek: 1, opensAt: '11:00', closesAt: '23:00' }] });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test("a genuinely distinct partner owner cannot author another partner's hours", async () => {
@@ -160,7 +160,7 @@ describe('Opening Hours (GET/PUT)', () => {
       .put(`/api/v1/listings/${restaurantListingId}/opening-hours`)
       .set('Authorization', `Bearer ${otherVendor.accessToken}`)
       .send({ days: [{ dayOfWeek: 1, opensAt: '11:00', closesAt: '23:00' }] });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('an open day missing closesAt is rejected structurally', async () => {
