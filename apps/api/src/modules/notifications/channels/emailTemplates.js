@@ -22,11 +22,14 @@
  *
  * Every event `notificationListener.js` subscribes to needs an entry; a test
  * compares the two. Those about messages, promotions, connections and staff
- * work are in `operationalEmailTemplates.js`.
+ * work are in `operationalEmailTemplates.js`; what a platform Manager is told
+ * of a booking is in `managerBookingEmailTemplates.js`.
  */
 
+import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 import { formatBookingDetails } from './bookingDetailsText.js';
 import { bookingUrl, linkLine, siteUrl } from './emailLinks.js';
+import { MANAGER_BOOKING_TEMPLATES } from './managerBookingEmailTemplates.js';
 import { OPERATIONAL_TEMPLATES } from './operationalEmailTemplates.js';
 
 const DEFAULT_LOCALE = 'en';
@@ -727,8 +730,12 @@ const GENERIC = Object.freeze({
 /** @returns {{ subject: string, body: string }} the email, signed. */
 export function renderEmail(eventType, payload = {}, locale = DEFAULT_LOCALE) {
   const language = GENERIC[locale] ? locale : DEFAULT_LOCALE;
+  const templates =
+    payload.audience === NOTIFICATION_AUDIENCE.MANAGER
+      ? MANAGER_BOOKING_TEMPLATES
+      : TEMPLATES;
   const { subject, body } =
-    TEMPLATES[eventType]?.[language](payload) ?? GENERIC[language];
+    templates[eventType]?.[language](payload) ?? GENERIC[language];
   return { subject, body: `${body}\n\n--\nDesavii\n${siteUrl(language)}` };
 }
 

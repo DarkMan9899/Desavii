@@ -13,14 +13,17 @@
 
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router-dom';
 import { Card } from '@desavii/ui/components/primitives';
 import { Stack } from '@desavii/ui/components/layout';
 import { PriceTag } from '@desavii/ui/components/data-display';
 import { EmptyState } from '@desavii/ui/components/feedback-overlays';
+import TextLink from '../../../../components/workspace/TextLink.jsx';
 import styles from './ItineraryView.module.scss';
 
 export default function ItineraryView({ plan }) {
   const { t, i18n } = useTranslation();
+  const { locale } = useParams();
 
   return (
     <Stack gap="6">
@@ -63,14 +66,19 @@ export default function ItineraryView({ plan }) {
               ) : (
                 <div className={styles.dayListings}>
                   {day.listings.map((listing) => (
-                    <Card
-                      key={listing.id}
-                      as="div"
-                      padding="md"
-                      className={styles.listingCard}
-                    >
+                    <Card key={listing.id} as="div" padding="md">
                       <Stack gap="1">
-                        <strong>{listing.title}</strong>
+                        <span className={styles.listingTitle}>
+                          {listing.slug ? (
+                            <TextLink
+                              href={`/${locale}/listings/${listing.slug}`}
+                            >
+                              {listing.title}
+                            </TextLink>
+                          ) : (
+                            listing.title
+                          )}
+                        </span>
                         <span className={styles.listingCity}>
                           {listing.city_name}
                         </span>
@@ -111,6 +119,7 @@ ItineraryView.propTypes = {
           PropTypes.shape({
             id: PropTypes.number.isRequired,
             title: PropTypes.string.isRequired,
+            slug: PropTypes.string,
             city_name: PropTypes.string,
             price_per_night: PropTypes.oneOfType([
               PropTypes.string,

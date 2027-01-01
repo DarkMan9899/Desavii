@@ -7,7 +7,9 @@
  */
 
 import { z } from 'zod';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 import { BOOKING_STATUSES } from '../../../core/domain/bookingStatusTransitions.js';
+import { CUSTOMER_BOOKING_GROUP_VALUES } from '../../../core/domain/customerBookingGroups.js';
 import { BOOKING_REFUND_STATUSES } from '../../../core/domain/bookingRefundStatuses.js';
 import { isoDateSchema } from '../../../validation/isoDate.js';
 import { SMALLINT_UNSIGNED_MAX } from '../../../validation/sqlIntegerBounds.js';
@@ -204,51 +206,82 @@ export const cancelBookingSchema = z.object({
   }),
 });
 
+/** By travel day, the nearest first: only for one's own bookings. */
+export const TRIP_SORT = 'soonest';
+
+/** Whose bookings are asked for, when not one's own. */
+const isAboutOthers = ({ partnerId, customerId, viewAll }) =>
+  partnerId !== undefined || customerId !== undefined || viewAll;
+
 export const listBookingsQuerySchema = z.object({
   params: passthroughParams,
-  query: z.object({
-    partnerId: z.coerce.number().int().positive().optional(),
-    // Phase 11 Admin Platform: an admin looking up one specific
-    // customer's booking history (e.g. from the User Management detail
-    // page) — requires `booking.view_all`, same as the platform-wide
-    // `viewAll` flag (see `BookingService.listBookings`). Query param is
-    // `customerId`, matching this file's existing `partnerId` naming
-    // convention (short form, not `*UserId`) — mapped to the internal
-    // `customerUserId` filter key in the controller.
-    customerId: z.coerce.number().int().positive().optional(),
-    // `z.coerce.boolean()` would coerce the literal string "false" to
-    // `true` (any non-empty string is truthy) — an explicit string
-    // comparison is required for a query-string boolean.
-    viewAll: z
-      .string()
-      .optional()
-      .transform((value) => value === 'true'),
-    // Phase 9 (Partner Dashboard): lets a partner's booking-management
-    // workspace narrow server-side (e.g. PENDING_VENDOR to find bookings
-    // needing action) — mirrors `GET /listings`'s existing `status` param.
-    status: z.enum(BOOKING_STATUSES).optional(),
-    // Launch-blocker remediation (P0-B/4D): lets the admin bookings
-    // screen filter for REQUIRES_MANUAL_REVIEW — real backend filtering
-    // (see mysqlBookingRepository.js#list), not a client-side narrowing
-    // of one already-paginated page.
-    refundStatus: z.enum(BOOKING_REFUND_STATUSES).optional(),
-    // Sprint D-2 (Partner Calendar source-aware UX): lets the Partner
-    // Calendar's Week/Day views find which of a partner's bookings touch
-    // one `bookable_unit_id` within a date span, reusing this existing
-    // list endpoint (`booking_items.bookable_unit_id`/`date_from`/
-    // `date_to` already carry this — see
-    // `mysqlBookingRepository.js#list`) rather than a second bookings
-    // endpoint. Only meaningful alongside `partnerId` (or the plain
-    // caller-own-bookings branch) — `BookingService.listBookings` already
-    // gates every branch by ownership/permission before this narrows
-    // further, so this can never be used to discover another partner's
-    // bookings by guessing a unit id.
-    unitId: z.coerce.number().int().positive().optional(),
-    from: isoDateSchema.optional(),
-    to: isoDateSchema.optional(),
-    cursor: z.string().optional(),
-    limit: z.coerce.number().int().positive().max(100).optional(),
-  }),
+  query: z
+    .object({
+      partnerId: z.coerce.number().int().positive().optional(),
+      // Phase 11 Admin Platform: an admin looking up one specific
+      // customer's booking history (e.g. from the User Management detail
+      // page) — requires `booking.view_all`, same as the platform-wide
+      // `viewAll` flag (see `BookingService.listBookings`). Query param is
+      // `customerId`, matching this file's existing `partnerId` naming
+      // convention (short form, not `*UserId`) — mapped to the internal
+      // `customerUserId` filter key in the controller.
+      customerId: z.coerce.number().int().positive().optional(),
+      // `z.coerce.boolean()` would coerce the literal string "false" to
+      // `true` (any non-empty string is truthy) — an explicit string
+      // comparison is required for a query-string boolean.
+      viewAll: z
+        .string()
+        .optional()
+        .transform((value) => value === 'true'),
+      // Phase 9 (Partner Dashboard): lets a partner's booking-management
+      // workspace narrow server-side (e.g. PENDING_VENDOR to find bookings
+      // needing action) — mirrors `GET /listings`'s existing `status` param.
+      status: z.enum(BOOKING_STATUSES).optional(),
+      // Launch-blocker remediation (P0-B/4D): lets the admin bookings
+      // screen filter for REQUIRES_MANUAL_REVIEW — real backend filtering
+      // (see mysqlBookingRepository.js#list), not a client-side narrowing
+      // of one already-paginated page.
+      refundStatus: z.enum(BOOKING_REFUND_STATUSES).optional(),
+      // Sprint D-2 (Partner Calendar source-aware UX): lets the Partner
+      // Calendar's Week/Day views find which of a partner's bookings touch
+      // one `bookable_unit_id` within a date span, reusing this existing
+      // list endpoint (`booking_items.bookable_unit_id`/`date_from`/
+      // `date_to` already carry this — see
+      // `mysqlBookingRepository.js#list`) rather than a second bookings
+      // endpoint. Only meaningful alongside `partnerId` (or the plain
+      // caller-own-bookings branch) — `BookingService.listBookings` already
+      // gates every branch by ownership/permission before this narrows
+      // further, so this can never be used to discover another partner's
+      // bookings by guessing a unit id.
+      unitId: z.coerce.number().int().positive().optional(),
+      from: isoDateSchema.optional(),
+      to: isoDateSchema.optional(),
+      // A company's list and the platform-wide one: a booking by its
+      // reference, customer, and listing or company; by its listing; and by
+      // the business days it was made on.
+      keyword: z.string().trim().min(1).max(180).optional(),
+      listingId: z.coerce.number().int().positive().optional(),
+      createdFrom: isoDateSchema.optional(),
+      createdTo: isoDateSchema.optional(),
+      // A customer's own bookings: which part of them.
+      group: z.enum(CUSTOMER_BOOKING_GROUP_VALUES).optional(),
+      sort: z.enum([...SORT_ORDERS, TRIP_SORT]).optional(),
+      cursor: z.string().optional(),
+      limit: z.coerce.number().int().positive().max(100).optional(),
+    })
+    .superRefine((query, context) => {
+      if (!isAboutOthers(query)) return;
+      ['group', 'sort'].forEach((name) => {
+        if (query[name] === undefined || SORT_ORDERS.includes(query[name])) {
+          return;
+        }
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: "Only for the caller's own bookings.",
+        });
+      });
+    }),
   body: z.any(),
 });
 

@@ -78,3 +78,18 @@ landmark); each column is its own `<nav aria-label={column.title}>`
 landmark, so screen-reader users can jump directly to "Company",
 "Support", etc. Omitted entirely (no empty grid) when `columns` is
 empty.
+
+## workspace/
+
+What the pages of the Admin and Partner Workspaces are built from, so they
+behave alike. `WorkspacePage` (title, breadcrumbs, actions), `ListFilters`
+with its fields and `RecordTable` or `RecordCards` for a list, `Panel`,
+`DetailColumns`, `DetailList` and `Timeline` for a record, `DetailState` while
+it is loading, missing or failed, `FormDialog` and `ReasonDialog`,
+`StatusBadge` with one table of words and colors per status, `MetricGrid`,
+`BarList` and `DailyChartPanel` for figures, `SectionNav` between the pages of
+one record.
+
+Their hooks are in `src/hooks/`: `useListFilters` keeps filters in the
+address, `useWorkspaceAction` asks, runs and reports, `useWorkspaceFormat`
+writes dates, numbers and money in the reader's language.

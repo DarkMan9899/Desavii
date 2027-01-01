@@ -2,7 +2,9 @@
 
 .window {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-width: 0;
   height: 100%;
   min-height: 0;
 }
@@ -13,14 +15,26 @@
   justify-content: space-between;
   gap: tokens.$space-2;
   padding: tokens.$space-3 tokens.$space-4;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
+}
+
+.heading {
+  min-width: 0;
+}
+
+.subject {
+  margin: tokens.$space-1 0 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.color(text-muted);
+  overflow-wrap: anywhere;
 }
 
 .title {
   margin: 0;
   font-size: tokens.$font-size-body;
   font-weight: 700;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
+  overflow-wrap: anywhere;
 }
 
 .messageListWrapper {
@@ -48,7 +62,7 @@
   padding: 0 tokens.$space-4 tokens.$space-1;
   font-size: tokens.$font-size-micro;
   font-style: italic;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .skeletonWrapper {

@@ -32,14 +32,14 @@
   margin: 0;
   font-size: tokens.$font-size-body;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .icon {
   flex-shrink: 0;
   width: tokens.$icon-size-lg;
   height: tokens.$icon-size-lg;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .list {
@@ -48,10 +48,10 @@
   gap: tokens.$space-2;
   padding-inline-start: tokens.$space-6;
   margin: 0;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 
 .item::marker {
-  color: tokens.$color-gray-400;
+  color: tokens.color(text-subtle);
 }

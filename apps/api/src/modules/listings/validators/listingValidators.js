@@ -12,12 +12,14 @@
  */
 
 import { z } from 'zod';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 import { LISTING_STATUSES } from '../../../core/domain/listingStatusTransitions.js';
 import {
   GUEST_NOTE_KINDS,
   GUEST_NOTE_TEXT_MAX_LENGTH,
   GUEST_NOTES_PER_KIND_MAX,
 } from '../../../core/domain/listingGuestNotes.js';
+import { seenUpdatedAtSchema } from '../../../validation/seenUpdatedAt.js';
 import { decimalMoneyAmountSchema } from '../../../validation/decimalMoneyAmount.js';
 import {
   SMALLINT_UNSIGNED_MAX,
@@ -342,6 +344,9 @@ export const listListingsAdminQuerySchema = z.object({
     moderationStatus: z.enum(LISTING_MODERATION_STATUSES).optional(),
     status: z.enum(LISTING_STATUSES).optional(),
     lifecycleFilter: z.enum(LISTING_LIFECYCLE_FILTERS).optional(),
+    categoryId: z.coerce.number().int().positive().optional(),
+    partnerId: z.coerce.number().int().positive().optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),
@@ -355,6 +360,7 @@ export const updateListingModerationStatusSchema = z.object({
     .object({
       status: z.enum(LISTING_MODERATION_STATUSES),
       notes: z.string().trim().max(2000).optional(),
+      seenUpdatedAt: seenUpdatedAtSchema,
     })
     // Step M2B (brief §10): a "return for changes" (REJECTED) decision
     // must always carry a real, non-empty reason — the Partner's only

@@ -1,0 +1,75 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+// Room for "18:00–20:00" and the longest word for what happens then.
+$when-width: 148px;
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid tokens.color(border);
+  }
+}
+
+.row {
+  display: grid;
+  gap: tokens.$space-2 tokens.$space-4;
+  justify-items: start;
+  padding: tokens.$space-3 tokens.$space-4;
+  color: tokens.color(text);
+  text-decoration: none;
+
+  &:hover {
+    background: tokens.color(surface-muted);
+  }
+
+  @include focus.focus-ring;
+
+  // In line with the heading of the panel.
+  @include respond.respond(tablet) {
+    grid-template-columns: $when-width minmax(0, 1fr) auto;
+    align-items: center;
+    padding-inline: tokens.$space-6;
+  }
+}
+
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 tokens.$space-2;
+
+  @include respond.respond(tablet) {
+    flex-direction: column;
+  }
+}
+
+.time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase,
+.what {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.main {
+  display: grid;
+  min-width: 0;
+}
+
+.guest {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.what {
+  overflow-wrap: anywhere;
+}

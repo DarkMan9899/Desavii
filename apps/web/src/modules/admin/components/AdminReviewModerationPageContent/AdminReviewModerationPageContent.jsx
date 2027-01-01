@@ -1,167 +1,70 @@
 /**
- * AdminReviewModerationPageContent — `/:locale/admin/reviews` (P1.5,
- * Master Roadmap: Review Trust & Safety; Admin Sprint 4). Same
- * orchestrator shape as `AdminListingModerationPageContent`: URL-synced
- * moderationStatus/hasReports filters (`useAdminListFilters`) over the
- * `useAdminReviewsQuery` infinite query, rendered via the shared
- * `DataTable` primitive. Defaults to `moderationStatus=` (all) +
- * `hasReports=true` so landing on the page shows the actual queue that
- * needs attention — reviews someone flagged — not the full, mostly
- * already-fine review corpus.
- *
- * Approve needs no extra input (`useConfirm()`); Reject collects an
- * optional free-text reason via a small local controlled `Modal`, same
- * "`useConfirm()` can't host a controlled textarea" reasoning
- * `AdminListingModerationPageContent.jsx`'s own header comment explains.
- *
- * The Content column links to the new `AdminReviewDetailContent` page
- * (`/admin/reviews/:id`, Admin Sprint 4) — replaces the previous
- * reports-only modal, which duplicated a subset of what the real detail
- * page now shows properly (full text, reporter identity, localized
- * report reasons).
+ * AdminReviewModerationPageContent — `/:locale/admin/reviews`. Guest
+ * reviews, opening on the ones somebody reported. A row leads to the
+ * review with its reports; approving and rejecting also work from here.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { Select, Textarea } from '@desavii/ui/components/form-controls';
-import { Button } from '@desavii/ui/components/primitives';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import { Modal, ErrorState } from '@desavii/ui/components/feedback-overlays';
 import { RatingStars } from '@desavii/ui/components/data-display';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
-import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
-import { useAdminReviewsQuery } from '../../queries/useAdminReviewsQuery.js';
-import { useUpdateReviewModerationStatusMutation } from '../../mutations/useUpdateReviewModerationStatusMutation.js';
-import { ReviewModerationStatusBadge } from '../../../reviews/index.js';
 import { ratingLabel } from '../../../../utils/formatRating.js';
+import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
+import useAdminFormat, { EMPTY_VALUE } from '../../hooks/useAdminFormat.js';
+import useReviewModeration from '../../hooks/useReviewModeration.jsx';
+import { useAdminReviewsQuery } from '../../queries/useAdminReviewsQuery.js';
+import { statusOptions } from '../../utils/adminStatus.js';
+import ActionButtons from '../shared/ActionButtons.jsx';
+import AdminFilters from '../shared/AdminFilters.jsx';
+import AdminFilterSelect from '../shared/AdminFilterSelect.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminSortSelect, { DEFAULT_SORT } from '../shared/AdminSortSelect.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
 
-const DEFAULT_FILTERS = { moderationStatus: '', hasReports: 'true' };
+const REPORTED_ONLY = 'true';
+const DEFAULT_FILTERS = {
+  moderationStatus: '',
+  hasReports: REPORTED_ONLY,
+  sort: DEFAULT_SORT,
+};
+const MODERATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'FLAGGED'];
 const CONTENT_PREVIEW_LENGTH = 120;
 
-function truncate(text, maxLength) {
-  if (!text || text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength).trimEnd()}…`;
+function truncate(text) {
+  if (text.length <= CONTENT_PREVIEW_LENGTH) return text;
+  return `${text.slice(0, CONTENT_PREVIEW_LENGTH).trimEnd()}…`;
 }
 
 export default function AdminReviewModerationPageContent() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { locale } = useParams();
-  const confirm = useConfirm();
-  const { showToast } = useToast();
-
-  const { filters, updateFilters } = useAdminListFilters(DEFAULT_FILTERS);
-  const [rejectTarget, setRejectTarget] = useState(null);
-  const [rejectNotes, setRejectNotes] = useState('');
-
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useAdminReviewsQuery({
+  const { formatDate } = useAdminFormat();
+  const { getActions, dialog } = useReviewModeration();
+  const { filters, updateFilters, activeCount, clearFilters } =
+    useAdminListFilters(DEFAULT_FILTERS);
+  const query = useAdminReviewsQuery({
     moderationStatus: filters.moderationStatus,
-    hasReports: filters.hasReports === 'true',
+    hasReports: filters.hasReports === REPORTED_ONLY,
+    sort: filters.sort,
   });
-  const updateModerationMutation = useUpdateReviewModerationStatusMutation();
-
   const reviews = useMemo(
-    () => data?.pages.flatMap((page) => page.results) ?? [],
-    [data],
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data],
   );
-
-  const moderationOptions = [
-    { value: '', label: t('admin.reviewModeration.filters.moderationAll') },
-    {
-      value: 'PENDING',
-      label: t('admin.reviewModeration.moderationStatus.PENDING'),
-    },
-    {
-      value: 'APPROVED',
-      label: t('admin.reviewModeration.moderationStatus.APPROVED'),
-    },
-    {
-      value: 'REJECTED',
-      label: t('admin.reviewModeration.moderationStatus.REJECTED'),
-    },
-    {
-      value: 'FLAGGED',
-      label: t('admin.reviewModeration.moderationStatus.FLAGGED'),
-    },
-  ];
-  const hasReportsOptions = [
-    { value: 'true', label: t('admin.reviewModeration.filters.reportedOnly') },
-    { value: 'false', label: t('admin.reviewModeration.filters.allReviews') },
-  ];
-
-  async function handleApprove(review) {
-    const confirmed = await confirm({
-      title: t('admin.reviewModeration.approveConfirmTitle'),
-      description: t('admin.reviewModeration.approveConfirmDescription'),
-      confirmLabel: t('admin.reviewModeration.approveAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'primary',
-    });
-    if (!confirmed) return;
-
-    try {
-      await updateModerationMutation.mutateAsync({
-        id: review.id,
-        status: 'APPROVED',
-      });
-      showToast(t('admin.reviewModeration.approveSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.reviewModeration.statusError'), {
-        variant: 'danger',
-      });
-    }
-  }
-
-  function openRejectDialog(review) {
-    setRejectNotes('');
-    setRejectTarget(review);
-  }
-
-  const closeRejectDialog = useCallback(() => setRejectTarget(null), []);
-
-  async function handleConfirmReject() {
-    try {
-      await updateModerationMutation.mutateAsync({
-        id: rejectTarget.id,
-        status: 'REJECTED',
-        notes: rejectNotes.trim() || undefined,
-      });
-      showToast(t('admin.reviewModeration.rejectSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.reviewModeration.statusError'), {
-        variant: 'danger',
-      });
-    } finally {
-      setRejectTarget(null);
-    }
-  }
 
   const columns = [
     {
-      key: 'listing',
-      header: t('admin.reviewModeration.table.listing'),
-      render: (review) => review.listing_title ?? '—',
-    },
-    {
-      key: 'customer',
-      header: t('admin.reviewModeration.table.customer'),
-      render: (review) => review.customer_display_name,
+      key: 'content',
+      header: t('admin.reviewModeration.table.content'),
+      render: (review) => (
+        <RecordLink kind="review" id={review.id}>
+          {review.content
+            ? truncate(review.content)
+            : t('admin.reviewModeration.noContent')}
+        </RecordLink>
+      ),
     },
     {
       key: 'rating',
@@ -170,30 +73,40 @@ export default function AdminReviewModerationPageContent() {
         <RatingStars
           value={review.rating}
           size="sm"
-          locale={i18n.language}
-          label={ratingLabel(t, i18n.language, review.rating)}
+          locale={locale}
+          label={ratingLabel(t, locale, review.rating)}
         />
       ),
     },
     {
-      key: 'content',
-      header: t('admin.reviewModeration.table.content'),
-      render: (review) =>
-        review.content ? (
-          <RouterLink href={`/${locale}/admin/reviews/${review.id}`}>
-            {truncate(review.content, CONTENT_PREVIEW_LENGTH)}
-          </RouterLink>
-        ) : (
-          <RouterLink href={`/${locale}/admin/reviews/${review.id}`}>
-            {t('admin.reviewModeration.noContent')}
-          </RouterLink>
-        ),
+      key: 'listing',
+      header: t('admin.reviewModeration.table.listing'),
+      render: (review) => (
+        <RecordLink kind="listing" id={review.listing_id}>
+          {review.listing_title ?? EMPTY_VALUE}
+        </RecordLink>
+      ),
+    },
+    {
+      key: 'customer',
+      header: t('admin.reviewModeration.table.customer'),
+      render: (review) => (
+        <RecordLink kind="user" id={review.customer_user_id}>
+          {review.customer_display_name}
+        </RecordLink>
+      ),
+    },
+    {
+      key: 'written',
+      header: t('admin.reviewModeration.table.written'),
+      isNoWrap: true,
+      render: (review) => formatDate(review.created_at),
     },
     {
       key: 'status',
       header: t('admin.reviewModeration.table.status'),
       render: (review) => (
-        <ReviewModerationStatusBadge status={review.status} size="sm" />
+        <AdminStatusBadge kind="review" status={review.status} />
       ),
     },
     {
@@ -204,121 +117,55 @@ export default function AdminReviewModerationPageContent() {
           ? t('admin.reviewModeration.reportCount', {
               count: review.report_count,
             })
-          : '—',
+          : EMPTY_VALUE,
     },
     {
       key: 'actions',
       header: '',
-      render: (review) => (
-        <Inline gap="2">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => handleApprove(review)}
-            loading={
-              updateModerationMutation.isPending &&
-              updateModerationMutation.variables?.id === review.id &&
-              updateModerationMutation.variables?.status === 'APPROVED'
-            }
-          >
-            {t('admin.reviewModeration.approveAction')}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => openRejectDialog(review)}
-          >
-            {t('admin.reviewModeration.rejectAction')}
-          </Button>
-        </Inline>
-      ),
+      render: (review) => <ActionButtons actions={getActions(review)} />,
     },
   ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.reviewModeration.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.reviewModeration.heading'),
-            href: `/${locale}/admin/reviews`,
-          },
-        ]}
-      />
-
-      {isError ? (
-        <ErrorState
-          title={t('admin.reviewModeration.error.title')}
-          retryLabel={t('admin.reviewModeration.error.retry')}
-          onRetry={refetch}
+    <AdminPage
+      title={t('admin.reviewModeration.heading')}
+      description={t('admin.reviewModeration.description')}
+    >
+      <AdminFilters activeCount={activeCount} onClear={clearFilters}>
+        <AdminFilterSelect
+          label={t('admin.reviewModeration.filters.reportedLabel')}
+          allLabel={t('admin.reviewModeration.filters.allReviews')}
+          options={[
+            {
+              value: REPORTED_ONLY,
+              label: t('admin.reviewModeration.filters.reportedOnly'),
+            },
+          ]}
+          value={filters.hasReports}
+          onChange={(hasReports) => updateFilters({ hasReports })}
         />
-      ) : (
-        <Stack gap="4">
-          <Inline gap="3" wrap>
-            <Select
-              ariaLabel={t('admin.reviewModeration.filters.moderationLabel')}
-              options={moderationOptions}
-              value={filters.moderationStatus}
-              onChange={(value) => updateFilters({ moderationStatus: value })}
-            />
-            <Select
-              ariaLabel={t('admin.reviewModeration.filters.reportedLabel')}
-              options={hasReportsOptions}
-              value={filters.hasReports}
-              onChange={(value) => updateFilters({ hasReports: value })}
-            />
-          </Inline>
+        <AdminFilterSelect
+          label={t('admin.reviewModeration.filters.moderationLabel')}
+          allLabel={t('admin.reviewModeration.filters.moderationAll')}
+          options={statusOptions(t, 'review', MODERATION_STATUSES)}
+          value={filters.moderationStatus}
+          onChange={(moderationStatus) => updateFilters({ moderationStatus })}
+        />
+        <AdminSortSelect
+          value={filters.sort}
+          onChange={(sort) => updateFilters({ sort })}
+        />
+      </AdminFilters>
 
-          <DataTable
-            columns={columns}
-            rows={reviews}
-            isLoading={isPending}
-            emptyTitle={t('admin.reviewModeration.empty.title')}
-            emptyDescription={t('admin.reviewModeration.empty.description')}
-            hasMore={Boolean(hasNextPage)}
-            isLoadingMore={isFetchingNextPage}
-            onLoadMore={fetchNextPage}
-            loadMoreLabel={t('admin.reviewModeration.loadMore')}
-          />
-        </Stack>
-      )}
-
-      {rejectTarget && (
-        <Modal
-          isOpen
-          onClose={closeRejectDialog}
-          title={t('admin.reviewModeration.rejectDialogTitle')}
-          size="sm"
-          footer={
-            <Inline gap="3" justify="flex-end">
-              <Button variant="ghost" onClick={closeRejectDialog}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => handleConfirmReject()}
-                loading={updateModerationMutation.isPending}
-              >
-                {t('admin.reviewModeration.rejectAction')}
-              </Button>
-            </Inline>
-          }
-        >
-          <Stack gap="3">
-            <span>{t('admin.reviewModeration.rejectDialogDescription')}</span>
-            <Textarea
-              label={t('admin.reviewModeration.notesLabel')}
-              placeholder={t('admin.reviewModeration.notesPlaceholder')}
-              value={rejectNotes}
-              onChange={(event) => setRejectNotes(event.target.value)}
-              rows={4}
-            />
-          </Stack>
-        </Modal>
-      )}
-    </Section>
+      <AdminTable
+        caption={t('admin.reviewModeration.heading')}
+        columns={columns}
+        rows={reviews}
+        query={query}
+        emptyTitle={t('admin.reviewModeration.empty.title')}
+        emptyDescription={t('admin.reviewModeration.empty.description')}
+      />
+      {dialog}
+    </AdminPage>
   );
 }

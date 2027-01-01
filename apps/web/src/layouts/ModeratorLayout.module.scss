@@ -1,0 +1,51 @@
+// ModeratorLayout — tokens only, consumed from @desavii/ui.
+
+@use 'sass:color';
+@use 'tokens' as tokens;
+
+@function slate($base, $share) {
+  @return color.mix(tokens.$color-navy, $base, $share);
+}
+
+@function chalk($share) {
+  @return color.mix(tokens.$color-white, tokens.$color-ink, $share);
+}
+
+// The Moderator menu is slate, with the open section filled in navy, or in
+// chalk in the dark. The menu itself is the shared one: it reads the same
+// color roles, which have other values inside this column.
+.menu {
+  @include tokens.roles(
+    (
+      'surface': slate(tokens.$color-white, 8%),
+      'surface-muted': slate(tokens.$color-white, 16%),
+      'border': slate(tokens.$color-white, 24%),
+      'text': tokens.$color-ink,
+      'text-muted': slate(tokens.$color-white, 82%),
+    )
+  );
+
+  a[aria-current='page'],
+  a[aria-current='page']:hover {
+    background-color: tokens.$color-navy;
+    color: tokens.$color-white;
+  }
+}
+
+:global(:root[data-workspace-theme='dark']) .menu {
+  @include tokens.roles(
+    (
+      'surface': chalk(7%),
+      'surface-muted': chalk(15%),
+      'border': chalk(20%),
+      'text': tokens.$color-white,
+      'text-muted': chalk(74%),
+    )
+  );
+
+  a[aria-current='page'],
+  a[aria-current='page']:hover {
+    background-color: chalk(90%);
+    color: tokens.$color-ink;
+  }
+}

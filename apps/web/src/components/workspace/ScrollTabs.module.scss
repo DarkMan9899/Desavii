@@ -1,0 +1,18 @@
+@use 'tokens' as tokens;
+
+// Tabs that do not fit scroll inside their own strip, never the page.
+.tabs [role='tablist'] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tabs [role='tab'] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+
+  // The strip clips an outline drawn outside the tab.
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}

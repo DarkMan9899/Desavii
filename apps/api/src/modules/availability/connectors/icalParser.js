@@ -19,11 +19,11 @@
  *   date portion is taken as-is — correct for the all-day-event shape
  *   every OTA export actually uses for stays, not a general-purpose
  *   timezone-aware iCal engine.
- * - `DTEND` in iCal is exclusive (the day checkout happens), matching
- *   this platform's own accommodation semantics — the returned
- *   `dateTo` is `DTEND` minus one day so it means "last occupied night,"
- *   consistent with how `date_to` is used elsewhere in this codebase's
- *   date-range consumption.
+ * - An all-day `DTEND` is exclusive: the day after the last occupied one.
+ *   Every event therefore carries both readings of its end — `dateTo`, the
+ *   last occupied day, for units reserved by the day, and `departureDate`,
+ *   the day the guest leaves, for lodging, whose reservations are stored
+ *   from check-in to check-out (`accommodationDateSemantics.js`).
  */
 
 function unfold(icsText) {
@@ -49,7 +49,7 @@ function addDays(isoDate, delta) {
 
 /**
  * @param {string} icsText raw .ics file content
- * @returns {Array<{uid:string, dateFrom:string, dateTo:string, summary:string, status:string}>}
+ * @returns {Array<{uid:string, dateFrom:string, dateTo:string, departureDate:string, summary:string, status:string}>}
  */
 export function parseIcalEvents(icsText) {
   const unfolded = unfold(icsText);
@@ -89,6 +89,7 @@ export function parseIcalEvents(icsText) {
       uid,
       dateFrom: start.iso,
       dateTo: dateTo >= start.iso ? dateTo : start.iso,
+      departureDate: end.iso >= start.iso ? end.iso : start.iso,
       summary: summaryLine
         ? summaryLine.split(':').slice(1).join(':').trim()
         : null,

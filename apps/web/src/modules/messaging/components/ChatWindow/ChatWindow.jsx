@@ -19,7 +19,11 @@ import {
   ErrorState,
 } from '@desavii/ui/components/feedback-overlays';
 import { Button } from '@desavii/ui/components/primitives';
+import DetailState from '../../../../components/workspace/DetailState.jsx';
+import TextLink from '../../../../components/workspace/TextLink.jsx';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
+import useWorkspaceAction from '../../../../hooks/useWorkspaceAction.js';
+import useLatestInView from '../../hooks/useLatestInView.js';
 import { useConversationQuery } from '../../queries/useConversationQuery.js';
 import { useConversationMessagesQuery } from '../../queries/useConversationMessagesQuery.js';
 import { useTypingUsersQuery } from '../../queries/useTypingUsersQuery.js';
@@ -36,7 +40,11 @@ import MessageBubble from '../MessageBubble/MessageBubble.jsx';
 import MessageComposer from '../MessageComposer/MessageComposer.jsx';
 import styles from './ChatWindow.module.scss';
 
-export default function ChatWindow({ conversationId }) {
+export default function ChatWindow({
+  conversationId,
+  describeSubject = undefined,
+  isWorkspace = false,
+}) {
   const { t } = useTranslation();
   const { user, permissions } = useAuth();
 
@@ -55,6 +63,16 @@ export default function ChatWindow({ conversationId }) {
         .flatMap((page) => page.results),
     [messagesQuery.data],
   );
+
+  const latestInView = useLatestInView(messages.at(-1)?.id);
+
+  // The thread shows a change by itself; only a failure needs words.
+  const runAction = useWorkspaceAction();
+  const change = (mutation, input) =>
+    runAction({
+      perform: () => mutation.mutateAsync(input),
+      errorMessage: t('messaging.actions.error'),
+    });
 
   useEffect(() => {
     const unsubscribe = subscribeToConversation(conversationId, () => {
@@ -78,6 +96,7 @@ export default function ChatWindow({ conversationId }) {
   const conversation = conversationQuery.data;
   const participants = conversation?.participants ?? [];
   const title = getConversationTitle(participants, t);
+  const subject = conversation && describeSubject?.(conversation);
   // Only a real participant's conversation response carries this field
   // (see `conversationDto.js`) — a `messaging.view_all` reader looking at
   // someone else's conversation gets the bare shape instead, and every
@@ -97,14 +116,25 @@ export default function ChatWindow({ conversationId }) {
   }
 
   if (conversationQuery.isError || messagesQuery.isError) {
-    return (
-      <ErrorState
-        title={t('messaging.thread.errorTitle')}
-        retryLabel={t('messaging.thread.errorRetry')}
-        onRetry={() => {
-          conversationQuery.refetch();
-          messagesQuery.refetch();
+    const errorTitle = t('messaging.thread.errorTitle');
+    const refetch = () => {
+      conversationQuery.refetch();
+      messagesQuery.refetch();
+    };
+    return isWorkspace ? (
+      <DetailState
+        query={{
+          isError: true,
+          error: conversationQuery.error ?? messagesQuery.error,
+          refetch,
         }}
+        errorTitle={errorTitle}
+      />
+    ) : (
+      <ErrorState
+        title={errorTitle}
+        retryLabel={t('messaging.thread.errorRetry')}
+        onRetry={refetch}
       />
     );
   }
@@ -123,7 +153,18 @@ export default function ChatWindow({ conversationId }) {
   return (
     <div className={styles.window}>
       <div className={styles.header}>
-        <p className={styles.title}>{title}</p>
+        <div className={styles.heading}>
+          <p className={styles.title}>{title}</p>
+          {subject && (
+            <p className={styles.subject}>
+              {subject.href ? (
+                <TextLink href={subject.href}>{subject.text}</TextLink>
+              ) : (
+                subject.text
+              )}
+            </p>
+          )}
+        </div>
         {/* Only a real participant's response includes this field at all
             (see `conversationDto.js`) — a `messaging.view_all` reader
             looking at a conversation they don't belong to gets the bare
@@ -135,7 +176,7 @@ export default function ChatWindow({ conversationId }) {
             variant="ghost"
             size="sm"
             onClick={() =>
-              archiveMutation.mutate(!conversation.is_archived_for_participant)
+              change(archiveMutation, !conversation.is_archived_for_participant)
             }
             loading={archiveMutation.isPending}
           >
@@ -146,7 +187,11 @@ export default function ChatWindow({ conversationId }) {
         )}
       </div>
 
-      <div className={styles.messageListWrapper}>
+      <div
+        className={styles.messageListWrapper}
+        ref={latestInView.ref}
+        onScroll={latestInView.onScroll}
+      >
         {messagesQuery.hasNextPage && (
           <div className={styles.loadEarlier}>
             <Button
@@ -164,6 +209,7 @@ export default function ChatWindow({ conversationId }) {
           <EmptyState
             title={t('messaging.thread.emptyTitle')}
             description={t('messaging.thread.emptyDescription')}
+            headingLevel={2}
           />
         ) : (
           <ul className={styles.messageList}>
@@ -180,10 +226,10 @@ export default function ChatWindow({ conversationId }) {
                 }
                 canReact={isParticipant}
                 onDelete={(messageId) =>
-                  deleteMessageMutation.mutate(messageId)
+                  change(deleteMessageMutation, messageId)
                 }
                 onToggleReaction={(reactionCode) =>
-                  toggleReactionMutation.mutate({
+                  change(toggleReactionMutation, {
                     messageId: message.id,
                     reactionCode,
                   })
@@ -209,4 +255,8 @@ export default function ChatWindow({ conversationId }) {
 
 ChatWindow.propTypes = {
   conversationId: PropTypes.number.isRequired,
+  // Names what a conversation is about, see `MessagingPageContent`.
+  describeSubject: PropTypes.func,
+  // A conversation that is not there is told apart from a failed request.
+  isWorkspace: PropTypes.bool,
 };

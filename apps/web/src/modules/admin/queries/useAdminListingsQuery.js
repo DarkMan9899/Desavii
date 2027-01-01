@@ -14,12 +14,26 @@ export function useAdminListingsQuery({
   moderationStatus,
   status,
   lifecycleFilter,
+  categoryId,
+  partnerId,
+  sort,
+  limit = ADMIN_LISTINGS_LIMIT,
+  enabled = true,
 } = {}) {
   return useInfiniteQuery({
     queryKey: [
       'admin',
       'listings',
-      { keyword, moderationStatus, status, lifecycleFilter },
+      {
+        keyword,
+        moderationStatus,
+        status,
+        lifecycleFilter,
+        categoryId,
+        partnerId,
+        sort,
+        limit,
+      },
     ],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getAdminListings({
@@ -27,7 +41,10 @@ export function useAdminListingsQuery({
         moderationStatus: moderationStatus || undefined,
         status: status || undefined,
         lifecycleFilter: lifecycleFilter || undefined,
-        limit: ADMIN_LISTINGS_LIMIT,
+        categoryId: categoryId || undefined,
+        partnerId: partnerId || undefined,
+        sort,
+        limit,
         cursor: pageParam ?? undefined,
       });
       return { results: data, meta };
@@ -35,6 +52,7 @@ export function useAdminListingsQuery({
     initialPageParam: null,
     getNextPageParam: (lastPage) => lastPage.meta?.next_cursor ?? undefined,
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 

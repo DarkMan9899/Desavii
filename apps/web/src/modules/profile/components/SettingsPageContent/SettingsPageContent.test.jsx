@@ -1,126 +1,74 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
-import ToastProvider from '../../../../providers/ToastProvider.jsx';
-import * as accountSecurity from '../../../../api/accountSecurity.js';
+import renderAccountPage from '../../../../../tests/renderAccountPage.jsx';
+import {
+  listNotificationPreferences,
+  updateNotificationPreference,
+} from '../../../../api/notifications.js';
 import SettingsPageContent from './SettingsPageContent.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useChangePasswordMutation } from '../../mutations/useChangePasswordMutation.js';
 
-vi.mock('../../../../api/accountSecurity.js');
-vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
-vi.mock('../../mutations/useChangePasswordMutation.js', () => ({
-  useChangePasswordMutation: vi.fn(),
-  default: vi.fn(),
+vi.mock('../../../../api/notifications.js', () => ({
+  listNotificationPreferences: vi.fn(),
+  updateNotificationPreference: vi.fn(),
 }));
 
-function renderPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/en/account/settings']}>
-        <ToastProvider>
-          <ConfirmProvider>
-            <Routes>
-              <Route
-                path="/:locale/account/settings"
-                element={<SettingsPageContent />}
-              />
-            </Routes>
-          </ConfirmProvider>
-        </ToastProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
+const CATEGORIES = ['BOOKING', 'FAVORITE', 'LISTING', 'PROMOTION', 'MESSAGE'];
 
-describe('SettingsPageContent (apps/web/src/modules/profile)', () => {
+const renderPage = (auth) =>
+  renderAccountPage(<SettingsPageContent />, { path: '/settings', auth });
+
+describe('SettingsPageContent', () => {
   beforeEach(() => {
-    useAuth.mockReturnValue({ user: { id: 1 } });
-    accountSecurity.getTwoFactorStatus.mockResolvedValue({
-      data: { is_enabled: false, is_mandatory: false },
+    vi.resetAllMocks();
+    listNotificationPreferences.mockResolvedValue({
+      data: CATEGORIES.map((category) => ({
+        category,
+        in_app_enabled: true,
+        email_enabled: true,
+      })),
     });
-    accountSecurity.listSessions.mockResolvedValue({ data: [] });
+    updateNotificationPreference.mockResolvedValue({ data: {} });
   });
 
-  test('renders the password form and the danger zone', () => {
-    useChangePasswordMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: null,
-    });
+  test('a traveller chooses only news they can get', async () => {
     renderPage();
-
-    expect(screen.getByLabelText(/Ընթացիկ գաղտնաբառ/)).toBeInTheDocument();
-    expect(screen.getByText('Վտանգավոր գոտի')).toBeInTheDocument();
+    expect(await screen.findByText('Ամրագրումներ')).toBeInTheDocument();
+    expect(screen.getByText('Հաղորդագրություններ')).toBeInTheDocument();
+    expect(screen.getAllByRole('switch')).toHaveLength(4);
   });
 
-  test('names the two-factor and the active-session panels', async () => {
-    useChangePasswordMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: null,
-    });
-    renderPage();
-
-    const twoFactor = screen.getByRole('region', {
-      name: 'Երկգործոն նույնականացում',
-    });
-    expect(
-      await within(twoFactor).findByRole('button', { name: 'Կարգավորել' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', { name: 'Ակտիվ աշխատաշրջաններ' }),
-    ).toBeInTheDocument();
+  test('someone with a company chooses its news as well', async () => {
+    renderPage({ partnerships: [{ partner_id: 3 }] });
+    await screen.findByText('Ամրագրումներ');
+    expect(screen.getAllByRole('switch')).toHaveLength(2 * CATEGORIES.length);
   });
 
-  test('a password the server finds too common is reported on its field', async () => {
-    useChangePasswordMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: {
-        code: 'VALIDATION_FAILED',
-        status: 422,
-        details: [{ field: 'body.newPassword', issue: 'password_too_common' }],
-      },
-    });
-    renderPage();
-
-    const field = screen.getByLabelText(/Նոր գաղտնաբառ/);
-    expect(field).toHaveAccessibleDescription(
-      'Այս գաղտնաբառը չափազանց տարածված է կամ հեշտ կռահելի։ Ընտրեք ուրիշը։',
-    );
-    expect(field).toHaveFocus();
-  });
-
-  test('a successful password change shows a success toast', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({});
-    useChangePasswordMutation.mockReturnValue({
-      mutateAsync,
-      isPending: false,
-      error: null,
-    });
+  test('says that a change was saved, and that it was not', async () => {
     const user = userEvent.setup();
     renderPage();
-
-    await user.type(screen.getByLabelText(/Ընթացիկ գաղտնաբառ/), 'OldPass!2024');
-    await user.type(
-      screen.getByLabelText(/Նոր գաղտնաբառ/),
-      'NewStrongPass!2024',
+    const [first] = await screen.findAllByRole('switch');
+    await user.click(first);
+    expect(updateNotificationPreference).toHaveBeenCalledWith(
+      'BOOKING',
+      expect.objectContaining({ inAppEnabled: false, emailEnabled: true }),
     );
-    await user.type(
-      screen.getByLabelText(/Հաստատեք նոր գաղտնաբառը/),
-      'NewStrongPass!2024',
-    );
-    await user.click(screen.getByRole('button', { name: 'Փոխել գաղտնաբառը' }));
+    expect(await screen.findByText('Պահպանված է։')).toBeInTheDocument();
 
+    updateNotificationPreference.mockRejectedValue(new Error('down'));
+    await user.click(screen.getAllByRole('switch')[1]);
     expect(
-      await screen.findByText('Ձեր գաղտնաբառը փոխվել է։'),
+      await screen.findByText('Կարգավորումը չպահպանվեց։ Կրկին փորձեք։'),
     ).toBeInTheDocument();
+  });
+
+  test('leads to security, and to support about the account itself', () => {
+    renderPage();
+    expect(
+      screen.getByRole('link', { name: 'Բացել անվտանգությունը' }),
+    ).toHaveAttribute('href', '/hy/account/security');
+    expect(
+      screen.getByRole('link', { name: 'Գրել աջակցությանը' }),
+    ).toHaveAttribute('href', '/hy/account/support');
   });
 });

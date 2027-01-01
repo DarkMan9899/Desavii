@@ -101,7 +101,7 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
     await expect(page.getByText('Standard Room')).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText('5 available')).toBeVisible();
+    await expect(page.getByText('5 in total')).toBeVisible();
     await expect(page.getByText('Sleeps 2')).toBeVisible();
 
     // The exact behavior the audit found broken: this button used to
@@ -122,8 +122,8 @@ test.describe('Partner room/unit management — multi-room hotel (P2.2A)', () =>
       timeout: 10_000,
     });
     await expect(page.getByText('Deluxe Suite')).toBeVisible();
-    await expect(page.getByText('5 available')).toBeVisible();
-    await expect(page.getByText('2 available')).toBeVisible();
+    await expect(page.getByText('5 in total')).toBeVisible();
+    await expect(page.getByText('2 in total')).toBeVisible();
     await expect(page.getByText('Sleeps 2')).toBeVisible();
     await expect(page.getByText('Sleeps 4')).toBeVisible();
 

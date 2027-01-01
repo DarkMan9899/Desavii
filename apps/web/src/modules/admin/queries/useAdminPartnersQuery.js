@@ -14,19 +14,23 @@ export function useAdminPartnersQuery({
   keyword,
   verificationStatus,
   moderationStatus,
+  sort,
+  limit = ADMIN_PARTNERS_LIMIT,
+  enabled = true,
 } = {}) {
   return useInfiniteQuery({
     queryKey: [
       'admin',
       'partners',
-      { keyword, verificationStatus, moderationStatus },
+      { keyword, verificationStatus, moderationStatus, sort, limit },
     ],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getAdminPartners({
         keyword: keyword || undefined,
         verificationStatus: verificationStatus || undefined,
         moderationStatus: moderationStatus || undefined,
-        limit: ADMIN_PARTNERS_LIMIT,
+        sort,
+        limit,
         cursor: pageParam ?? undefined,
       });
       return { results: data, meta };
@@ -34,6 +38,7 @@ export function useAdminPartnersQuery({
     initialPageParam: null,
     getNextPageParam: (lastPage) => lastPage.meta?.next_cursor ?? undefined,
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 

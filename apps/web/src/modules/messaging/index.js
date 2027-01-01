@@ -12,6 +12,8 @@
  */
 
 export { default as MessagingBell } from './components/MessagingBell/MessagingBell.jsx';
+export { default as CustomerMessagesPageContent } from './components/CustomerMessagesPageContent/CustomerMessagesPageContent.jsx';
+export { default as RecentConversationsPanel } from './components/RecentConversationsPanel/RecentConversationsPanel.jsx';
 export { default as MessagingPageContent } from './components/MessagingPageContent/MessagingPageContent.jsx';
 export { useCreateConversationMutation } from './mutations/useCreateConversationMutation.js';
 export { useUnreadConversationCountQuery } from './queries/useUnreadConversationCountQuery.js';

@@ -1,5 +1,6 @@
-import { describe, test, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AdminLayout from './AdminLayout.jsx';
@@ -158,5 +159,96 @@ describe('AdminLayout (apps/web/src/layouts)', () => {
       .filter((href) => href.includes('/admin'));
     expect(sidebarHrefs.length).toBeGreaterThan(10);
     sidebarHrefs.forEach((href) => expect(href).toMatch(/^\/ru\/admin/));
+  });
+});
+
+describe('AdminLayout — the shell around a page', () => {
+  /** A screen `width` pixels wide; only the layout's own queries matter. */
+  function onScreen(width) {
+    vi.spyOn(window, 'matchMedia').mockImplementation((media) => ({
+      media,
+      matches: width <= Number(/max-width: (\d+)px/.exec(media)?.[1] ?? 0),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  }
+
+  const openMenu = () =>
+    userEvent.click(screen.getByRole('button', { name: 'Բացել ընտրացանկը' }));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    signedInWith(FULL_ADMIN_PERMISSIONS);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test('a wide screen starts with the full menu, which folds to icons and back', async () => {
+    onScreen(1440);
+    renderAt('/hy/admin');
+    const group = { name: 'Համակարգ' };
+    expect(screen.getByRole('button', group)).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ծալել ընտրացանկը' }),
+    );
+    expect(screen.queryByRole('button', group)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Օգտատերեր' })).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Բացել ամբողջ ընտրացանկը' }),
+    );
+    expect(screen.getByRole('button', group)).toBeInTheDocument();
+  });
+
+  test('a small laptop starts with icons', () => {
+    onScreen(1200);
+    renderAt('/hy/admin');
+    expect(
+      screen.getByRole('button', { name: 'Բացել ամբողջ ընտրացանկը' }),
+    ).toBeInTheDocument();
+  });
+
+  test('a phone has the menu, the language and the theme in a drawer that a link closes', async () => {
+    onScreen(390);
+    renderAt('/hy/admin');
+    expect(
+      screen.queryByRole('link', { name: 'Օգտատերեր' }),
+    ).not.toBeInTheDocument();
+
+    await openMenu();
+    const drawer = within(screen.getByRole('dialog'));
+    expect(drawer.getByRole('button', { name: 'EN' })).toBeInTheDocument();
+    expect(
+      drawer.getByRole('button', { name: 'Մուգ թեմա' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(drawer.getByRole('link', { name: 'Օգտատերեր' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(USERS_CONTENT)).toBeInTheDocument();
+  });
+
+  test('the theme is switched for the whole page and only while the workspace is open', async () => {
+    onScreen(1440);
+    const { unmount } = renderAt('/hy/admin');
+    const page = document.documentElement;
+    expect(page).toHaveAttribute('data-workspace-theme', 'light');
+    const toggle = screen.getByRole('button', { name: 'Մուգ թեմա' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(toggle);
+    expect(page).toHaveAttribute('data-workspace-theme', 'dark');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+    expect(page).not.toHaveAttribute('data-workspace-theme');
+  });
+
+  test('the page search offers only what this role can open', async () => {
+    onScreen(1440);
+    renderAt('/hy/admin');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    const names = screen
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(names).toContain('Օգտատերեր');
+    expect(names).not.toContain('Վճարումներ');
   });
 });

@@ -1,280 +1,126 @@
 /**
- * AdminUserDetailContent — `/:locale/admin/users/:id` (User Management
- * detail). Composes three independent reads (profile, booking history,
- * partnerships) — each its own query/loading/error state, since a
- * failure in one (e.g. no partnerships endpoint permission edge case)
- * shouldn't block the other two from rendering.
- *
- * Booking rows link to the admin booking detail page (Stage 11.4).
+ * AdminUserDetailContent — `/:locale/admin/users/:id`. One account: its
+ * profile, latest bookings and companies. The three are separate requests,
+ * and one that fails says so in its own panel without hiding the others.
  */
 
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Section, Stack, Grid, Inline } from '@desavii/ui/components/layout';
-import { Card, Badge, Button } from '@desavii/ui/components/primitives';
-import {
-  Skeleton,
-  EmptyState,
-  ErrorState,
-} from '@desavii/ui/components/feedback-overlays';
-import { createDateFormatter } from '@desavii/ui/utils/dateFormat';
-import { createNumberFormatter } from '@desavii/ui/utils/numberFormat';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
+import { Badge } from '@desavii/ui/components/primitives';
 import { useAdminUserDetailQuery } from '../../queries/useAdminUserDetailQuery.js';
 import { useAdminUserBookingsQuery } from '../../queries/useAdminUserBookingsQuery.js';
 import { useAdminUserPartnershipsQuery } from '../../queries/useAdminUserPartnershipsQuery.js';
-import { useUpdateUserStatusMutation } from '../../mutations/useUpdateUserStatusMutation.js';
-
-const STATUS_BADGE_VARIANT = {
-  ACTIVE: 'success',
-  SUSPENDED: 'warning',
-  BANNED: 'danger',
-  PENDING_DELETION: 'neutral',
-};
+import useAdminFormat from '../../hooks/useAdminFormat.js';
+import useUserStatusAction from '../../hooks/useUserStatusAction.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import AdminRecordFallback from '../shared/AdminRecordFallback.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminPanel from '../shared/AdminPanel.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import DetailColumns from '../shared/DetailColumns.jsx';
+import DetailList from '../shared/DetailList.jsx';
+import RecentBookingsPanel from '../shared/RecentBookingsPanel.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
+import RecordRows from '../shared/RecordRows.jsx';
+import UserRoles from '../shared/UserRoles.jsx';
 
 export default function AdminUserDetailContent() {
-  const { t, i18n } = useTranslation();
-  const { locale, id } = useParams();
-  const { permissions } = useAuth();
-  const confirm = useConfirm();
-  const { showToast } = useToast();
-  const canSuspend = permissions.includes('user.suspend');
+  const { t } = useTranslation();
+  const { id } = useParams();
+  const { formatDate, formatDateTime } = useAdminFormat();
+  const getStatusAction = useUserStatusAction();
 
   const userQuery = useAdminUserDetailQuery(id);
   const bookingsQuery = useAdminUserBookingsQuery(id);
   const partnershipsQuery = useAdminUserPartnershipsQuery(id);
-  const updateStatusMutation = useUpdateUserStatusMutation();
 
-  if (userQuery.isError) {
+  const user = userQuery.data;
+  const partnerships = partnershipsQuery.data ?? [];
+  const trail = [{ label: t('admin.users.heading'), path: 'users' }];
+
+  if (!user) {
     return (
-      <Section spacing="default">
-        <ErrorState
-          title={t('admin.userDetail.error.title')}
-          retryLabel={t('admin.userDetail.error.retry')}
-          onRetry={userQuery.refetch}
-        />
-      </Section>
+      <AdminRecordFallback
+        trail={trail}
+        query={userQuery}
+        errorTitle={t('admin.userDetail.error.title')}
+      />
     );
   }
 
-  const user = userQuery.data;
-
-  async function handleToggleStatus() {
-    const nextStatus =
-      user.status_code === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
-    const confirmed = await confirm({
-      title: t(
-        nextStatus === 'SUSPENDED'
-          ? 'admin.users.suspendConfirmTitle'
-          : 'admin.users.activateConfirmTitle',
-        { name: `${user.first_name} ${user.last_name}` },
-      ),
-      description: t(
-        nextStatus === 'SUSPENDED'
-          ? 'admin.users.suspendConfirmDescription'
-          : 'admin.users.activateConfirmDescription',
-      ),
-      confirmLabel: t(
-        nextStatus === 'SUSPENDED'
-          ? 'admin.users.suspendConfirmAction'
-          : 'admin.users.activateConfirmAction',
-      ),
-      cancelLabel: t('common.cancel'),
-      variant: nextStatus === 'SUSPENDED' ? 'danger' : 'primary',
-    });
-    if (!confirmed) return;
-
-    try {
-      await updateStatusMutation.mutateAsync({
-        id: user.id,
-        status: nextStatus,
-      });
-      showToast(
-        t(
-          nextStatus === 'SUSPENDED'
-            ? 'admin.users.suspendSuccess'
-            : 'admin.users.activateSuccess',
-        ),
-        { variant: 'success' },
-      );
-    } catch {
-      showToast(t('admin.users.statusError'), { variant: 'danger' });
-    }
-  }
-
-  const bookings = bookingsQuery.data ?? [];
-  const partnerships = partnershipsQuery.data ?? [];
-
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={
-          user
-            ? `${user.first_name} ${user.last_name}`
-            : t('admin.userDetail.loading')
-        }
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          { label: t('admin.users.heading'), href: `/${locale}/admin/users` },
-        ]}
-      />
+    <AdminPage
+      title={`${user.first_name} ${user.last_name}`}
+      trail={trail}
+      actions={<ActionButton action={getStatusAction(user)} size="md" />}
+    >
+      <AdminPanel title={t('admin.userDetail.profile')}>
+        <DetailList
+          items={[
+            { label: t('admin.users.table.email'), value: user.email },
+            {
+              label: t('admin.users.table.status'),
+              value: <AdminStatusBadge kind="user" status={user.status_code} />,
+            },
+            {
+              label: t('admin.userDetail.roles'),
+              value: <UserRoles roles={user.role_codes} />,
+            },
+            {
+              label: t('admin.users.table.joined'),
+              value: formatDate(user.created_at),
+            },
+            {
+              label: t('admin.userDetail.lastSignIn'),
+              value: user.last_login_at
+                ? formatDateTime(user.last_login_at)
+                : t('admin.userDetail.neverSignedIn'),
+            },
+          ]}
+        />
+      </AdminPanel>
 
-      <Stack gap="6">
-        <Card as="div" padding="lg">
-          {userQuery.isPending ? (
-            <Skeleton variant="text" width="60%" />
-          ) : (
-            <Stack gap="3">
-              <Inline justify="space-between" align="center">
-                <Stack gap="1">
-                  <strong>{user.email}</strong>
-                  <span>
-                    {t('admin.userDetail.roles')}:{' '}
-                    {user.role_codes
-                      .map((code) =>
-                        t(`admin.notifications.announcement.roles.${code}`, {
-                          defaultValue: code,
-                        }),
-                      )
-                      .join(', ') || '—'}
-                  </span>
-                  <span>
-                    {t('admin.userDetail.joined', {
-                      date: createDateFormatter(i18n.language, {
-                        dateStyle: 'medium',
-                      }).format(new Date(user.created_at)),
-                    })}
-                    {user.last_login_at &&
-                      ` · ${t('admin.userDetail.lastLogin', {
-                        date: createDateFormatter(i18n.language, {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        }).format(new Date(user.last_login_at)),
-                      })}`}
-                  </span>
-                </Stack>
-                <Inline gap="3" align="center">
+      <DetailColumns
+        aside={
+          <AdminPanel
+            title={t('admin.userDetail.partnerships.heading')}
+            isLoading={partnershipsQuery.isPending}
+            isError={partnershipsQuery.isError}
+            onRetry={partnershipsQuery.refetch}
+            emptyText={
+              partnerships.length === 0
+                ? t('admin.userDetail.partnerships.empty')
+                : undefined
+            }
+          >
+            <RecordRows
+              rows={partnerships.map((membership) => ({
+                key: membership.partner_id,
+                name: (
+                  <RecordLink kind="partner" id={membership.partner_id}>
+                    {membership.display_name}
+                  </RecordLink>
+                ),
+                detail: (
                   <Badge
-                    variant={
-                      STATUS_BADGE_VARIANT[user.status_code] ?? 'neutral'
-                    }
-                    label={t(`admin.users.status.${user.status_code}`, {
-                      defaultValue: user.status_code,
+                    variant="info"
+                    size="sm"
+                    label={t(`partner.staff.roles.${membership.role}`, {
+                      defaultValue: membership.role,
                     })}
                   />
-                  {canSuspend && (
-                    <Button
-                      variant={
-                        user.status_code === 'SUSPENDED'
-                          ? 'primary'
-                          : 'destructive'
-                      }
-                      size="sm"
-                      onClick={() => handleToggleStatus()}
-                      loading={updateStatusMutation.isPending}
-                    >
-                      {t(
-                        user.status_code === 'SUSPENDED'
-                          ? 'admin.users.activateConfirmAction'
-                          : 'admin.users.suspendConfirmAction',
-                      )}
-                    </Button>
-                  )}
-                </Inline>
-              </Inline>
-            </Stack>
-          )}
-        </Card>
-
-        <Grid columns={2} gap="4">
-          <Card as="div" padding="lg">
-            <Stack gap="3">
-              <h2>{t('admin.userDetail.bookings.heading')}</h2>
-              {bookingsQuery.isPending && (
-                <Skeleton variant="text" width="80%" />
-              )}
-              {!bookingsQuery.isPending && bookings.length === 0 && (
-                <EmptyState title={t('admin.userDetail.bookings.empty')} />
-              )}
-              {!bookingsQuery.isPending && bookings.length > 0 && (
-                <Stack gap="2">
-                  {bookings.map((booking) => (
-                    <Inline
-                      key={booking.id}
-                      justify="space-between"
-                      align="center"
-                    >
-                      <RouterLink
-                        href={`/${locale}/admin/bookings/${booking.id}`}
-                      >
-                        {booking.booking_reference}
-                      </RouterLink>
-                      <Badge
-                        variant="neutral"
-                        size="sm"
-                        // The `bookings.status.partner.*` override exists
-                        // because the default copy is written from the
-                        // customer's point of view ("Cancelled by you") —
-                        // just as wrong for an admin looking at someone
-                        // else's booking (see BookingStatusBadge.jsx).
-                        label={
-                          booking.status === 'CANCELLED_BY_CUSTOMER'
-                            ? t('bookings.status.partner.CANCELLED_BY_CUSTOMER')
-                            : t(`bookings.status.${booking.status}`, {
-                                defaultValue: booking.status,
-                              })
-                        }
-                      />
-                      <span>
-                        {createNumberFormatter(i18n.language).format(
-                          booking.total_amount,
-                        )}
-                      </span>
-                    </Inline>
-                  ))}
-                </Stack>
-              )}
-            </Stack>
-          </Card>
-
-          <Card as="div" padding="lg">
-            <Stack gap="3">
-              <h2>{t('admin.userDetail.partnerships.heading')}</h2>
-              {partnershipsQuery.isPending && (
-                <Skeleton variant="text" width="80%" />
-              )}
-              {!partnershipsQuery.isPending && partnerships.length === 0 && (
-                <EmptyState title={t('admin.userDetail.partnerships.empty')} />
-              )}
-              {!partnershipsQuery.isPending && partnerships.length > 0 && (
-                <Stack gap="2">
-                  {partnerships.map((membership) => (
-                    <Inline
-                      key={membership.partner_id}
-                      justify="space-between"
-                      align="center"
-                    >
-                      <span>{membership.display_name}</span>
-                      <Badge
-                        variant="info"
-                        size="sm"
-                        label={t(`partner.staff.roles.${membership.role}`, {
-                          defaultValue: membership.role,
-                        })}
-                      />
-                    </Inline>
-                  ))}
-                </Stack>
-              )}
-            </Stack>
-          </Card>
-        </Grid>
-      </Stack>
-    </Section>
+                ),
+              }))}
+            />
+          </AdminPanel>
+        }
+      >
+        <RecentBookingsPanel
+          title={t('admin.userDetail.bookings.heading')}
+          emptyText={t('admin.userDetail.bookings.empty')}
+          query={bookingsQuery}
+        />
+      </DetailColumns>
+    </AdminPage>
   );
 }

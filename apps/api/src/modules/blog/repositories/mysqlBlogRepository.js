@@ -17,7 +17,15 @@
  */
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
+import {
+  buildPageMeta,
+  decodeCursor,
+  resolveLimit,
+} from '../../../infrastructure/database/pagination.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
+
+const ADMIN_LIST_DEFAULT_LIMIT = 50;
+const ADMIN_LIST_MAX_LIMIT = 200;
 
 function toPostDomain(row) {
   return {
@@ -352,15 +360,23 @@ export class MySqlBlogRepository {
     return this.findById(id, connection);
   }
 
-  /** Admin/Marketing list — every status, optional filters, simple bounded `limit` (spec §19/§37, same "no full pagination system for a moderate-volume list" convention `MySqlContactRepository#list` already establishes). */
+  /**
+   * Admin/Marketing list: every status, one page at a time, the last
+   * changed first. Each post comes with its title in every language it is
+   * written in.
+   */
   async list({
-    limit = 50,
+    limit,
+    cursor = null,
     statusCode,
     categoryId,
     authorUserId,
     search,
   } = {}) {
-    const effectiveLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const pageSize = resolveLimit(limit, {
+      defaultLimit: ADMIN_LIST_DEFAULT_LIMIT,
+      maxLimit: ADMIN_LIST_MAX_LIMIT,
+    });
     const conditions = [];
     const params = [];
     if (statusCode) {
@@ -381,13 +397,35 @@ export class MySqlBlogRepository {
       );
       params.push(`%${search}%`);
     }
+    const last = decodeCursor(cursor);
+    if (last?.id && last.updatedAt) {
+      conditions.push('(p.updated_at, p.id) < (?, ?)');
+      params.push(new Date(last.updatedAt), last.id);
+    }
     const whereClause =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const [rows] = await this.#run(
-      `${POST_SELECT} ${whereClause} ORDER BY p.updated_at DESC LIMIT ?`,
-      [...params, effectiveLimit],
+      `SELECT post.*,
+              (SELECT JSON_OBJECTAGG(l.code, bpt.title)
+                 FROM blog_post_translations bpt
+                 JOIN languages l ON l.id = bpt.language_id
+                WHERE bpt.blog_post_id = post.id) AS titles
+         FROM (${POST_SELECT} ${whereClause}
+               ORDER BY p.updated_at DESC, p.id DESC LIMIT ?) AS post
+        ORDER BY post.updated_at DESC, post.id DESC`,
+      [...params, pageSize + 1],
     );
-    return rows.map(toPostDomain);
+    const page = buildPageMeta(rows, pageSize, (row) => ({
+      id: row.id,
+      updatedAt: row.updated_at,
+    }));
+    return {
+      rows: page.rows.map((row) => ({
+        ...toPostDomain(row),
+        titles: row.titles ?? {},
+      })),
+      meta: page.meta,
+    };
   }
 
   /** Public list — only visible posts (spec §23's same due-scheduled-post rule as `findVisibleBySlug`), optional category/tag filter. */

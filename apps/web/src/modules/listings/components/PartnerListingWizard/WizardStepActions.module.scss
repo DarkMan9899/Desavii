@@ -8,5 +8,5 @@
   gap: tokens.$space-4;
   margin-top: tokens.$space-8;
   padding-top: tokens.$space-6;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }

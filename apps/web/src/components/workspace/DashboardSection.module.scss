@@ -1,0 +1,31 @@
+@use 'tokens' as tokens;
+
+.section {
+  display: grid;
+  // Lets a chart shrink with the window instead of holding it open.
+  grid-template-columns: minmax(0, 1fr);
+  gap: tokens.$space-4;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: tokens.$space-3 tokens.$space-6;
+}
+
+.title {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-body-large;
+  line-height: tokens.$line-height-body-large;
+  color: tokens.color(heading);
+}
+
+.description {
+  margin: tokens.$space-1 0 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}

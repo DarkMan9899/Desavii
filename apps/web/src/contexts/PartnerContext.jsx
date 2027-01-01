@@ -11,6 +11,9 @@
  * context — populated by `PartnerProvider`, mounted inside
  * `RequirePartner` (so it only exists once `partnerships.length > 0` is
  * already guaranteed).
+ *
+ * `ManagerProvider` fills it too, with the companies assigned to a platform
+ * manager (Phase 2.3): the company pages are the same in both workspaces.
  */
 
 import { createContext, useContext } from 'react';

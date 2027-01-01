@@ -1,6 +1,6 @@
 /**
  * `useActiveCompany` (Phase 1.5, multi-company context): the single
- * active-company mechanism behind both `PartnerProvider` and
+ * active-company mechanism behind `PartnerProvider` and
  * `ManagerProvider`.
  *
  * `companies` is always the server's list of companies this user may act
@@ -21,7 +21,7 @@
  * (a booking deep link) cannot move it to a company the user has no
  * access to here.
  *
- * @param {{ workspace: 'partner'|'manager', userId: number|null|undefined,
+ * @param {{ workspace: 'partner'|'employee'|'manager', userId: number|null|undefined,
  *   companies: Array<{ partner_id: number }>|undefined }} options
  *   `companies` is `undefined` while the list is still loading.
  */

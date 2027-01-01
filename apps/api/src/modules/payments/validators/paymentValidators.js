@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 import { PAYMENT_STATUSES } from '../../../core/domain/paymentStatusTransitions.js';
 
 const passthroughQuery = z.object({}).passthrough();
@@ -59,6 +60,7 @@ export const listPaymentsQuerySchema = z.object({
       .optional()
       .transform((value) => value === 'true'),
     status: z.enum(PAYMENT_STATUSES).optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),

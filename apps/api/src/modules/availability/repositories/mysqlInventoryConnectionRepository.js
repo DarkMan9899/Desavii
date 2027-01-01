@@ -11,6 +11,7 @@
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
+import { DEFAULT_MAPPING_KEY } from '../constants/connectionMapping.js';
 import {
   encryptConnectorConfig,
   decryptConnectorConfig,
@@ -22,6 +23,7 @@ function connectionToDomain(row) {
     id: row.id,
     partnerId: row.partner_id,
     listingId: row.listing_id,
+    bookableUnitId: row.bookable_unit_id,
     connectorType: row.connector_type,
     direction: row.direction,
     name: row.name,
@@ -96,9 +98,16 @@ function conflictToDomain(row) {
   };
 }
 
+/** What a person calls the connection's listing; a connection may have none. */
+const LISTING_TITLE = `(SELECT lt.title FROM listing_translations lt
+    WHERE lt.listing_id = ic.listing_id ORDER BY lt.language_id ASC LIMIT 1)`;
+
 const CONNECTION_COLUMNS = `id, partner_id, listing_id, connector_type, direction, name, status,
   config, webhook_secret, export_token, last_attempted_sync_at, last_successful_sync_at,
-  last_error, created_by, created_at, updated_at, deleted_at`;
+  last_error, created_by, created_at, updated_at, deleted_at,
+  (SELECT m.bookable_unit_id FROM inventory_connection_mappings m
+    WHERE m.connection_id = inventory_connections.id
+      AND m.external_resource_id = '${DEFAULT_MAPPING_KEY}') AS bookable_unit_id`;
 
 export class MySqlInventoryConnectionRepository {
   #pool;
@@ -172,15 +181,16 @@ export class MySqlInventoryConnectionRepository {
   }
 
   /**
-   * Every non-deleted connection whose status isn't `DISCONNECTED`
-   * (system-wide, no partner scope) — the scheduled reconciliation
+   * Every connection with a calendar to read that is neither disconnected
+   * nor paused (system-wide, no partner scope) — the scheduled reconciliation
    * sweep's read (`inventoryReconciliationSweep.js`), never exposed on
    * an HTTP route.
    */
   async listAllActive(connection = this.#pool) {
     const [rows] = await connection.query(
       `SELECT ${CONNECTION_COLUMNS} FROM inventory_connections
-       WHERE status != 'DISCONNECTED' AND deleted_at IS NULL
+       WHERE direction != 'EXPORT' AND status NOT IN ('DISCONNECTED', 'PAUSED')
+         AND deleted_at IS NULL
        ORDER BY id ASC`,
     );
     return rows.map(connectionToDomain);
@@ -199,7 +209,8 @@ export class MySqlInventoryConnectionRepository {
     const [rows] = await connection.query(
       `SELECT ic.id, ic.partner_id, ic.listing_id, ic.connector_type, ic.direction,
               ic.name, ic.status, ic.last_attempted_sync_at, ic.last_successful_sync_at,
-              ic.last_error, ic.created_at, p.display_name AS partner_display_name
+              ic.last_error, ic.created_at, p.display_name AS partner_display_name,
+              ${LISTING_TITLE} AS listing_title
        FROM inventory_connections ic
        JOIN partners p ON p.id = ic.partner_id
        WHERE ic.status != 'DISCONNECTED' AND ic.deleted_at IS NULL
@@ -218,6 +229,7 @@ export class MySqlInventoryConnectionRepository {
       lastError: row.last_error,
       createdAt: row.created_at,
       partnerDisplayName: row.partner_display_name,
+      listingTitle: row.listing_title,
     }));
   }
 
@@ -396,7 +408,8 @@ export class MySqlInventoryConnectionRepository {
     const [rows] = await connection.query(
       `SELECT isc.id, isc.sync_run_id, isc.connection_id, isc.external_event_uid,
               isc.conflict_type, isc.details, isc.created_at,
-              ic.partner_id, ic.listing_id, ic.connector_type, p.display_name AS partner_display_name
+              ic.partner_id, ic.listing_id, ic.connector_type, p.display_name AS partner_display_name,
+              ${LISTING_TITLE} AS listing_title
        FROM inventory_sync_conflicts isc
        JOIN inventory_connections ic ON ic.id = isc.connection_id
        JOIN partners p ON p.id = ic.partner_id
@@ -418,19 +431,22 @@ export class MySqlInventoryConnectionRepository {
       listingId: row.listing_id,
       connectorType: row.connector_type,
       partnerDisplayName: row.partner_display_name,
+      listingTitle: row.listing_title,
     }));
   }
 
+  /** @returns {Promise<boolean>} whether this connection had such an open conflict */
   async resolveConflict(
-    id,
+    { id, connectionId },
     { resolvedBy, resolutionNote },
     connection = this.#pool,
   ) {
-    await connection.query(
+    const [result] = await connection.query(
       `UPDATE inventory_sync_conflicts SET resolved_at = CURRENT_TIMESTAMP(3), resolved_by = ?, resolution_note = ?
-       WHERE id = ? AND resolved_at IS NULL`,
-      [resolvedBy, resolutionNote ?? null, id],
+       WHERE id = ? AND connection_id = ? AND resolved_at IS NULL`,
+      [resolvedBy, resolutionNote ?? null, id, connectionId],
     );
+    return result.affectedRows > 0;
   }
 }
 

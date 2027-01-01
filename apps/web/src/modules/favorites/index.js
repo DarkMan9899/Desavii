@@ -9,4 +9,5 @@ export { default as FavoriteButton } from './components/FavoriteButton/FavoriteB
 // The shared listing card for a favourite (Favorites page, account dashboard).
 export { default as FavoriteListingCard } from './components/FavoriteListingCard/FavoriteListingCard.jsx';
 export { default as FavoritesPageContent } from './components/FavoritesPageContent/FavoritesPageContent.jsx';
+export { default as SavedPlacesPanel } from './components/SavedPlacesPanel/SavedPlacesPanel.jsx';
 export { useFavoritesQuery } from './queries/useFavoritesQuery.js';

@@ -267,6 +267,47 @@ describe('Admin promotion lifecycle — Home placement', () => {
     ).toBe(1);
   });
 
+  test('the Admin list names the listing and company, and finds a promotion by either', async () => {
+    const list = (query) =>
+      request(app)
+        .get('/api/v1/advertising/admin')
+        .query({ listingId, ...query })
+        .set('Authorization', `Bearer ${admin.accessToken}`);
+
+    const byTitle = await list({ keyword: 'Promotion Engine Test' });
+    expect(byTitle.status).toBe(200);
+    const row = byTitle.body.data.find((ad) => ad.id === homeAdId);
+    expect(row.listing_title).toMatch(/^Promotion Engine Test Hotel/);
+    expect(row.partner_display_name).toBe('Yerevan Boutique Hospitality');
+
+    const byCompany = await list({ keyword: 'Boutique Hospitality' });
+    expect(byCompany.body.data.map((ad) => ad.id)).toContain(homeAdId);
+
+    const noMatch = await list({ keyword: 'no such listing or company' });
+    expect(noMatch.body.data).toEqual([]);
+  });
+
+  test('the Admin list follows the requested order across pages', async () => {
+    const collect = async (sort) => {
+      const ids = [];
+      let cursor;
+      do {
+        // eslint-disable-next-line no-await-in-loop -- each page needs the previous page's cursor
+        const res = await request(app)
+          .get('/api/v1/advertising/admin')
+          .query({ sort, limit: 1, cursor })
+          .set('Authorization', `Bearer ${admin.accessToken}`);
+        ids.push(...res.body.data.map((ad) => ad.id));
+        cursor = res.body.meta.next_cursor ?? undefined;
+      } while (cursor);
+      return ids;
+    };
+    const newest = await collect('newest');
+    expect(newest).toContain(homeAdId);
+    expect(newest).toEqual([...newest].sort((a, b) => b - a));
+    expect(await collect('oldest')).toEqual([...newest].reverse());
+  });
+
   test('extending with an earlier or equal end date is rejected', async () => {
     const res = await request(app)
       .post(`/api/v1/advertising/admin/${homeAdId}/extend`)

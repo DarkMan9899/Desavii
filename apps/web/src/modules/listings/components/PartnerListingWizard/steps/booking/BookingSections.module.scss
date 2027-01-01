@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: tokens.$space-3;
   padding-block: tokens.$space-6;
-  border-block-start: 1px solid tokens.$color-gray-200;
+  border-block-start: 1px solid tokens.color(border);
 
   // The step intro above it already separates it from the heading.
   &:first-of-type {
@@ -23,14 +23,14 @@
   font-size: tokens.$font-size-body-large;
   line-height: tokens.$line-height-body-large;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .sectionIntro {
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // Model and amount side by side from the tablet width; currency joins

@@ -4,50 +4,145 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AdminDashboardOverviewContent from './AdminDashboardOverviewContent.jsx';
 import { useAdminDashboardQuery } from '../../queries/useAdminDashboardQuery.js';
+import { useAdminSystemHealthQuery } from '../../queries/useAdminSystemHealthQuery.js';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 
 vi.mock('../../queries/useAdminDashboardQuery.js', () => ({
   useAdminDashboardQuery: vi.fn(),
 }));
-vi.mock('../../../../contexts/AuthContext.jsx', () => ({
-  useAuth: vi.fn(),
+vi.mock('../../queries/useAdminSystemHealthQuery.js', () => ({
+  useAdminSystemHealthQuery: vi.fn(),
 }));
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
 
 // The permission sets seeded for each admin-area role
-// (`seeds/004_roles_and_permissions.js`), limited to the three that gate
-// the attention tiles.
+// (`seeds/004_roles_and_permissions.js`), limited to the ones that decide
+// what the dashboard shows.
 const ADMIN_PERMISSIONS = [
+  'user.list',
+  'user.view',
   'partner.verify',
   'partner.moderate',
   'listing.moderate',
   'booking.view_all',
+  'review.moderate',
+  'contact.manage',
+  'promotion.mark_paid',
+  'inventory.view_all',
+  'audit.view',
+  'ai.admin_tools',
+  'blog.manage',
+  'cms.manage',
 ];
 const MODERATOR_PERMISSIONS = [
   'partner.verify',
   'partner.moderate',
   'listing.moderate',
+  'review.moderate',
 ];
-const SUPPORT_PERMISSIONS = ['booking.view_all'];
 
-const PENDING_DATA = {
-  counts: {},
-  pending_actions: {
-    pending_partners: 2,
-    pending_listings: 4,
-    pending_bookings: 6,
+const comparison = (current, previous) => ({ current, previous });
+const DATA = {
+  range: { key: '30d', from: '2026-11-27', to: '2026-12-26' },
+  counts: {
+    users: 28,
+    partners: 6,
+    active_partners: 4,
+    listings: 80,
+    published_listings: 40,
+    bookings: 152,
+    completed_bookings: 32,
+    reviews: 9,
   },
-  booking_value_by_currency: [],
-  bookings_by_day: [],
-  recent_activity: [],
+  pending_actions: {
+    pending_partners: 1,
+    pending_listings: 8,
+    pending_bookings: 41,
+    refund_reviews: 2,
+    pending_reviews: 0,
+    new_inquiries: 3,
+    requested_promotions: 0,
+    paid_promotions: 5,
+    failing_connections: 7,
+    open_conflicts: 0,
+  },
+  period: {
+    users: comparison(12, 5),
+    partners: comparison(1, 1),
+    listings: comparison(0, 3),
+    bookings: comparison(20, 25),
+    reviews: comparison(2, 0),
+    review_reports: comparison(0, 0),
+    inquiries: comparison(4, 4),
+  },
+  users_by_day: [{ day: '2026-12-26', total: 12 }],
+  bookings_by_day: [{ day: '2026-12-26', total: 20 }],
+  bookings_by_status: [
+    { status: 'CONFIRMED', total: 15 },
+    { status: 'PENDING_VENDOR', total: 5 },
+  ],
+  booking_value_by_currency: [{ currency_code: 'AMD', total: 500000 }],
+  recent_activity: [
+    {
+      id: 1,
+      action: 'user.logged_in',
+      target_type: 'user',
+      target_id: 62,
+      created_at: '2026-12-26T08:00:00.000Z',
+      actor_name: 'Ani Petrosyan',
+    },
+  ],
+};
+// What the API answers a Moderator: the rest is not theirs to know.
+const MODERATOR_DATA = {
+  ...DATA,
+  counts: {
+    ...DATA.counts,
+    users: null,
+    bookings: null,
+    completed_bookings: null,
+  },
+  pending_actions: {
+    ...DATA.pending_actions,
+    pending_bookings: null,
+    refund_reviews: null,
+    new_inquiries: null,
+    requested_promotions: null,
+    paid_promotions: null,
+    failing_connections: null,
+    open_conflicts: null,
+  },
+  period: { ...DATA.period, users: null, bookings: null, inquiries: null },
+  users_by_day: null,
+  bookings_by_day: null,
+  bookings_by_status: null,
+  booking_value_by_currency: null,
+  recent_activity: null,
 };
 
-beforeEach(() => {
-  useAuth.mockReturnValue({ permissions: ADMIN_PERMISSIONS });
-});
+function mockDashboard(state) {
+  useAdminDashboardQuery.mockReturnValue({
+    data: DATA,
+    isError: false,
+    isPlaceholderData: false,
+    refetch: vi.fn(),
+    ...state,
+  });
+}
 
-function renderPage() {
+function mockHealth(cacheStatus) {
+  useAdminSystemHealthQuery.mockReturnValue({
+    data: {
+      database: { status: 'up' },
+      cache: { status: cacheStatus },
+      queues: [{ name: 'email', status: 'up' }],
+    },
+  });
+}
+
+function renderPage(search = '') {
   return render(
-    <MemoryRouter initialEntries={['/hy/admin']}>
+    <MemoryRouter initialEntries={[`/hy/admin${search}`]}>
       <Routes>
         <Route
           path="/:locale/admin"
@@ -58,14 +153,19 @@ function renderPage() {
   );
 }
 
+const region = (name) => screen.getByRole('region', { name });
+const linkWith = (text) => screen.getByText(text).closest('a');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAuth.mockReturnValue({ permissions: ADMIN_PERMISSIONS });
+  mockDashboard();
+  mockHealth('up');
+});
+
 describe('AdminDashboardOverviewContent (apps/web/src/modules/admin)', () => {
-  test('shows the marketplace-overview heading', () => {
-    useAdminDashboardQuery.mockReturnValue({
-      data: undefined,
-      isPending: true,
-      isError: false,
-      refetch: vi.fn(),
-    });
+  test('shows the marketplace-overview heading while the figures load', () => {
+    mockDashboard({ data: undefined });
     renderPage();
     expect(
       screen.getByRole('heading', { name: 'Շուկայի ընդհանուր տեսք' }),
@@ -74,15 +174,9 @@ describe('AdminDashboardOverviewContent (apps/web/src/modules/admin)', () => {
 
   test('shows a retryable error state on failure', async () => {
     const refetch = vi.fn();
-    useAdminDashboardQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isError: true,
-      refetch,
-    });
+    mockDashboard({ data: undefined, isError: true, refetch });
     const user = userEvent.setup();
     renderPage();
-
     expect(
       screen.getByText('Վահանակը բեռնելիս ինչ-որ բան սխալ գնաց։'),
     ).toBeInTheDocument();
@@ -90,238 +184,201 @@ describe('AdminDashboardOverviewContent (apps/web/src/modules/admin)', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  test('renders real counts, pending actions, booking value, and empty activity', () => {
-    useAdminDashboardQuery.mockReturnValue({
-      data: {
-        counts: {
-          users: 28,
-          partners: 6,
-          listings: 80,
-          published_listings: 40,
-          bookings: 152,
-          completed_bookings: 32,
-        },
-        pending_actions: {
-          pending_partners: 1,
-          pending_listings: 8,
-          pending_bookings: 40,
-        },
-        booking_value_by_currency: [{ currency_code: 'AMD', total: 500000 }],
-        bookings_by_day: [{ day: '2026-07-30', total: 5 }],
-        recent_activity: [],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    const usersLabel = screen.getByText('Օգտատերեր');
-    expect(
-      within(usersLabel.parentElement).getByText('28'),
-    ).toBeInTheDocument();
-
-    const partnersPendingLabel = screen.getByText(
+  test.each([
+    [
       'Հաստատում սպասող գործընկերներ',
-    );
-    expect(
-      within(partnersPendingLabel.parentElement).getByText('1'),
-    ).toBeInTheDocument();
-
-    expect(screen.getByText('AMD')).toBeInTheDocument();
-    // Armenian (hy) Intl.NumberFormat uses a non-breaking space as the
-    // thousands separator, not a comma — the test locale defaults to hy.
-    expect(screen.getByText('500', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('Ակտիվություն դեռ չկա։')).toBeInTheDocument();
-  });
-
-  test('a pending-partners tile links straight into the filtered partner queue', () => {
-    useAdminDashboardQuery.mockReturnValue({
-      data: {
-        counts: {},
-        pending_actions: {
-          pending_partners: 3,
-          pending_listings: 0,
-          pending_bookings: 0,
-        },
-        booking_value_by_currency: [],
-        bookings_by_day: [],
-        recent_activity: [],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    const link = screen.getByRole('link', {
-      name: /3.*Հաստատում սպասող գործընկերներ/s,
-    });
-    expect(link).toHaveAttribute(
-      'href',
+      '1',
       '/hy/admin/partners?verificationStatus=PENDING',
-    );
-  });
-
-  test('recent activity renders a localized action/target label, never the raw audit-log codes', () => {
-    useAdminDashboardQuery.mockReturnValue({
-      data: {
-        counts: {},
-        pending_actions: {
-          pending_partners: 0,
-          pending_listings: 0,
-          pending_bookings: 0,
-        },
-        booking_value_by_currency: [],
-        bookings_by_day: [],
-        recent_activity: [
-          {
-            actor_name: 'Dev Admin',
-            action: 'user.status_changed',
-            target_type: 'user',
-            target_id: 7,
-            created_at: '2026-09-04T10:00:00.000Z',
-          },
-          {
-            actor_name: null,
-            action: 'wallet.balance_adjusted',
-            target_type: 'user',
-            target_id: 3,
-            created_at: '2026-09-04T09:00:00.000Z',
-          },
-        ],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(
-      screen.getByText(
-        'Dev Admin — Փոխվել է օգտատիրոջ կարգավիճակը (Օգտատեր #7)',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/user\.status_changed/)).not.toBeInTheDocument();
-
-    // An action added after this page's own translated catalog still
-    // gets a humanized (never raw) fallback, and a null actor falls
-    // back to "System" rather than rendering blank.
-    expect(
-      screen.getByText('Համակարգ — wallet: balance adjusted (Օգտատեր #3)'),
-    ).toBeInTheDocument();
-  });
-
-  test('zero pending anything shows the all-caught-up state, not three zero tiles', () => {
-    useAdminDashboardQuery.mockReturnValue({
-      data: {
-        counts: {},
-        pending_actions: {
-          pending_partners: 0,
-          pending_listings: 0,
-          pending_bookings: 0,
-        },
-        booking_value_by_currency: [],
-        bookings_by_day: [],
-        recent_activity: [],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(
-      screen.getByText(
-        'Սպասող խնդիրներ չկան — ամեն ինչ վերահսկողության տակ է։',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText('Հաստատում սպասող գործընկերներ'),
-    ).not.toBeInTheDocument();
-  });
-
-  // Phase 1.4 / TD-004: a shortcut is offered only to a role that may open
-  // its section, the same rule as the Admin navigation.
-  test('a Moderator sees the partner and listing queues, never the bookings queue', () => {
-    useAuth.mockReturnValue({ permissions: MODERATOR_PERMISSIONS });
-    useAdminDashboardQuery.mockReturnValue({
-      data: PENDING_DATA,
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(
-      screen.getByRole('link', { name: /2.*Հաստատում սպասող գործընկերներ/s }),
-    ).toHaveAttribute('href', '/hy/admin/partners?verificationStatus=PENDING');
-    expect(screen.getByRole('link', { name: /^4/ })).toHaveAttribute(
-      'href',
-      '/hy/admin/listings',
-    );
-    expect(screen.queryByRole('link', { name: /^6/ })).not.toBeInTheDocument();
-  });
-
-  test('Support sees only the bookings queue', () => {
-    useAuth.mockReturnValue({ permissions: SUPPORT_PERMISSIONS });
-    useAdminDashboardQuery.mockReturnValue({
-      data: PENDING_DATA,
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(screen.getByRole('link', { name: /^6/ })).toHaveAttribute(
-      'href',
+    ],
+    ['Մոդերացիա սպասող հայտարարություններ', '8', '/hy/admin/listings'],
+    [
+      'Մոդերացիա սպասող կարծիքներ',
+      '0',
+      '/hy/admin/reviews?moderationStatus=PENDING&hasReports=',
+    ],
+    [
+      'Վաճառողի պատասխան սպասող ամրագրումներ',
+      '41',
       '/hy/admin/bookings?status=PENDING_VENDOR',
-    );
-    expect(screen.queryByRole('link', { name: /^2/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /^4/ })).not.toBeInTheDocument();
+    ],
+    [
+      'Ձեռքով որոշվող վերադարձներ',
+      '2',
+      '/hy/admin/bookings?refundStatus=REQUIRES_MANUAL_REVIEW',
+    ],
+    ['Նոր հարցումներ', '3', '/hy/admin/contact-inquiries?status=NEW'],
+    [
+      'Հաստատման սպասող վճարված առաջխաղացումներ',
+      '5',
+      '/hy/admin/promotions?status=PAID_MANUAL',
+    ],
+    [
+      'Չաշխատող օրացույցի կապեր',
+      '7',
+      '/hy/admin/inventory?connectionStatus=ERROR',
+    ],
+  ])('waiting work: %s opens exactly those records', (label, count, href) => {
+    renderPage();
+    expect(linkWith(label)).toHaveAttribute('href', href);
+    expect(within(linkWith(label)).getByText(count)).toBeInTheDocument();
   });
 
-  test('the all-clear state counts only the queues the role can open', () => {
-    useAuth.mockReturnValue({ permissions: SUPPORT_PERMISSIONS });
-    useAdminDashboardQuery.mockReturnValue({
+  test('says so when nothing waits', () => {
+    mockDashboard({
       data: {
-        ...PENDING_DATA,
-        pending_actions: {
-          pending_partners: 5,
-          pending_listings: 5,
-          pending_bookings: 0,
-        },
+        ...DATA,
+        pending_actions: Object.fromEntries(
+          Object.keys(DATA.pending_actions).map((key) => [key, 0]),
+        ),
       },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
     });
     renderPage();
+    expect(screen.getByText(/Սպասող խնդիրներ չկան/)).toBeInTheDocument();
+    expect(screen.queryByText('Նոր հարցումներ')).toBeNull();
+  });
 
+  test('totals stand apart from the period and open their own lists', () => {
+    renderPage();
+    const totals = within(region('Ընդհանուր'));
+    expect(totals.getByText('28')).toBeInTheDocument();
+    expect(totals.getByText('Ընդհանուր՝ 80')).toBeInTheDocument();
+    expect(linkWith('Հրապարակված հայտարարություններ')).toHaveAttribute(
+      'href',
+      '/hy/admin/listings?status=PUBLISHED',
+    );
+  });
+
+  test('new records are compared with the period before', () => {
+    renderPage();
+    const period = within(region('Ժամանակահատվածում'));
+    expect(period.getByText('Նախկինում՝ 5 (+7)')).toBeInTheDocument();
+    expect(period.getByText(/Նախկինում՝ 25 \([-−]5\)/)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Սպասող խնդիրներ չկան — ամեն ինչ վերահսկողության տակ է։',
-      ),
+      period.getByRole('link', { name: /Նոր ամրագրումներ/ }),
+    ).toHaveAttribute(
+      'href',
+      '/hy/admin/bookings?createdFrom=2026-11-27&createdTo=2026-12-26',
+    );
+    expect(
+      screen
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+        .filter((href) => href.includes('status=CONFIRMED')),
+    ).toEqual([
+      '/hy/admin/bookings?status=CONFIRMED&createdFrom=2026-11-27&createdTo=2026-12-26',
+    ]);
+  });
+
+  test('booking value is given in its own currency and is not called income', () => {
+    renderPage();
+    const value = within(region('Ամրագրումների արժեք'));
+    expect(value.getByText('AMD')).toBeInTheDocument();
+    expect(value.getByText(/500.?000/)).toBeInTheDocument();
+    expect(value.getByText(/Սա ստացված գումար չէ/)).toBeInTheDocument();
+  });
+
+  test('a day of a chart is readable without seeing it', () => {
+    renderPage();
+    expect(
+      within(
+        screen.getByRole('table', { name: 'Նոր օգտատերերն ըստ օրերի' }),
+      ).getByRole('cell', { name: '12' }),
     ).toBeInTheDocument();
   });
 
-  test('a role that can open none of the queues gets no attention panel', () => {
-    useAuth.mockReturnValue({ permissions: [] });
-    useAdminDashboardQuery.mockReturnValue({
-      data: PENDING_DATA,
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
+  test('choosing a range asks for it; one day has no day-by-day chart', async () => {
+    const user = userEvent.setup();
     renderPage();
+    expect(useAdminDashboardQuery).toHaveBeenLastCalledWith({ range: '30d' });
+    expect(screen.getByRole('button', { name: '30 օր' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    mockDashboard({
+      data: { ...DATA, range: { from: '2026-12-26', to: '2026-12-26' } },
+    });
+    await user.click(screen.getByRole('button', { name: 'Այսօր' }));
+    expect(useAdminDashboardQuery).toHaveBeenLastCalledWith({ range: 'today' });
+    expect(
+      screen.queryByRole('table', { name: 'Նոր օգտատերերն ըստ օրերի' }),
+    ).toBeNull();
+  });
 
+  test('custom dates come from the address, and too many are refused', () => {
+    const { unmount } = renderPage(
+      '?range=custom&from=2026-01-05&to=2026-02-05',
+    );
+    expect(useAdminDashboardQuery).toHaveBeenLastCalledWith({
+      range: 'custom',
+      from: '2026-01-05',
+      to: '2026-02-05',
+    });
+    unmount();
+    renderPage('?range=custom&from=2020-01-05&to=2026-02-05');
+    expect(useAdminDashboardQuery).toHaveBeenLastCalledWith({ range: '30d' });
     expect(
-      screen.queryByText(
-        'Սպասող խնդիրներ չկան — ամեն ինչ վերահսկողության տակ է։',
-      ),
-    ).not.toBeInTheDocument();
+      screen.getByText('Ընտրեք առավելագույնը 366 օր։'),
+    ).toBeInTheDocument();
+  });
+
+  test('activity says who did what to which record', () => {
+    renderPage();
+    const activity = within(region('Վերջին ակտիվությունը'));
+    expect(activity.getByText('Ani Petrosyan')).toBeInTheDocument();
+    expect(activity.getByRole('link', { name: /62/ })).toHaveAttribute(
+      'href',
+      '/hy/admin/users/62',
+    );
     expect(
-      screen.queryByRole('link', { name: /^[246]/ }),
-    ).not.toBeInTheDocument();
+      activity.getByRole('link', { name: 'Ամբողջ պատմությունը' }),
+    ).toHaveAttribute('href', '/hy/admin/audit-logs');
+  });
+
+  test('a Moderator sees only the sections a Moderator can open', () => {
+    useAuth.mockReturnValue({ permissions: MODERATOR_PERMISSIONS });
+    mockDashboard({ data: MODERATOR_DATA });
+    renderPage();
+    const opened = new Set(
+      screen
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href').split('?')[0]),
+    );
+    expect([...opened].sort()).toEqual([
+      '/hy/admin/listings',
+      '/hy/admin/messages',
+      '/hy/admin/partners',
+      '/hy/admin/reviews',
+    ]);
+    expect(screen.queryByText('Ամրագրումների արժեք')).toBeNull();
+    expect(screen.queryByText('Վերջին ակտիվությունը')).toBeNull();
+  });
+
+  test('a part of the system that does not answer is named', () => {
+    const { unmount } = renderPage();
+    expect(screen.queryByRole('alert')).toBeNull();
+    unmount();
+    mockHealth('down');
+    renderPage();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Չի պատասխանում՝/);
+    expect(within(screen.getByRole('alert')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/hy/admin/system-health',
+    );
+  });
+
+  test('a chart can be read as a table instead, and turned back', async () => {
+    renderPage();
+    const [toggle] = screen.getAllByRole('button', {
+      name: 'Ցույց տալ աղյուսակով',
+    });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const scrollableAreas = () =>
+      screen.getAllByRole('region').filter(({ tabIndex }) => tabIndex === 0);
+    const [area] = scrollableAreas();
+    expect(within(area).getAllByRole('row').length).toBeGreaterThan(1);
+    await userEvent.click(toggle);
+    expect(scrollableAreas()).toEqual([]);
   });
 });

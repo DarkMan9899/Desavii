@@ -125,7 +125,11 @@ function renderLoginRoute(initialEntry, account) {
 }
 
 const CUSTOMER = { roles: ['CUSTOMER'], partnerships: [] };
-const PARTNER = { roles: ['CUSTOMER'], partnerships: [{ partner_id: 1 }] };
+const memberAs = (role) => ({
+  roles: ['CUSTOMER'],
+  partnerships: [{ partner_id: 1, role }],
+});
+const PARTNER = memberAs('OWNER');
 
 describe('LoginForm post-login destination, D07 (apps/web/src/modules/auth)', () => {
   beforeEach(() => window.localStorage.clear());
@@ -137,9 +141,10 @@ describe('LoginForm post-login destination, D07 (apps/web/src/modules/auth)', ()
       'an admin-area role, ahead of any partnership',
       {
         roles: ['SUPER_ADMIN'],
-        partnerships: [{ partner_id: 1 }],
+        partnerships: [{ partner_id: 1, role: 'OWNER' }],
       },
     ],
+    ['an employee of a company', memberAs('EMPLOYEE')],
     ['a MANAGER', { roles: ['MANAGER'], partnerships: [] }],
     ['a MARKETING user', { roles: ['MARKETING'], partnerships: [] }],
   ])(
@@ -178,6 +183,20 @@ describe('LoginForm post-login destination, D07 (apps/web/src/modules/auth)', ()
 
     await screen.findByText(SIGNED_IN);
     expect(route.url()).toBe('/hy/partner/listings');
+    expect(route.navigations()).toBe(1);
+  });
+
+  test('an employee sent to an address below /partner arrives at the same page of their own workspace', async () => {
+    const user = userEvent.setup();
+    const route = renderLoginRoute(
+      '/hy/auth/login?redirect=%2Fhy%2Fpartner%2Flistings',
+      memberAs('EMPLOYEE'),
+    );
+
+    await submit(user);
+
+    await screen.findByText(SIGNED_IN);
+    expect(route.url()).toBe('/hy/employee/listings');
     expect(route.navigations()).toBe(1);
   });
 

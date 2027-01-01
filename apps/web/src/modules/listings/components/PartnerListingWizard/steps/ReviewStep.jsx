@@ -46,6 +46,7 @@ import {
   SUBMISSION_MODES,
   useListingSubmission,
 } from '../../../hooks/useListingSubmission.js';
+import getLocalizedTranslation from '../../../utils/getLocalizedTranslation.js';
 import {
   describeIssue,
   getReadinessFieldLabel,
@@ -91,7 +92,10 @@ export default function ReviewStep({
   const isLocked = isListingLocked(listing);
   const refusedIssues = getRefusedIssues(mutation.error);
 
-  const title = listing.translations[0]?.title;
+  const title = getLocalizedTranslation(
+    listing.translations,
+    i18n.language,
+  )?.title;
   const { location } = listing;
   const cityName =
     cities.find((city) => city.id === location?.city_id)?.name ??

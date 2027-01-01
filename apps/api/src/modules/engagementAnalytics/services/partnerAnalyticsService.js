@@ -239,7 +239,14 @@ export class PartnerAnalyticsService {
    */
   async listListings(
     principal,
-    { partnerId, rangeDays, sort, cursor, limit = DEFAULT_LISTINGS_LIMIT },
+    {
+      partnerId,
+      rangeDays,
+      sort,
+      cursor,
+      limit = DEFAULT_LISTINGS_LIMIT,
+      locale,
+    },
   ) {
     await this.#assertAnalyticsAccess(principal, partnerId);
     const { fromDay, toDay } = await this.#resolveRange(rangeDays);
@@ -252,6 +259,7 @@ export class PartnerAnalyticsService {
         sort,
         cursor,
         limit,
+        locale,
       });
 
     const listingIds = rows.map((row) => row.listingId);
@@ -296,7 +304,10 @@ export class PartnerAnalyticsService {
    * resolves identically to one that doesn't exist at all (brief §22:
    * "do not leak whether another Partner's listing exists").
    */
-  async getListingDetail(principal, { partnerId, rangeDays, listingId }) {
+  async getListingDetail(
+    principal,
+    { partnerId, rangeDays, listingId, locale },
+  ) {
     await this.#assertAnalyticsAccess(principal, partnerId);
     const owned = await this.#listingService.getListingForAnalytics(
       partnerId,
@@ -312,6 +323,7 @@ export class PartnerAnalyticsService {
           listingId,
           fromDay,
           toDay,
+          locale,
         }),
         this.#partnerAnalyticsRepository.getExactUniqueVisitorsForListing({
           partnerId,
@@ -374,7 +386,7 @@ export class PartnerAnalyticsService {
    */
   async listPromotions(
     principal,
-    { partnerId, rangeDays, cursor, limit = DEFAULT_LISTINGS_LIMIT },
+    { partnerId, rangeDays, cursor, limit = DEFAULT_LISTINGS_LIMIT, locale },
   ) {
     await this.#assertAnalyticsAccess(principal, partnerId);
     const { fromDay, toDay } = await this.#resolveRange(rangeDays);
@@ -386,6 +398,7 @@ export class PartnerAnalyticsService {
         toDay,
         cursor,
         limit,
+        locale,
       });
 
     const enriched = rows.map((row) => ({

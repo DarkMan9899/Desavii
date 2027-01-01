@@ -9,10 +9,15 @@ export function createAdminController(adminService) {
   return {
     async getDashboard(req, res, next) {
       try {
-        const stats = await adminService.getDashboardStats();
+        const { range, from, to } = req.validated.query;
+        const dashboard = await adminService.getDashboard(req.principal, {
+          range,
+          from,
+          to,
+        });
         res.status(200).json({
           success: true,
-          data: toDashboardResponse(stats),
+          data: toDashboardResponse(dashboard),
           meta: null,
           error: null,
         });

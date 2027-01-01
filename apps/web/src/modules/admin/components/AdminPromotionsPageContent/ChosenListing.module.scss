@@ -1,0 +1,29 @@
+@use 'tokens' as tokens;
+
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2 tokens.$space-4;
+  padding: tokens.$space-3 tokens.$space-4;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-md;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.label,
+.detail {
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.color(text-muted);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

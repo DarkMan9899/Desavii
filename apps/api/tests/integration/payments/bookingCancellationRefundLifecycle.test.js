@@ -261,7 +261,7 @@ describe('Booking cancellation <-> refund lifecycle (P0.2)', () => {
     expect(bookingAfter.refund_status).toBe('AUTO_REFUNDED');
   });
 
-  test('a customer cancelling their own paid, CONFIRMED booking does NOT auto-refund — it is flagged for manual review, admin/moderator are notified, and the existing admin refund flow now also resolves refund_status to MANUALLY_REFUNDED', async () => {
+  test('a customer cancelling their own paid, CONFIRMED booking does NOT auto-refund — it is flagged for manual review, administrators are notified and moderators are not, and the existing admin refund flow now also resolves refund_status to MANUALLY_REFUNDED', async () => {
     const booking = await createConfirmedBooking(customer, 8_000);
     const payment = await paySuccessfully(customer, booking.id);
 
@@ -292,6 +292,15 @@ describe('Booking cancellation <-> refund lifecycle (P0.2)', () => {
         n.resource_id === booking.id,
     );
     expect(reviewNotification).toBeDefined();
+    // A moderator may open neither the booking nor its payment (D24).
+    const [toModerators] = await getMysqlPool().query(
+      `SELECT n.id FROM notifications n
+       JOIN role_user ru ON ru.user_id = n.recipient_user_id
+       JOIN roles r ON r.id = ru.role_id AND r.code = 'MODERATOR'
+       WHERE n.event_type = 'refund.review_required' AND n.resource_id = ?`,
+      [booking.id],
+    );
+    expect(toModerators).toEqual([]);
 
     // The pre-existing admin refund endpoint fully resolves it — the
     // policy hands off to a human, it doesn't strand the money.

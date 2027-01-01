@@ -63,12 +63,11 @@ export function createAdvertisementController(advertisementService) {
 
     async list(req, res, next) {
       try {
-        const { listingId, placementCode, statusCode, cursor, limit } =
-          req.validated.query;
+        const { cursor, sort, limit, ...filters } = req.validated.query;
         const { rows, meta } = await advertisementService.listForAdmin(
           req.principal,
-          { listingId, placementCode, statusCode },
-          { cursor, limit },
+          filters,
+          { cursor, sort, limit },
         );
         res.status(200).json({
           success: true,

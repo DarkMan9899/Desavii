@@ -1,6 +1,6 @@
 // Modal — COMPONENT_LIBRARY.md Part II §4. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/z-index' as z;
@@ -24,7 +24,7 @@
   flex-direction: column;
   width: 100%;
   max-height: 90vh;
-  background-color: colors.$color-white;
+  background-color: theme.color(surface-raised);
   border-radius: radius.$radius-lg;
   overflow: hidden;
   animation: modal-in motion.$motion-micro-slow motion.$ease-out;
@@ -84,7 +84,7 @@
   font-size: fn.rem(20px);
   line-height: fn.rem(28px);
   font-weight: 700;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .body {

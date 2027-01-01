@@ -17,13 +17,13 @@
   margin-block-end: tokens.$space-2;
   font-size: tokens.$font-size-small;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .hint {
   margin: 0;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .options {
@@ -54,7 +54,7 @@
   justify-content: center;
   width: tokens.$space-24;
   aspect-ratio: 4 / 3;
-  border: 2px solid tokens.$color-gray-200;
+  border: 2px solid tokens.color(border);
   border-radius: tokens.$radius-md;
   object-fit: cover;
 }
@@ -63,17 +63,17 @@
   padding: tokens.$space-2;
   font-size: tokens.$font-size-micro;
   text-align: center;
-  color: tokens.$color-gray-600;
-  background: tokens.$color-gray-100;
+  color: tokens.color(text-muted);
+  background: tokens.color(surface-muted);
 }
 
 .radio:checked + .thumb,
 .radio:checked + .noPhoto {
-  border-color: tokens.$color-royal-blue;
+  border-color: tokens.color(accent);
 }
 
 .radio:focus-visible + .thumb,
 .radio:focus-visible + .noPhoto {
-  outline: 2px solid tokens.$color-royal-blue;
+  outline: 2px solid tokens.color(accent);
   outline-offset: 2px;
 }

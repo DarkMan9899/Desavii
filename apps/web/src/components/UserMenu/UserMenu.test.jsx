@@ -27,11 +27,22 @@ describe('UserMenu "My account" — the role\'s primary workspace', () => {
   test.each([
     ['an admin', ['ADMIN'], [], '/hy/admin'],
     ['a super admin', ['SUPER_ADMIN'], [], '/hy/admin'],
-    ['a moderator', ['MODERATOR'], [], '/hy/admin'],
+    ['a moderator', ['MODERATOR'], [], '/hy/moderator'],
     ['a support agent', ['SUPPORT'], [], '/hy/admin'],
     ['a manager', ['MANAGER'], [], '/hy/manager'],
     ['a marketing user', ['MARKETING'], [], '/hy/marketing'],
-    ['a partner member', ['CUSTOMER'], [{ partner_id: 1 }], '/hy/partner'],
+    [
+      'a partner member',
+      ['CUSTOMER'],
+      [{ partner_id: 1, role: 'OWNER' }],
+      '/hy/partner',
+    ],
+    [
+      'an employee of a company',
+      ['CUSTOMER'],
+      [{ partner_id: 1, role: 'EDITOR' }],
+      '/hy/employee',
+    ],
     ['a customer', ['CUSTOMER'], [], '/hy/account'],
   ])(
     'sends %s to their workspace, while Profile and Settings stay their own account pages',
@@ -131,7 +142,7 @@ describe('UserMenu (apps/web/src/components)', () => {
       isAuthenticated: true,
       isBootstrapping: false,
       user: { id: 1, first_name: 'Ana', last_name: 'Smith' },
-      partnerships: [{ partner_id: 1 }],
+      partnerships: [{ partner_id: 1, role: 'OWNER' }],
       logout: vi.fn(),
     });
     const user = userEvent.setup();
@@ -147,6 +158,26 @@ describe('UserMenu (apps/web/src/components)', () => {
     expect(window.localStorage.getItem('desavii:lastWorkspace')).toBe(
       'partner',
     );
+  });
+
+  test("the button shows the person's own photo", () => {
+    useAuth.mockReturnValue({
+      isAuthenticated: true,
+      isBootstrapping: false,
+      user: {
+        id: 1,
+        first_name: 'Ana',
+        last_name: 'Smith',
+        avatar_url: '/uploads/ana.webp',
+      },
+      partnerships: [],
+    });
+    renderMenu();
+    expect(
+      screen
+        .getByRole('button', { name: 'Հաշվի ընտրացանկ' })
+        .querySelector('img'),
+    ).toHaveAttribute('src', '/uploads/ana.webp');
   });
 
   test('"Log out" leaves for the home page in the same step that ends the session', async () => {

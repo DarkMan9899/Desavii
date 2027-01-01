@@ -7,7 +7,7 @@ export { default as TripPlannerPageContent } from './components/TripPlannerPageC
 export { default as AiSearchBar } from './components/AiSearchBar/AiSearchBar.jsx';
 export { default as AiAssistantTrigger } from './components/AiAssistantTrigger/AiAssistantTrigger.jsx';
 export { default as AskAiButton } from './components/AskAiButton/AskAiButton.jsx';
-export { default as AiUsageDashboardContent } from './components/AiUsageDashboardContent/AiUsageDashboardContent.jsx';
+export { default as AiUsageReport } from './components/AiUsageReport/AiUsageReport.jsx';
 export { default as PartnerAiUsagePageContent } from './components/PartnerAiUsagePageContent/PartnerAiUsagePageContent.jsx';
 export { default as RecommendationsSection } from './components/RecommendationsSection/RecommendationsSection.jsx';
 export { default as PartnerAiToolsPanel } from './components/PartnerAiToolsPanel/PartnerAiToolsPanel.jsx';

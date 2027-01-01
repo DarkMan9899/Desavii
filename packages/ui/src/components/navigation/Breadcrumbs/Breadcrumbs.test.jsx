@@ -23,6 +23,18 @@ const ITEMS = [
 ];
 
 describe('Breadcrumbs (COMPONENT_LIBRARY.md Part II §3 "Breadcrumb")', () => {
+  test('takes its name in the language of the page', () => {
+    render(
+      <Breadcrumbs
+        items={[{ label: 'Գլխավոր', href: '/hy' }]}
+        ariaLabel="Ճանապարհ"
+      />,
+    );
+    expect(
+      screen.getByRole('navigation', { name: 'Ճանապարհ' }),
+    ).toBeInTheDocument();
+  });
+
   test('renders a nav landmark labeled "Breadcrumb"', () => {
     render(<Breadcrumbs items={ITEMS} />);
     expect(

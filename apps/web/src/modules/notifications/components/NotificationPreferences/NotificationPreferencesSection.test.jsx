@@ -2,6 +2,8 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
+import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import NotificationPreferencesSection from './NotificationPreferencesSection.jsx';
 import {
   listNotificationPreferences,
@@ -19,7 +21,11 @@ function renderSection() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <NotificationPreferencesSection />
+      <ToastProvider>
+        <ConfirmProvider>
+          <NotificationPreferencesSection />
+        </ConfirmProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }

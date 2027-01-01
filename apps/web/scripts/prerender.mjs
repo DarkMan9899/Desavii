@@ -67,6 +67,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { chromium } from '@playwright/test';
 import { fetchRouteManifest } from './lib/fetchRouteManifest.mjs';
+import { toSiteRelativeAssets } from './lib/siteRelativeAssets.mjs';
 import { startStaticServer } from './lib/staticServer.mjs';
 import { generateSeoFiles } from './generateSeoFiles.mjs';
 
@@ -182,7 +183,7 @@ async function prerenderRoute(page, baseUrl, entry) {
     .waitForLoadState('networkidle', { timeout: READY_TIMEOUT_MS })
     .catch(() => {});
 
-  const html = await page.content();
+  const html = toSiteRelativeAssets(await page.content(), baseUrl);
   writeSnapshot(entry.path, html);
 }
 

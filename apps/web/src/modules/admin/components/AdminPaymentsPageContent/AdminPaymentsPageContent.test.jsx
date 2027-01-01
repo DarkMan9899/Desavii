@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AdminPaymentsPageContent from './AdminPaymentsPageContent.jsx';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useAdminPaymentsQuery } from '../../queries/useAdminPaymentsQuery.js';
 import { usePaymentsConfigQuery } from '../../../payments/index.js';
 
@@ -14,6 +15,8 @@ vi.mock('../../../payments/index.js', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, usePaymentsConfigQuery: vi.fn() };
 });
+
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
 
 function paymentFixture(overrides) {
   return {
@@ -50,6 +53,9 @@ const noopQueryExtras = {
 
 describe('AdminPaymentsPageContent (apps/web/src/modules/admin)', () => {
   beforeEach(() => {
+    useAuth.mockReturnValue({
+      permissions: ['payment.view', 'booking.view_all'],
+    });
     usePaymentsConfigQuery.mockReturnValue({ data: { enabled: true } });
   });
 
@@ -87,7 +93,7 @@ describe('AdminPaymentsPageContent (apps/web/src/modules/admin)', () => {
     expect(bookingLink).toHaveAttribute('href', '/hy/admin/bookings/42');
 
     expect(screen.getByText('Վճարված')).toBeInTheDocument();
-    expect(screen.getByText(/85.000 AMD/)).toBeInTheDocument();
+    expect(screen.getByText(/85.000.*֏/)).toBeInTheDocument();
   });
 
   test('calls fetchNextPage when Load more is clicked', async () => {
@@ -103,7 +109,7 @@ describe('AdminPaymentsPageContent (apps/web/src/modules/admin)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Ցույց տալ ավելին' }));
+    await user.click(screen.getByRole('button', { name: 'Բեռնել ավելին' }));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
 

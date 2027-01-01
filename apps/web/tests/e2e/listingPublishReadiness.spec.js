@@ -527,7 +527,10 @@ test.describe('Phase A1 — readiness flows', () => {
     ).toBeVisible();
     await page.getByRole('button', { name: 'Submit for review' }).click();
 
-    await expect(page).toHaveURL(/\/en\/partner$/);
+    // Back on the listing's own page, which shows where it stands.
+    await expect(page).toHaveURL(
+      new RegExp(`/en/partner/listings/${listing.id}$`),
+    );
     await expect(
       page.getByText(
         "Submitted for review. We'll let you know when a moderator has checked it.",

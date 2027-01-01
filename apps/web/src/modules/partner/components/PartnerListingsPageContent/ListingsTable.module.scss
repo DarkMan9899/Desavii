@@ -1,0 +1,7 @@
+@use 'tokens' as tokens;
+
+.status {
+  display: grid;
+  justify-items: start;
+  gap: tokens.$space-1;
+}

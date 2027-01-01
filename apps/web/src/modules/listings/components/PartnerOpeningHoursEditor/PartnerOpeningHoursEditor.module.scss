@@ -1,0 +1,50 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+// A whole week in sight at once: one line a day where there is room.
+$day-column: 9rem;
+$mode-column: 14rem;
+$time-column: 10rem;
+
+.week {
+  margin: 0;
+  padding: 0;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-lg;
+  background: tokens.color(surface);
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid tokens.color(border);
+  }
+}
+
+.day {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: tokens.$space-3 tokens.$space-4;
+  padding: tokens.$space-3 tokens.$space-4;
+
+  > strong,
+  > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  @include respond.respond(tablet) {
+    // Beside an open menu a tablet has less room than all four want.
+    grid-template-columns:
+      minmax(0, $day-column) minmax(0, $mode-column)
+      repeat(2, minmax(0, $time-column));
+
+    > strong,
+    > :nth-child(2) {
+      grid-column: auto;
+    }
+
+    > strong {
+      // Level with the text of a field, not with its label.
+      padding-bottom: tokens.$space-3;
+    }
+  }
+}

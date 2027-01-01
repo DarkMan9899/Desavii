@@ -1,26 +1,32 @@
 /**
- * PartnerCompanySwitcher (Phase 1.5): the Partner Workspace's binding of
- * the shared `CompanySwitcher` to `PartnerContext`, rendered under
- * `PartnerWorkspaceIdentity` in `PartnerLayout`. It lets a user who owns,
- * manages or works for several companies choose which one the workspace
- * acts for. Renders nothing for a single company, so a one-company
- * workspace looks exactly as before.
+ * PartnerCompanySwitcher (Phase 1.5): binds the shared `CompanySwitcher` to
+ * the company context of the workspace, in the header beside the company's
+ * logo. It lets a person who works in several companies choose which one the
+ * workspace acts for. Renders nothing for a single company.
  */
 
 import { useTranslation } from 'react-i18next';
-import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
+import { useLocation } from 'react-router-dom';
 import CompanySwitcher from '../../../../components/CompanySwitcher/CompanySwitcher.jsx';
+import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
+import useOpenCompany from '../../hooks/useOpenCompany.js';
+import sectionStart from '../../utils/sectionStart.js';
 
 export default function PartnerCompanySwitcher() {
   const { t } = useTranslation();
-  const { partnerships, activePartnerId, setActivePartnerId } =
-    usePartnerContext();
+  const { pathname } = useLocation();
+  const openCompany = useOpenCompany();
+  const { partnerships, activePartnerId } = usePartnerContext();
 
   return (
     <CompanySwitcher
       companies={partnerships}
       activeCompanyId={activePartnerId}
-      onSelect={setActivePartnerId}
+      onSelect={(companyId) => {
+        if (companyId !== activePartnerId) {
+          openCompany(companyId, sectionStart(pathname));
+        }
+      }}
       label={t('partner.companySwitcher.label')}
     />
   );

@@ -10,22 +10,22 @@ $qr-size: tokens.$space-24 * 2;
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-body-large;
   line-height: tokens.$line-height-body-large;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .qr {
   display: block;
   width: $qr-size;
   height: $qr-size;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
 }
 
 .key {
   padding: tokens.$space-2 tokens.$space-3;
   border-radius: tokens.$radius-md;
-  background-color: tokens.$color-gray-100;
-  color: tokens.$color-gray-900;
+  background-color: tokens.color(surface-muted);
+  color: tokens.color(text);
   font-size: tokens.$font-size-body;
   line-height: tokens.$line-height-body;
   overflow-wrap: anywhere;

@@ -10,6 +10,7 @@ import {
   decodeCursor,
   resolveLimit,
   buildPageMeta,
+  idKeyset,
 } from '../../../../src/infrastructure/database/pagination.js';
 
 describe('Pagination helper (src/infrastructure/database/pagination.js)', () => {
@@ -59,5 +60,31 @@ describe('Pagination helper (src/infrastructure/database/pagination.js)', () => 
     expect(pageRows).toHaveLength(2);
     expect(meta.has_more).toBe(true);
     expect(decodeCursor(meta.next_cursor)).toBe(2); // cursor points at the last row of the *returned* page
+  });
+
+  test('idKeyset lists newest first by default, with no condition on the first page', () => {
+    expect(idKeyset('u.id')).toEqual({
+      orderBy: 'u.id DESC',
+      condition: null,
+      params: [],
+    });
+  });
+
+  test('idKeyset continues after the cursor in the direction of the order', () => {
+    const cursor = encodeCursor({ id: 42 });
+    expect(idKeyset('u.id', { cursor, sort: 'newest' })).toEqual({
+      orderBy: 'u.id DESC',
+      condition: 'u.id < ?',
+      params: [42],
+    });
+    expect(idKeyset('u.id', { cursor, sort: 'oldest' })).toEqual({
+      orderBy: 'u.id ASC',
+      condition: 'u.id > ?',
+      params: [42],
+    });
+  });
+
+  test('idKeyset ignores a malformed cursor', () => {
+    expect(idKeyset('u.id', { cursor: 'nonsense' }).condition).toBeNull();
   });
 });

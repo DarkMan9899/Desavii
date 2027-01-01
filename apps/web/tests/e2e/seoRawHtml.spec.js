@@ -178,6 +178,81 @@ test('sitemap.xml and robots.txt are served as real static files', async ({
   expect(robotsTxt).toContain('Sitemap: https://desavii.com/sitemap.xml');
 });
 
+const ASSET_REFERENCE = /(?:href|src)="([^"]*\/assets\/[^"]+)"/g;
+
+/** Every page in `dist/`: the saved ones and the plain app shell. */
+function readSavedPages() {
+  return fs
+    .readdirSync(DIST, { recursive: true })
+    .filter((file) => path.basename(file) === 'index.html')
+    .map((file) => ({
+      file,
+      html: fs.readFileSync(path.join(DIST, file), 'utf8'),
+    }));
+}
+
+// TD-193: the app adds its styles and scripts with the full address of the
+// server it runs on. Saved like that, a visitor's browser asked the
+// visitor's own computer for them.
+test('every saved page takes its scripts and styles from the site itself', () => {
+  const pages = readSavedPages();
+  const sitemap = fs.readFileSync(path.join(DIST, 'sitemap.xml'), 'utf8');
+  const sitemapPaths = [
+    ...sitemap.matchAll(/<loc>https:\/\/desavii\.com\/([^<]*)<\/loc>/g),
+  ].map(([, route]) => path.join(route, 'index.html'));
+  expect(sitemapPaths.length).toBeGreaterThan(0);
+  expect(pages.map(({ file }) => file)).toEqual(
+    expect.arrayContaining(sitemapPaths),
+  );
+
+  const problems = pages.flatMap(({ file, html }) => {
+    const assets = [...html.matchAll(ASSET_REFERENCE)].map(([, url]) => url);
+    const wrong = assets.filter(
+      (url) =>
+        !url.startsWith('/assets/') || !fs.existsSync(path.join(DIST, url)),
+    );
+    return [
+      ...(assets.length === 0 ? [`${file}: no assets`] : []),
+      ...(/localhost:\d/.test(html) ? [`${file}: names a local server`] : []),
+      ...wrong.map((url) => `${file}: ${url}`),
+    ];
+  });
+  expect(problems).toEqual([]);
+});
+
+// The one check here with a browser: the static server answers a missing
+// file with the app shell and 200, so the type tells whether it is right.
+['en', 'hy/categories/hotels', 'ru/about'].forEach((route) => {
+  test(`a visitor of the saved page /${route} gets every built script and style`, async ({
+    page,
+  }) => {
+    const wrong = [];
+    let loaded = 0;
+    // Built files only: the web font's stylesheet comes from its own host.
+    const isAsset = (request) =>
+      ['script', 'stylesheet'].includes(request.resourceType()) &&
+      request.url().includes('/assets/');
+    page.on('requestfailed', (request) => {
+      if (isAsset(request)) wrong.push(request.url());
+    });
+    page.on('response', (response) => {
+      if (!isAsset(response.request())) return;
+      const isRight =
+        response.ok() &&
+        response.url().startsWith(`${baseUrl}/`) &&
+        /^text\/(javascript|css)/.test(response.headers()['content-type']);
+      if (isRight) loaded += 1;
+      else wrong.push(response.url());
+    });
+
+    await page.goto(`${baseUrl}/${route}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('banner')).toBeVisible();
+
+    expect(wrong).toEqual([]);
+    expect(loaded).toBeGreaterThan(0);
+  });
+});
+
 /**
  * Pass 9 (P1 locale/i18n remediation, brief §30 H/I/J) — the raw
  * prerendered HTML body itself, not just `<title>`/meta/hreflang, must

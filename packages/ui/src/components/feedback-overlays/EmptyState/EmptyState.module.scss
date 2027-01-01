@@ -1,6 +1,6 @@
 // EmptyState — COMPONENT_LIBRARY.md Part II §4. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/motion' as motion;
 @use '../../../mixins/respond' as respond;
@@ -35,7 +35,7 @@
   font-size: fn.rem(20px);
   line-height: fn.rem(28px);
   font-weight: 600;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .description {
@@ -43,7 +43,7 @@
   max-width: 40ch;
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .action {

@@ -101,6 +101,33 @@ describe('BlogPostEditorContent (Sprint H)', () => {
     ).toBeInTheDocument();
   });
 
+  test('a post written in another language only opens on that language; one without a title is not saved', async () => {
+    const user = userEvent.setup();
+    getAdminPostDetail.mockResolvedValue({
+      success: true,
+      data: {
+        ...POST_DETAIL,
+        translations: [
+          {
+            ...POST_DETAIL.translations[0],
+            language_code: 'en',
+            title: 'Dram',
+          },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByDisplayValue('Dram')).toBeInTheDocument();
+    const saveText = () =>
+      screen.getAllByRole('button', { name: 'Պահպանել' }).at(-1);
+    expect(saveText()).toBeEnabled();
+
+    await user.click(screen.getByRole('tab', { name: /^HY/ }));
+    expect(saveText()).toBeDisabled();
+    await user.type(screen.getByLabelText(/^Վերնագիր/), 'Դրամ');
+    expect(saveText()).toBeEnabled();
+  });
+
   test('a locale with no saved translation is marked missing on its tab', async () => {
     renderPage();
     await screen.findByDisplayValue('exploring-yerevan');
@@ -151,6 +178,18 @@ describe('BlogPostEditorContent (Sprint H)', () => {
     );
   });
 
+  test('what is typed in one language survives a look at another', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const title = (await screen.findAllByLabelText(/^Վերնագիր/))[0];
+    await user.clear(title);
+    await user.type(title, 'Չպահպանված');
+    await user.click(screen.getByRole('tab', { name: /^EN/ }));
+    expect(screen.queryByDisplayValue('Չպահպանված')).toBeNull();
+    await user.click(screen.getByRole('tab', { name: /^HY/ }));
+    expect(screen.getByDisplayValue('Չպահպանված')).toBeInTheDocument();
+  });
+
   test('publish action calls publishPost for a draft post', async () => {
     publishPost.mockResolvedValue({
       success: true,
@@ -181,7 +220,10 @@ describe('BlogPostEditorContent (Sprint H)', () => {
     getAdminPostDetail.mockRejectedValue({ status: 404 });
     renderPage();
     expect(
-      await screen.findByRole('heading', { name: 'Էջը չի գտնվել' }),
+      await screen.findByRole('heading', { level: 1, name: 'Էջը չի գտնվել' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Վերադառնալ գրառումներին' }),
     ).toBeInTheDocument();
   });
 });

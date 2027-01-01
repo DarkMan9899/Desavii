@@ -1,49 +1,54 @@
-// TimeSlotBlock — Partner Workspace Sprint 5. Tokens only.
-
 @use 'tokens' as tokens;
 @use 'mixins/focus-ring' as focus;
 @use 'mixins/truncate-lines' as truncate;
 
+@mixin tint($role) {
+  background-color: tokens.color(surface);
+  background-image: linear-gradient(
+    tokens.color($role, 0.1),
+    tokens.color($role, 0.1)
+  );
+}
+
 .block {
   position: absolute;
-  left: tokens.$space-1;
-  right: tokens.$space-1;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: tokens.$space-1 tokens.$space-2;
-  border: 1px solid tokens.$color-gray-200;
-  border-left: 3px solid tokens.$color-gray-600;
+  border: 1px solid tokens.color(border);
+  border-left: 3px solid tokens.color(text-muted);
   border-radius: tokens.$radius-sm;
-  background-color: tokens.$color-gray-100;
+  // The tint lies on the surface: the hour lines stop at the block.
+  background-color: tokens.color(surface-muted);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
   @include focus.focus-ring;
 
   &--available {
-    border-left-color: tokens.$color-success;
-    background-color: rgba(tokens.$color-success, 0.08);
+    border-left-color: tokens.color(success);
+    @include tint(success);
   }
 
   &--partial {
-    border-left-color: tokens.$color-warning;
-    background-color: rgba(tokens.$color-warning, 0.1);
+    border-left-color: tokens.color(warning);
+    @include tint(warning);
   }
 
   &--full {
-    border-left-color: tokens.$color-danger;
-    background-color: rgba(tokens.$color-danger, 0.08);
+    border-left-color: tokens.color(danger);
+    @include tint(danger);
   }
 
   &--blocked {
-    border-left-color: tokens.$color-gray-600;
-    background-color: tokens.$color-gray-200;
+    border-left-color: tokens.color(text-muted);
+    background-color: tokens.color(surface-strong);
   }
 
   &--selected {
-    outline: 2px solid tokens.$color-royal-blue;
-    outline-offset: 1px;
+    outline: 2px solid tokens.color(accent);
+    outline-offset: -2px;
   }
 }
 
@@ -51,17 +56,17 @@
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-micro;
   font-weight: 700;
-  color: tokens.$color-gray-900;
-  @include truncate.truncate-lines(1);
+  color: tokens.color(text);
+  @include truncate.truncate-lines(2);
 }
 
 .range {
   font-size: tokens.$font-size-micro;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .capacity {
   font-size: tokens.$font-size-micro;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

@@ -25,6 +25,8 @@ import {
   createApplicationSchema,
   updateApplicationSchema,
   updateProfileSchema,
+  partnerDashboardSchema,
+  partnerScheduleSchema,
 } from './validators/partnerValidators.js';
 import {
   partnerStaffParamsSchema,
@@ -37,6 +39,8 @@ import {
 export default function createPartnerRoutes({
   partnerController,
   partnerStaffController,
+  partnerDashboardController,
+  partnerScheduleController,
   guards,
 }) {
   const router = Router();
@@ -103,6 +107,29 @@ export default function createPartnerRoutes({
     requireAuth,
     validate(invitationTokenParamsSchema),
     partnerStaffController.acceptInvitation,
+  );
+
+  // Any role in the company; each subject by its own capability
+  // (`PartnerDashboardService`).
+  router.get(
+    '/:id/dashboard',
+    requireAuth,
+    validate(partnerDashboardSchema),
+    partnerDashboardController.getDashboard,
+  );
+
+  // Whoever may view the company's bookings (`PartnerScheduleService`).
+  router.get(
+    '/:id/schedule',
+    requireAuth,
+    validate(partnerScheduleSchema),
+    partnerScheduleController.getDay,
+  );
+  router.get(
+    '/:id/booking-changes',
+    requireAuth,
+    validate(partnerIdParamsSchema),
+    partnerScheduleController.getChanges,
   );
 
   // P1.3 (Master Roadmap) — owner/staff company-profile management, for

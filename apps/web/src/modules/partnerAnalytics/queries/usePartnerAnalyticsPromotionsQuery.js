@@ -7,14 +7,20 @@
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { listPartnerAnalyticsPromotions } from '../api/partnerAnalytics.js';
 import partnerAnalyticsKeys from '../constants/queryKeys.js';
 
 export const PROMOTIONS_PAGE_LIMIT = 20;
 
 export function usePartnerAnalyticsPromotionsQuery({ partnerId, rangeDays }) {
+  const { i18n } = useTranslation();
   return useInfiniteQuery({
-    queryKey: partnerAnalyticsKeys.promotions(partnerId, rangeDays),
+    queryKey: partnerAnalyticsKeys.promotions(
+      partnerId,
+      rangeDays,
+      i18n.language,
+    ),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listPartnerAnalyticsPromotions({
         partnerId,

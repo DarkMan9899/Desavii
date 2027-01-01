@@ -1,26 +1,31 @@
 /**
- * `useMyBookingsQuery` — wraps `GET /bookings` (FRONTEND_ARCHITECTURE.md
- * §14: React Query owns everything that originates from the API).
- *
- * `useInfiniteQuery`, not `useQuery` + manual state — same cursor-based
- * pagination shape as `useSearchListingsQuery.js`. No filters are
- * accepted here: the "My Trips" list always defaults to the caller's own
- * bookings (no `partnerId`/`viewAll`), matching `bookingService.
- * listBookings`'s own default-to-self-service behavior.
+ * `useMyBookingsQuery` — wraps `GET /bookings` for the signed-in customer:
+ * one group of their bookings at a time (`customerBookings.js`), in the
+ * order asked for. Listing names come in the interface language, so it is
+ * part of the key.
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { listMyBookings } from '../../../api/bookings.js';
 import bookingKeys from '../constants/queryKeys.js';
 
 export const MY_BOOKINGS_LIMIT = 10;
 
-export function useMyBookingsQuery() {
+export function useMyBookingsQuery({
+  group,
+  status,
+  sort,
+  limit = MY_BOOKINGS_LIMIT,
+} = {}) {
+  const { i18n } = useTranslation();
+  const filters = { group, status, sort, limit };
+
   return useInfiniteQuery({
-    queryKey: bookingKeys.list({}),
+    queryKey: bookingKeys.list({ ...filters, language: i18n.language }),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listMyBookings({
-        limit: MY_BOOKINGS_LIMIT,
+        ...filters,
         cursor: pageParam ?? undefined,
       });
       return { results: data, meta };

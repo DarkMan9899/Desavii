@@ -9,9 +9,9 @@
   flex-direction: column;
   gap: tokens.$space-4;
   padding: tokens.$space-4;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
-  background-color: tokens.$color-white;
+  background-color: tokens.color(surface);
 }
 
 .title {
@@ -19,7 +19,7 @@
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-h4;
   line-height: tokens.$line-height-h4;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .status {
@@ -28,7 +28,7 @@
   gap: tokens.$space-2;
   margin: 0;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .iconComplete,
@@ -39,11 +39,11 @@
 }
 
 .iconComplete {
-  color: tokens.$color-success-strong;
+  color: tokens.color(success-strong);
 }
 
 .iconAttention {
-  color: tokens.$color-warning-strong;
+  color: tokens.color(warning-strong);
 }
 
 .meterRow {
@@ -55,14 +55,14 @@
 .meterLabel {
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .track {
   height: tokens.$space-2;
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-gray-200;
+  background-color: tokens.color(surface-strong);
   overflow: hidden;
 }
 
@@ -79,11 +79,11 @@
 }
 
 .fill--pending {
-  background-color: tokens.$color-royal-blue;
+  background-color: tokens.color(accent);
 }
 
 .fill--ready {
-  background-color: tokens.$color-success;
+  background-color: tokens.color(success);
 }
 
 .next {
@@ -93,7 +93,7 @@
   gap: tokens.$space-2;
   padding: tokens.$space-3;
   border-radius: tokens.$radius-sm;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
 }
 
 .nextLabel {
@@ -101,12 +101,12 @@
   font-size: tokens.$font-size-micro;
   line-height: tokens.$line-height-micro;
   font-weight: 600;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .nextText {
   margin: 0;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 
@@ -121,7 +121,7 @@
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .sectionList,
@@ -145,7 +145,7 @@
   gap: tokens.$space-2;
   margin: 0 0 tokens.$space-1;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .issueList {
@@ -162,7 +162,7 @@
   gap: tokens.$space-2;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 
   > span {
     flex: 1 1 auto;
@@ -186,14 +186,14 @@
   gap: tokens.$space-1;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .optionalNote {
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .optionalList {

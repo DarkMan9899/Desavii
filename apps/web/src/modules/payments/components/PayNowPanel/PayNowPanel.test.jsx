@@ -69,7 +69,7 @@ describe('PayNowPanel (apps/web/src/modules/payments)', () => {
 
     expect(
       await screen.findByText(
-        'Վճարումը հաստատված է․ գումարը կգանձվի հենց հյուրընկալողը հաստատի ամրագրումը։',
+        'Վճարումը հաստատված է․ գումարը կգանձվի, երբ ընկերությունը հաստատի ամրագրումը։',
       ),
     ).toBeInTheDocument();
     expect(onPaid).toHaveBeenCalledTimes(1);

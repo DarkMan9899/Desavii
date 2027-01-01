@@ -1,156 +1,134 @@
 /**
- * CustomerAccountLayout — FRONTEND_ARCHITECTURE.md §5.3: persistent
- * sidebar (Bookings, Profile, Favorites, Trip Planner, Messages,
- * Notifications, Settings, plus an Overview landing item) and a condensed
- * header. Phase 12 (Product Polish) added Favorites; Phase 13 added
- * Notifications; Phase 14 added Messages; Phase 15 added Trip Planner,
- * once each module was real. Wallet stays out — its backend module still
- * doesn't exist. Composed behind `RequireAuth`
- * at the route level (`routes/index.jsx`), not here — this component
- * assumes an authenticated session.
+ * CustomerAccountLayout — the frame of a traveller's own account: a quiet
+ * header, and the account's sections beside the page.
  *
- * 2026 Customer Account redesign: `Sidebar` now renders with
- * `variant="premium"` (an additive, opt-in modifier added to the shared
- * component — see its own module header — so `PartnerLayout`/
- * `AdminLayout`, which don't pass `variant`, are visually unaffected) and
- * each nav item carries a `lucide-react` icon. `AccountIdentityCard`
- * (customer-only, lives in this same module) sits above the nav. Neither
- * change touches `Header`, which stays the exact shared component every
- * layout uses.
+ *  - laptop and wider: the whole menu in a column;
+ *  - tablet and phone: the most used sections in a bar at the bottom, and
+ *    everything else in the menu it opens — with the controls a phone's
+ *    header has no room for.
+ *
+ * Light and dark like the workspaces (`useWorkspaceTheme`), with its own
+ * remembered choice. Composed behind `RequireAuth` (`routes/index.jsx`).
  */
 
-import { Outlet, useParams, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, Outlet, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-  LayoutDashboard,
-  CalendarCheck,
-  CreditCard,
-  User,
-  Heart,
-  Sparkles,
-  MessageCircle,
-  Bell,
-  Settings as SettingsIcon,
-} from 'lucide-react';
-import { Sidebar } from '@desavii/ui/components/navigation';
-import { Container } from '@desavii/ui/components/layout';
+import { Drawer } from '@desavii/ui/components/feedback-overlays';
 import AppLayout from './AppLayout.jsx';
-import Header from '../components/Header/Header.jsx';
+import AccountMenu from './account/AccountMenu.jsx';
+import AccountTabBar from './account/AccountTabBar.jsx';
+import useCustomerSections from './account/useCustomerSections.js';
+import WorkspaceThemeToggle from './workspace/WorkspaceThemeToggle.jsx';
+import useWorkspaceTheme from './workspace/useWorkspaceTheme.js';
 import UserMenu from '../components/UserMenu/UserMenu.jsx';
 import LanguageSwitcher from '../components/LanguageSwitcher/LanguageSwitcher.jsx';
-import RouterLink from '../components/RouterLink.jsx';
-import { NotificationBell } from '../modules/notifications/index.js';
-import { MessagingBell } from '../modules/messaging/index.js';
+import {
+  NotificationBell,
+  useUnreadCountQuery,
+} from '../modules/notifications/index.js';
+import {
+  MessagingBell,
+  useUnreadConversationCountQuery,
+} from '../modules/messaging/index.js';
 import { AiAssistantTrigger } from '../modules/ai/index.js';
 import { AccountIdentityCard } from '../modules/profile/index.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import useMediaQuery from '../hooks/useMediaQuery.js';
 import useNoIndex from '../seo/useNoIndex.js';
-import findActiveNavItemId from '../utils/navigationMatch.js';
+import './workspace/workspaceTheme.scss';
 import styles from './CustomerAccountLayout.module.scss';
+
+// One pixel under the design system's `tablet` and `laptop` breakpoints.
+const PHONE_MEDIA_QUERY = '(max-width: 767px)';
+const BELOW_LAPTOP_MEDIA_QUERY = '(max-width: 1023px)';
 
 export default function CustomerAccountLayout() {
   useNoIndex();
   const { t } = useTranslation();
   const { locale } = useParams();
-  const location = useLocation();
   const { user } = useAuth();
+  // The same two counts as on the header's bells, from the same requests.
+  const { data: messages = 0 } = useUnreadConversationCountQuery();
+  const { data: notifications = 0 } = useUnreadCountQuery();
+  const { groups, sections, currentId } = useCustomerSections({
+    messages,
+    notifications,
+  });
+  const { isDark, toggleTheme } = useWorkspaceTheme('customer');
+  const isPhone = useMediaQuery(PHONE_MEDIA_QUERY);
+  const isBelowLaptop = useMediaQuery(BELOW_LAPTOP_MEDIA_QUERY);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const closeMenu = () => setIsMenuOpen(false);
 
-  const navItems = [
-    {
-      id: 'dashboard',
-      label: t('account.nav.dashboard'),
-      href: `/${locale}/account`,
-      icon: <LayoutDashboard aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'bookings',
-      label: t('account.nav.bookings'),
-      href: `/${locale}/account/bookings`,
-      icon: <CalendarCheck aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'payments',
-      label: t('account.nav.payments'),
-      href: `/${locale}/account/payments`,
-      icon: <CreditCard aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'profile',
-      label: t('account.nav.profile'),
-      href: `/${locale}/account/profile`,
-      icon: <User aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'favorites',
-      label: t('account.nav.favorites'),
-      href: `/${locale}/account/favorites`,
-      icon: <Heart aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'trip-planner',
-      label: t('account.nav.tripPlanner'),
-      href: `/${locale}/account/trip-planner`,
-      icon: <Sparkles aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'messages',
-      label: t('account.nav.messages'),
-      href: `/${locale}/account/messages`,
-      icon: <MessageCircle aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'notifications',
-      label: t('account.nav.notifications'),
-      href: `/${locale}/account/notifications`,
-      icon: <Bell aria-hidden="true" focusable="false" />,
-    },
-    {
-      id: 'settings',
-      label: t('account.nav.settings'),
-      href: `/${locale}/account/settings`,
-      icon: <SettingsIcon aria-hidden="true" focusable="false" />,
-    },
-  ];
-
-  // The section owning the current page: the longest matching href, so a
-  // nested route still highlights its parent item (`findActiveNavItemId`).
-  const activeItemId = findActiveNavItemId(navItems, location.pathname);
+  // Too wide for a phone's header; there they are at the end of the menu.
+  const secondaryControls = (
+    <>
+      <LanguageSwitcher />
+      <WorkspaceThemeToggle isDark={isDark} onToggle={toggleTheme} />
+      <AiAssistantTrigger />
+    </>
+  );
 
   return (
-    <AppLayout
-      header={
-        <Header
-          logo={t('app.name')}
-          homeHref={`/${locale}`}
-          actions={
-            <>
-              <LanguageSwitcher />
-              <MessagingBell />
-              <NotificationBell />
-              <AiAssistantTrigger />
-              <UserMenu />
-            </>
-          }
-        />
-      }
-    >
-      <div className={styles.ambient} aria-hidden="true" />
-      <Container size="wide" className={styles.body}>
-        <div className={styles.sidebarColumn}>
-          <AccountIdentityCard user={user} locale={locale} />
-          <Sidebar
-            items={[{ id: 'account', items: navItems }]}
-            activeItemId={activeItemId}
-            linkComponent={RouterLink}
-            ariaLabel={t('nav.account')}
-            variant="premium"
-            className={styles.sidebar}
-          />
-        </div>
+    <div className={styles.account}>
+      <AppLayout
+        header={
+          <header className={styles.header}>
+            <div className={styles.headerBar}>
+              <Link to={`/${locale}`} className={styles.wordmark}>
+                {t('app.name')}
+              </Link>
+              <div className={styles.controls}>
+                {!isPhone && secondaryControls}
+                <MessagingBell />
+                <NotificationBell />
+                <UserMenu />
+              </div>
+            </div>
+          </header>
+        }
+        sidebar={
+          isBelowLaptop ? null : (
+            <aside className={styles.sidebar}>
+              <AccountIdentityCard user={user} locale={locale} />
+              <AccountMenu groups={groups} currentId={currentId} />
+            </aside>
+          )
+        }
+      >
         <div className={styles.content}>
           <Outlet />
         </div>
-      </Container>
-    </AppLayout>
+      </AppLayout>
+
+      {isBelowLaptop && (
+        <>
+          <AccountTabBar
+            sections={sections}
+            currentId={currentId}
+            isMenuOpen={isMenuOpen}
+            onOpenMenu={() => setIsMenuOpen(true)}
+          />
+          <Drawer
+            isOpen={isMenuOpen}
+            onClose={closeMenu}
+            title={t('nav.account')}
+            closeLabel={t('a11y.closeMenu')}
+            anchor={isPhone ? 'bottom' : 'right'}
+          >
+            <AccountMenu
+              groups={groups}
+              currentId={currentId}
+              onNavigate={closeMenu}
+              isTouch
+            />
+            {isPhone && (
+              <div className={styles.drawerControls}>{secondaryControls}</div>
+            )}
+          </Drawer>
+        </>
+      )}
+    </div>
   );
 }

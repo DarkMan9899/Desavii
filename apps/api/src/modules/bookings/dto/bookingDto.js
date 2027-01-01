@@ -130,6 +130,25 @@ function toBookingItemResponse(item) {
   };
 }
 
+function toCustomerDisplayName({ customerFirstName, customerLastName }) {
+  return (
+    [customerFirstName, customerLastName].filter(Boolean).join(' ') || undefined
+  );
+}
+
+/**
+ * The booked place as a customer recognises it. `listing_is_public` tells
+ * whether its page can still be opened: the booking outlives the listing.
+ */
+function toListingPreviewResponse(booking) {
+  return {
+    listing_type: booking.listingTypeCode,
+    listing_slug: booking.listingSlug,
+    listing_cover_url: booking.listingCoverUrl,
+    listing_is_public: booking.listingIsPublic,
+  };
+}
+
 export function toBookingResponse(booking) {
   return {
     id: booking.id,
@@ -182,6 +201,12 @@ export function toBookingResponse(booking) {
     refund_status: booking.refundStatus,
     created_at: booking.createdAt,
     updated_at: booking.updatedAt,
+    customer_display_name: toCustomerDisplayName(booking),
+    partner_display_name: booking.partnerDisplayName ?? undefined,
+    listing_title: booking.listingTitle ?? undefined,
+    ...toListingPreviewResponse(booking),
+    // Until when the company can answer; `null` once it did.
+    answer_by: booking.answerBy,
     items: (booking.items ?? []).map(toBookingItemResponse),
   };
 }
@@ -209,16 +234,12 @@ export function toBookingSummaryResponse(booking) {
     display_total_amount: booking.displayTotalAmount ?? null,
     requested_at: booking.requestedAt,
     // Admin Sprint 4: only present when the repository was asked for
-    // `includeNames` (the admin-only browsing paths) — `undefined` on a
-    // customer's/partner's own self-service list, same additive
-    // reasoning as the rest of this function's Stage 11.4 fields.
-    customer_display_name:
-      booking.customerFirstName || booking.customerLastName
-        ? [booking.customerFirstName, booking.customerLastName]
-            .filter(Boolean)
-            .join(' ')
-        : undefined,
+    // `includeNames` (a company's and the admin's lists) — `undefined` on
+    // a customer's own list, same additive reasoning as the rest of this
+    // function's Stage 11.4 fields.
+    customer_display_name: toCustomerDisplayName(booking),
     partner_display_name: booking.partnerDisplayName ?? undefined,
+    listing_title: booking.listingTitle ?? undefined,
     // Phase 8 (Auth / User Dashboard): earliest date_from / latest date_to
     // across the booking's items — added additively so the dashboard can
     // tell an upcoming trip apart from history without fetching each
@@ -227,6 +248,10 @@ export function toBookingSummaryResponse(booking) {
     // in principle).
     date_from: booking.tripDateFrom ?? null,
     date_to: booking.tripDateTo ?? null,
+    // Only in a customer's own list.
+    ...toListingPreviewResponse(booking),
+    listing_category_slug: booking.listingCategorySlug ?? undefined,
+    ...booking.trip,
   };
 }
 

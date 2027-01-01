@@ -10,13 +10,15 @@ import { getUsers } from '../../../api/admin.js';
 
 export const ADMIN_USERS_LIMIT = 20;
 
-export function useAdminUsersQuery({ keyword, status } = {}) {
+export function useAdminUsersQuery({ keyword, status, role, sort } = {}) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'users', { keyword, status }],
+    queryKey: ['admin', 'users', { keyword, status, role, sort }],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getUsers({
         keyword: keyword || undefined,
         status: status || undefined,
+        role: role || undefined,
+        sort,
         limit: ADMIN_USERS_LIMIT,
         cursor: pageParam ?? undefined,
       });

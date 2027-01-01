@@ -28,6 +28,18 @@ amounts are the accepted quote. A booking priced in a non-AMD currency keeps
 that currency and stores no display FX snapshot. See
 `API_SPECIFICATION.md` §48 and §51.4.
 
+**Phase 2.2 — a company's list:** `GET /bookings?partnerId=` is searched by
+what the company sees on a booking (reference, guest, listing), never by the
+account's own address. `answer_by` is computed in
+`core/domain/bookingAnswerDeadline.js` from the same setting the expiry job
+uses. See `API_SPECIFICATION.md` §47.
+
+**Phase 2.6 — a customer's list:** `GET /bookings` without a scope is divided
+into the groups of `core/domain/customerBookingGroups.js`, so a request nobody
+has answered is never listed with a reservation. `listForCustomer` reads one
+row per booking, whatever the number of its items or of its listing's
+languages.
+
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)

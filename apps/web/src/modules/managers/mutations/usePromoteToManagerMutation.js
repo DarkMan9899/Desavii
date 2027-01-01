@@ -9,6 +9,8 @@ export function usePromoteToManagerMutation() {
     mutationFn: (userId) => promoteToManager(userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: managersKeys.admin.lists() });
+      // The user list shows each account's roles.
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
     },
   });
 }

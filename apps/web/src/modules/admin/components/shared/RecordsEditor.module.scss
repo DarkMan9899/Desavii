@@ -1,0 +1,7 @@
+// Leaves room for the button beside it.
+$search-width: 16rem;
+
+.search {
+  flex: 0 1 $search-width;
+  min-width: 0;
+}

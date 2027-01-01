@@ -1,18 +1,23 @@
 /**
- * `useAdminConfigResource` — Stage 11.5 (Marketplace Configuration).
- *
- * The six lookup entities on the Marketplace Configuration page
- * (categories, amenities, pricing models, countries, regions, cities)
- * are structurally identical CRUD panels — list + create + update +
- * delete, no pagination (every one of these tables is small by design).
- * Rather than hand-write six near-duplicate query/mutation hook files
- * (the convention every other admin module uses for genuinely distinct
- * entities), this one generic factory is instantiated per entity
- * directly inside `AdminMarketplaceConfigPageContent` — these hooks are
- * not reused anywhere else in the app, unlike e.g. `useAdminUsersQuery`.
+ * One short, complete list of records with its create, update and delete
+ * requests: every tab of Configuration and Settings is one of these. The
+ * lists are small by design, so none of them is paged.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+// Tabs share lookups (a city's form lists the regions); within this time a
+// list already here is not asked for again.
+const FRESH_MS = 30 * 1000;
+
+/** A list that only fills a choice in another record's form. */
+export function useAdminConfigList(queryKey, list) {
+  return useQuery({
+    queryKey,
+    queryFn: () => list().then((response) => response.data),
+    staleTime: FRESH_MS,
+  });
+}
 
 export function useAdminConfigResource({
   queryKey,
@@ -22,36 +27,17 @@ export function useAdminConfigResource({
   remove,
 }) {
   const queryClient = useQueryClient();
-
-  const listQuery = useQuery({
-    queryKey,
-    queryFn: () => list().then((response) => response.data),
-  });
-
-  function invalidate() {
-    queryClient.invalidateQueries({ queryKey });
-  }
-
-  const createMutation = useMutation({
-    mutationFn: (payload) => create(payload),
-    onSuccess: invalidate,
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, ...payload }) => update(id, payload),
-    onSuccess: invalidate,
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id) => remove(id),
-    onSuccess: invalidate,
-  });
+  const listQuery = useAdminConfigList(queryKey, list);
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey });
 
   return {
     listQuery,
-    createMutation,
-    updateMutation,
-    deleteMutation,
+    createMutation: useMutation({ mutationFn: create, onSuccess }),
+    updateMutation: useMutation({
+      mutationFn: ({ id, ...payload }) => update(id, payload),
+      onSuccess,
+    }),
+    deleteMutation: useMutation({ mutationFn: remove, onSuccess }),
   };
 }
 

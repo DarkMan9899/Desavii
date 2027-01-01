@@ -87,7 +87,7 @@
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-h4;
   line-height: tokens.$line-height-h4;
-  color: tokens.$color-gray-900;
+  color: tokens.color(heading);
 }
 
 .dayListings {
@@ -96,11 +96,11 @@
   gap: tokens.$space-3;
 }
 
-.listingCard {
-  border-left: 3px solid tokens.$color-gold;
+.listingTitle {
+  font-weight: 600;
 }
 
 .listingCity {
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

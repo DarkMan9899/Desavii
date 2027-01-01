@@ -17,6 +17,7 @@
  */
 
 import { getMysqlPool } from '../mysqlPool.js';
+import { fromBusinessDay, throughBusinessDay } from '../businessDay.js';
 import { mapMysqlError } from '../errorMapping.js';
 import { decodeCursor, buildPageMeta } from '../pagination.js';
 import { AuditLogRepository as AuditLogRepositoryPort } from '../../../core/interfaces/AuditLogRepository.js';
@@ -104,11 +105,11 @@ export class MySqlAuditLogRepository extends AuditLogRepositoryPort {
       params.push(action);
     }
     if (dateFrom) {
-      conditions.push('al.created_at >= ?');
+      conditions.push(fromBusinessDay('al.created_at'));
       params.push(dateFrom);
     }
     if (dateTo) {
-      conditions.push('al.created_at <= ?');
+      conditions.push(throughBusinessDay('al.created_at'));
       params.push(dateTo);
     }
 

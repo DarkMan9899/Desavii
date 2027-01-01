@@ -1,12 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { getAdminContactInquiries } from '../../../api/contact.js';
 import contactKeys from '../constants/queryKeys.js';
 
-/** `GET /contact/admin` — the Admin inbox (`contact.manage`). */
+/** `GET /contact/admin` — the Admin inbox, page by page (`contact.manage`). */
 export function useAdminContactInquiriesQuery(filters = {}) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: contactKeys.admin.list(filters),
-    queryFn: () => getAdminContactInquiries(filters).then((res) => res.data),
+    queryFn: async ({ pageParam }) => {
+      const { data, meta } = await getAdminContactInquiries({
+        ...filters,
+        cursor: pageParam ?? undefined,
+      });
+      return { results: data, meta };
+    },
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.meta?.next_cursor ?? undefined,
   });
 }
 

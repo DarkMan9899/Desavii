@@ -17,10 +17,30 @@ export function getReviewForBooking(bookingId) {
     .then((response) => response.data);
 }
 
+/** `GET /reviews/mine` — the caller's own reviews, whatever their status; cursor-paginated. */
+export function listMyReviews(params) {
+  return apiClient
+    .get('/reviews/mine', { params })
+    .then((response) => response.data);
+}
+
 /** `GET /reviews?listingId=` — public, cursor-paginated; `meta` also carries `rating_average`/`review_count`. */
 export function listListingReviews(listingId, { cursor, limit } = {}) {
   return apiClient
     .get('/reviews', { params: { listingId, cursor, limit } })
+    .then((response) => response.data);
+}
+
+/**
+ * `GET /reviews/company?partnerId=` — the reviews of every listing of one
+ * company, cursor-paginated: `{ listingId?, rating?, replyStatus?
+ * ('awaiting' | 'replied'), sort?, cursor?, limit? }`. `meta` also carries
+ * `rating_average`, `review_count` and `awaiting_reply` of the whole
+ * company, whatever the filters. Requires `RESPOND_TO_REVIEWS` there.
+ */
+export function listCompanyReviews(params) {
+  return apiClient
+    .get('/reviews/company', { params })
     .then((response) => response.data);
 }
 
@@ -43,12 +63,22 @@ export function getAdminReviewDetail(id) {
     .then((response) => response.data);
 }
 
-/** `PATCH /reviews/admin/:id/moderation-status` — `{ status, notes? }`. */
-export function updateReviewModerationStatus(id, status, notes) {
+/**
+ * `PATCH /reviews/admin/:id/moderation-status` — `{ status, notes?,
+ * seenUpdatedAt? }`. With the review's `updated_at` as it was read, a
+ * decision made in the meantime is answered with 409 `RECORD_CHANGED`.
+ */
+export function updateReviewModerationStatus(
+  id,
+  status,
+  notes,
+  seenUpdatedAt = undefined,
+) {
   return apiClient
     .patch(`/reviews/admin/${id}/moderation-status`, {
       status,
       ...(notes ? { notes } : {}),
+      seenUpdatedAt,
     })
     .then((response) => response.data);
 }

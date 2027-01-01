@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 import { isoDateSchema } from '../../../validation/isoDate.js';
 
 const passthroughQuery = z.object({}).passthrough();
@@ -28,6 +29,8 @@ export const managerIdParamsSchema = z.object({
 export const listManagersQuerySchema = z.object({
   params: passthroughParams,
   query: z.object({
+    sort: z.enum(SORT_ORDERS).optional(),
+    cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),
   body: z.any(),

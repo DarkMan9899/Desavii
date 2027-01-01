@@ -1,143 +1,97 @@
 /**
- * AdminAiModerationPageContent — `/:locale/admin/ai/moderation` (Stage
- * 15.6: Admin AI). A real, key-independent heuristic queue (duplicate
- * titles, spam signals) from `GET /ai/admin/moderation-queue`; a "Score"
- * button per row calls `POST /ai/admin/moderation/:listingId/score` for a
- * richer single-listing read (adds an optional AI-generated note on top
- * of the same real heuristic score). One shared mutation instance drives
- * every row, matching `AdminListingModerationPageContent`'s established
- * pattern — per-row pending state is derived from `mutation.variables`.
+ * AdminAiModerationPageContent — `/:locale/admin/ai/moderation`. Recent
+ * listings that look like spam or a duplicate, the most suspicious first.
+ * It only points at them: a listing is approved or returned on its own
+ * page.
  */
 
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import { Button, Card } from '@desavii/ui/components/primitives';
-import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
 import { useAdminAiModerationQueueQuery } from '../../queries/useAdminAiModerationQueueQuery.js';
-import { useScoreListingMutation } from '../../mutations/useScoreListingMutation.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
+import ListingScoreDrawer from './ListingScoreDrawer.jsx';
+
+const PREFIX = 'admin.aiModeration';
 
 export default function AdminAiModerationPageContent() {
   const { t } = useTranslation();
-  const { locale } = useParams();
-  const { data, isPending, isError, refetch } =
-    useAdminAiModerationQueueQuery();
-  const scoreMutation = useScoreListingMutation();
+  const query = useAdminAiModerationQueueQuery();
+  const [scored, setScored] = useState(null);
 
-  const signalLabel = (code) =>
-    t(`admin.aiModeration.signals.${code}`, { defaultValue: code });
+  const describeSignals = (signals) =>
+    signals
+      .map((code) => t(`${PREFIX}.signals.${code}`, { defaultValue: code }))
+      .join(', ');
 
   const columns = [
-    { key: 'title', header: t('admin.aiModeration.table.title') },
+    {
+      key: 'title',
+      header: t(`${PREFIX}.table.title`),
+      render: (entry) => (
+        <RecordLink kind="listing" id={entry.listing_id}>
+          {entry.title}
+        </RecordLink>
+      ),
+    },
     {
       key: 'partner_display_name',
-      header: t('admin.aiModeration.table.partner'),
+      header: t(`${PREFIX}.table.partner`),
+      render: (entry) => (
+        <RecordLink kind="partner" id={entry.partner_id}>
+          {entry.partner_display_name}
+        </RecordLink>
+      ),
     },
-    { key: 'score', header: t('admin.aiModeration.table.score') },
+    {
+      key: 'score',
+      header: t(`${PREFIX}.table.score`),
+      isNoWrap: true,
+      render: (entry) => t(`${PREFIX}.scoreValue`, { score: entry.score }),
+    },
     {
       key: 'signals',
-      header: t('admin.aiModeration.table.signals'),
-      render: (entry) => entry.signals.map(signalLabel).join(', '),
+      header: t(`${PREFIX}.table.signals`),
+      render: (entry) =>
+        describeSignals(entry.signals) || t(`${PREFIX}.similarTitle`),
     },
     {
       key: 'actions',
       header: '',
       render: (entry) => (
-        <Inline gap="2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={scoreMutation.isPending}
-            onClick={() => scoreMutation.mutate(entry.listing_id)}
-          >
-            {scoreMutation.isPending &&
-            scoreMutation.variables === entry.listing_id
-              ? t('admin.aiModeration.scoring')
-              : t('admin.aiModeration.scoreAction')}
-          </Button>
-          <RouterLink href={`/${locale}/admin/listings/${entry.listing_id}`}>
-            {t('admin.aiModeration.reviewListingAction')}
-          </RouterLink>
-        </Inline>
+        <ActionButton
+          action={{
+            label: t(`${PREFIX}.scoreAction`),
+            run: () => setScored(entry),
+          }}
+        />
       ),
     },
   ];
 
-  const result = scoreMutation.data?.data;
-
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.aiModeration.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.aiModeration.heading'),
-            href: `/${locale}/admin/ai/moderation`,
-          },
-        ]}
+    <AdminPage
+      title={t(`${PREFIX}.heading`)}
+      description={t(`${PREFIX}.description`)}
+    >
+      <AdminTable
+        caption={t(`${PREFIX}.heading`)}
+        columns={columns}
+        rows={query.data ?? []}
+        rowKey="listing_id"
+        query={query}
+        emptyTitle={t(`${PREFIX}.empty.title`)}
+        emptyDescription={t(`${PREFIX}.empty.description`)}
       />
-
-      {isError ? (
-        <ErrorState
-          title={t('admin.aiModeration.error.title')}
-          retryLabel={t('admin.aiModeration.error.retry')}
-          onRetry={refetch}
+      {scored && (
+        <ListingScoreDrawer
+          entry={scored}
+          describeSignals={describeSignals}
+          onClose={() => setScored(null)}
         />
-      ) : (
-        <Stack gap="4">
-          <p>{t('admin.aiModeration.description')}</p>
-
-          <DataTable
-            columns={columns}
-            rows={data ?? []}
-            rowKey={(entry) => entry.listing_id}
-            isLoading={isPending}
-            emptyTitle={t('admin.aiModeration.empty.title')}
-            emptyDescription={t('admin.aiModeration.empty.description')}
-          />
-
-          {scoreMutation.isError && (
-            <span role="alert">
-              {scoreMutation.error?.message ??
-                t('admin.aiModeration.error.score')}
-            </span>
-          )}
-
-          {result && (
-            <Card as="div" padding="lg">
-              <Stack gap="2">
-                <h2>{t('admin.aiModeration.result.heading')}</h2>
-                <Inline gap="2">
-                  <strong>
-                    {t('admin.aiModeration.result.heuristicScoreLabel')}
-                  </strong>
-                  <span>{result.heuristic_score}</span>
-                </Inline>
-                <Inline gap="2">
-                  <strong>{t('admin.aiModeration.result.signalsLabel')}</strong>
-                  <span>{result.signals.map(signalLabel).join(', ')}</span>
-                </Inline>
-                <Inline gap="2">
-                  <strong>{t('admin.aiModeration.result.aiNoteLabel')}</strong>
-                  <span>{result.ai_note}</span>
-                </Inline>
-                <Inline justify="flex-end">
-                  <RouterLink
-                    href={`/${locale}/admin/listings/${scoreMutation.variables}`}
-                  >
-                    {t('admin.aiModeration.reviewListingAction')}
-                  </RouterLink>
-                </Inline>
-              </Stack>
-            </Card>
-          )}
-        </Stack>
       )}
-    </Section>
+    </AdminPage>
   );
 }

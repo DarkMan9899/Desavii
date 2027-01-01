@@ -14,5 +14,5 @@
 .requiredLegend {
   margin: tokens.$space-4 0 0;
   font-size: 0.8125rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

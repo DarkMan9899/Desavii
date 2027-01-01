@@ -28,6 +28,7 @@ import { useToast } from '../../../../contexts/ToastContext.jsx';
 import { useListingOpeningHoursQuery } from '../../queries/useListingOpeningHoursQuery.js';
 import { useReplaceListingOpeningHoursMutation } from '../../mutations/useReplaceListingOpeningHoursMutation.js';
 import { getWeekdayName } from '../../utils/openingHoursStatus.js';
+import styles from './PartnerOpeningHoursEditor.module.scss';
 
 const MONDAY_FIRST_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const MODES = ['UNSET', 'OPEN', 'CLOSED'];
@@ -49,7 +50,10 @@ function buildInitialRows(weeklyHours, locale) {
   }).map((row) => ({ ...row, label: getWeekdayName(row.dayOfWeek, locale) }));
 }
 
-export default function PartnerOpeningHoursEditor({ listingId }) {
+export default function PartnerOpeningHoursEditor({
+  listingId,
+  isCompact = false,
+}) {
   const { t, i18n } = useTranslation();
   const { showToast } = useToast();
   const hoursQuery = useListingOpeningHoursQuery(listingId);
@@ -121,46 +125,62 @@ export default function PartnerOpeningHoursEditor({ listingId }) {
     );
   }
 
+  const renderFields = (row) => (
+    <>
+      <strong>{row.label}</strong>
+      <Select
+        ariaLabel={row.label}
+        options={MODES.map((mode) => ({
+          value: mode,
+          label: t(`partner.listingOpeningHours.mode.${mode}`),
+        }))}
+        value={row.mode}
+        onChange={(mode) => updateRow(row.dayOfWeek, { mode })}
+      />
+      {row.mode === 'OPEN' && (
+        <>
+          <Input
+            type="time"
+            label={t('partner.listingOpeningHours.opensAtLabel')}
+            value={row.opensAt}
+            onChange={(event) =>
+              updateRow(row.dayOfWeek, { opensAt: event.target.value })
+            }
+          />
+          <Input
+            type="time"
+            label={t('partner.listingOpeningHours.closesAtLabel')}
+            value={row.closesAt}
+            onChange={(event) =>
+              updateRow(row.dayOfWeek, { closesAt: event.target.value })
+            }
+          />
+        </>
+      )}
+    </>
+  );
+
   return (
     <Stack gap="4">
-      <Stack gap="3">
-        {activeRows.map((row) => (
-          <Card key={row.dayOfWeek} padding="md">
-            <Inline gap="4" wrap align="flex-end">
-              <strong>{row.label}</strong>
-              <Select
-                ariaLabel={row.label}
-                options={MODES.map((mode) => ({
-                  value: mode,
-                  label: t(`partner.listingOpeningHours.mode.${mode}`),
-                }))}
-                value={row.mode}
-                onChange={(mode) => updateRow(row.dayOfWeek, { mode })}
-              />
-              {row.mode === 'OPEN' && (
-                <>
-                  <Input
-                    type="time"
-                    label={t('partner.listingOpeningHours.opensAtLabel')}
-                    value={row.opensAt}
-                    onChange={(event) =>
-                      updateRow(row.dayOfWeek, { opensAt: event.target.value })
-                    }
-                  />
-                  <Input
-                    type="time"
-                    label={t('partner.listingOpeningHours.closesAtLabel')}
-                    value={row.closesAt}
-                    onChange={(event) =>
-                      updateRow(row.dayOfWeek, { closesAt: event.target.value })
-                    }
-                  />
-                </>
-              )}
-            </Inline>
-          </Card>
-        ))}
-      </Stack>
+      {isCompact ? (
+        <ul className={styles.week}>
+          {activeRows.map((row) => (
+            <li key={row.dayOfWeek} className={styles.day}>
+              {renderFields(row)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Stack gap="3">
+          {activeRows.map((row) => (
+            <Card key={row.dayOfWeek} padding="md">
+              <Inline gap="4" wrap align="flex-end">
+                {renderFields(row)}
+              </Inline>
+            </Card>
+          ))}
+        </Stack>
+      )}
       <p>{t('partner.listingOpeningHours.overnightHint')}</p>
       {incompleteRows.length > 0 && (
         <p>{t('partner.listingOpeningHours.incompleteHint')}</p>
@@ -182,4 +202,6 @@ export default function PartnerOpeningHoursEditor({ listingId }) {
 
 PartnerOpeningHoursEditor.propTypes = {
   listingId: PropTypes.number.isRequired,
+  // The week as one list, a line a day, instead of a card a day.
+  isCompact: PropTypes.bool,
 };

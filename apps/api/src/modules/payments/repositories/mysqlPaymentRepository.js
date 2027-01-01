@@ -16,7 +16,7 @@
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
 import {
-  decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 
@@ -330,7 +330,7 @@ export class MySqlPaymentRepository {
   /** Visibility (customer/partner/admin scoping) is the Service's job — this is a plain filtered list. */
   async list(
     filters = {},
-    { cursor = null, limit = 20 } = {},
+    { cursor = null, sort, limit = 20 } = {},
     connection = this.#pool,
   ) {
     const conditions = ['1 = 1'];
@@ -357,16 +357,16 @@ export class MySqlPaymentRepository {
       params.push(filters.providerCode);
     }
 
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('p.id < ?');
-      params.push(decoded.id);
+    const keyset = idKeyset('p.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await connection.query(
       `SELECT ${PAYMENT_SELECT} ${PAYMENT_FROM}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY p.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
       [...params, limit + 1],
     );

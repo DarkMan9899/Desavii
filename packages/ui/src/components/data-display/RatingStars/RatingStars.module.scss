@@ -1,6 +1,6 @@
 // RatingStars — COMPONENT_LIBRARY.md Part II §5 "Rating". Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/sizes' as sizes;
 @use '../../../tokens/typography' as typography;
@@ -10,7 +10,7 @@
   display: inline-flex;
   align-items: center;
   gap: spacing.$space-1;
-  color: colors.$color-gold;
+  color: theme.color(premium);
 }
 
 .stars {
@@ -19,7 +19,7 @@
 }
 
 .star {
-  color: colors.$color-gold;
+  color: theme.color(premium);
 }
 
 .ratingStars--sm .star {
@@ -40,5 +40,5 @@
 .count {
   font-size: fn.rem(typography.$font-size-small);
   font-weight: 600;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }

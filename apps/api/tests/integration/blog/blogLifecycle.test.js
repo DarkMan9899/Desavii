@@ -283,6 +283,53 @@ describe('Scheduled publishing (spec §23)', () => {
   });
 });
 
+describe('GET /blog/admin/posts', () => {
+  const list = (query) =>
+    request(app)
+      .get('/api/v1/blog/admin/posts')
+      .query(query)
+      .set('Authorization', `Bearer ${marketing.accessToken}`);
+  let draftId;
+
+  beforeAll(async () => {
+    const res = await request(app)
+      .post('/api/v1/blog/admin/posts')
+      .set('Authorization', `Bearer ${marketing.accessToken}`)
+      .send({ title: 'A walk through Gyumri', languageCode: 'en' });
+    draftId = res.body.data.id;
+  });
+
+  test('the status filter keeps only that status', async () => {
+    const drafts = (await list({ status: 'DRAFT' })).body.data;
+    expect(drafts.map((post) => post.id)).toContain(draftId);
+    expect(new Set(drafts.map((post) => post.status))).toEqual(
+      new Set(['DRAFT']),
+    );
+    const published = (await list({ status: 'PUBLISHED' })).body.data;
+    expect(published.length).toBeGreaterThan(0);
+    expect(published.map((post) => post.id)).not.toContain(draftId);
+  });
+
+  test('each post comes with its title in the languages it is written in', async () => {
+    const { data } = (await list({ search: 'walk through Gyumri' })).body;
+    expect(data).toHaveLength(1);
+    expect(data[0].titles).toEqual({ en: 'A walk through Gyumri' });
+  });
+
+  test('page by page every post appears once, the last changed first', async () => {
+    const all = (await list({})).body.data;
+    const seen = [];
+    let cursor;
+    do {
+      // eslint-disable-next-line no-await-in-loop -- each page needs the previous one's cursor
+      const { body } = await list({ limit: 1, cursor });
+      seen.push(...body.data.map((post) => post.id));
+      cursor = body.meta.next_cursor ?? undefined;
+    } while (cursor && seen.length <= all.length);
+    expect(seen).toEqual(all.map((post) => post.id));
+  });
+});
+
 describe('Public taxonomy', () => {
   test('lists seeded blog categories', async () => {
     const res = await request(app).get('/api/v1/blog/categories?locale=en');

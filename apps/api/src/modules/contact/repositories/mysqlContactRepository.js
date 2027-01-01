@@ -10,6 +10,11 @@
  */
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
+import {
+  buildPageMeta,
+  idKeyset,
+  resolveLimit,
+} from '../../../infrastructure/database/pagination.js';
 
 export class MySqlContactRepository {
   #pool;
@@ -61,24 +66,29 @@ export class MySqlContactRepository {
     return rows[0] ?? null;
   }
 
-  /** Admin inbox listing — same simple bounded-`limit` convention `MySqlManagerRepository#listManagersAdmin` already establishes (no full pagination system for a low-volume inbox, spec §14/§37). */
-  async list({ limit = 50, statusCode } = {}) {
-    const effectiveLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+  /** Admin inbox: one page, in the order the inquiries arrived or the reverse. */
+  async list({ statusCode, sort, cursor = null, limit } = {}) {
+    const pageSize = resolveLimit(limit);
     const conditions = [];
     const params = [];
     if (statusCode) {
       conditions.push('cis.code = ?');
       params.push(statusCode);
     }
+    const keyset = idKeyset('ci.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
+    }
     const whereClause =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const [rows] = await this.#pool.query(
       `${this.#baseSelect()} ${whereClause}
-       ORDER BY ci.created_at DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
-      [...params, effectiveLimit],
+      [...params, pageSize + 1],
     );
-    return rows;
+    return buildPageMeta(rows, pageSize, (row) => ({ id: row.id }));
   }
 
   async resolve({ id, statusId, resolvedBy }) {

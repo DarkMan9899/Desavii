@@ -1,6 +1,7 @@
 // Badge — COMPONENT_LIBRARY.md Part II §1. Tokens only.
 
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../functions' as fn;
@@ -10,7 +11,7 @@
   align-items: center;
   border-radius: radius.$radius-sm;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: var(--ds-label-wrap, nowrap);
 }
 
 .badge--sm {
@@ -34,23 +35,23 @@
 // base tone doesn't clear that bar in either role. neutral/info's base
 // tones already do, so they're unchanged.
 
-@each $name,
-  $color
+@each $name, $fill,
+  $role
     in (
-      success: colors.$color-success-strong,
-      warning: colors.$color-warning-strong,
-      danger: colors.$color-danger-strong,
-      neutral: colors.$color-gray-600,
-      info: colors.$color-royal-blue
+      (success, colors.$color-success-strong, success-strong),
+      (warning, colors.$color-warning-strong, warning-strong),
+      (danger, colors.$color-danger-strong, danger-strong),
+      (neutral, colors.$color-gray-600, text-muted),
+      (info, colors.$color-royal-blue, accent)
     )
 {
   .badge--#{$name}.badge--filled {
-    background-color: $color;
+    background-color: $fill;
     color: colors.$color-white;
   }
 
   .badge--#{$name}.badge--unfilled {
-    background-color: rgba($color, 0.12);
-    color: $color;
+    background-color: theme.color($role, var(--ds-badge-tint, 0.12));
+    color: theme.color($role);
   }
 }

@@ -17,16 +17,16 @@
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   cursor: pointer;
   @include focus.focus-ring;
 
   &:hover {
-    color: tokens.$color-gray-900;
+    color: tokens.color(text);
   }
 }
 
 .optionActive {
-  color: tokens.$color-navy;
-  background-color: tokens.$color-gray-100;
+  color: tokens.color(heading);
+  background-color: tokens.color(surface-muted);
 }

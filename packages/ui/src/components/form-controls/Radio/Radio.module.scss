@@ -1,6 +1,6 @@
 // Radio — COMPONENT_LIBRARY.md Part II §2. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/motion' as motion;
 @use '../../../functions' as fn;
@@ -43,8 +43,8 @@
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-  background-color: colors.$color-white;
-  border: 1.5px solid colors.$color-gray-400;
+  background-color: theme.color(surface);
+  border: 1.5px solid theme.color(border-strong);
   border-radius: 50%;
   transition: border-color motion.$motion-micro motion.$ease-out;
   @include motion.reduced-motion-safe;
@@ -54,7 +54,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background-color: colors.$color-royal-blue;
+  background-color: theme.color(accent);
   opacity: 0;
   transform: scale(0.5);
   transition:
@@ -64,7 +64,7 @@
 }
 
 .input:checked + .circle {
-  border-color: colors.$color-royal-blue;
+  border-color: theme.color(accent);
 
   .dot {
     opacity: 1;
@@ -73,24 +73,24 @@
 }
 
 .input:focus-visible + .circle {
-  outline: 2px solid colors.$color-royal-blue;
+  outline: 2px solid theme.color(accent);
   outline-offset: 2px;
 }
 
 .input:disabled + .circle {
-  background-color: colors.$color-gray-100;
-  border-color: colors.$color-gray-200;
+  background-color: theme.color(surface-muted);
+  border-color: theme.color(control-border);
 }
 
 .label {
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .errorText {
   margin: 0;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-danger;
+  color: theme.color(danger);
 }

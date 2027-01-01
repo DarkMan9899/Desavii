@@ -1,0 +1,95 @@
+@use 'tokens' as tokens;
+@use 'mixins/visually-hidden' as hidden;
+
+$icon-box: 2.25rem;
+
+.card {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  padding: tokens.$space-4 tokens.$space-4 tokens.$space-2;
+}
+
+.icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: $icon-box;
+  height: $icon-box;
+  border-radius: tokens.$radius-md;
+  background: tokens.color(warning, 0.12);
+  color: tokens.color(warning-strong);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  color: tokens.color(heading);
+  font-size: tokens.$font-size-body;
+  font-weight: 700;
+  line-height: tokens.$line-height-body;
+  overflow-wrap: anywhere;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 tokens.$space-2;
+  margin: 0;
+  padding-inline: tokens.$space-4;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.count {
+  color: tokens.color(text);
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h2;
+  font-weight: 700;
+  line-height: tokens.$line-height-h2;
+}
+
+.records {
+  padding: tokens.$space-3 tokens.$space-4;
+}
+
+.clear {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin: 0;
+  color: tokens.color(success-strong);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+}
+
+.footer {
+  padding: tokens.$space-3 tokens.$space-4;
+  border-block-start: 1px solid tokens.color(border);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.hidden {
+  @include hidden.visually-hidden;
+}
+
+.card--empty {
+  .icon {
+    background: tokens.color(surface-muted);
+    color: tokens.color(text-muted);
+  }
+
+  .count {
+    color: tokens.color(text-muted);
+  }
+}

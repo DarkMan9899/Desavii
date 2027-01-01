@@ -12,6 +12,8 @@ import {
   listReviewsQuerySchema,
   bookingIdParamsSchema,
   reviewIdParamsSchema,
+  listOwnReviewsSchema,
+  listCompanyReviewsSchema,
   listReviewsAdminQuerySchema,
   updateReviewModerationStatusSchema,
   reportReviewSchema,
@@ -40,6 +42,23 @@ export default function createReviewRoutes({ reviewController, guards }) {
     requireAuth,
     validate(bookingIdParamsSchema),
     reviewController.getForBooking,
+  );
+
+  // The caller's own reviews, whatever their status.
+  router.get(
+    '/mine',
+    requireAuth,
+    validate(listOwnReviewsSchema),
+    reviewController.listOwn,
+  );
+
+  // A company's own reviews, for those who may answer them (the capability
+  // is checked inside `ReviewService`).
+  router.get(
+    '/company',
+    requireAuth,
+    validate(listCompanyReviewsSchema),
+    reviewController.listForCompany,
   );
 
   // P1.5 (Master Roadmap) — Review Trust & Safety, `/admin*`, registered

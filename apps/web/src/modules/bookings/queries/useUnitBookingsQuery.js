@@ -2,22 +2,31 @@ import { useQuery } from '@tanstack/react-query';
 import { listMyBookings } from '../../../api/bookings.js';
 import bookingKeys from '../constants/queryKeys.js';
 
+// The largest page `GET /bookings` gives.
+const PAGE_SIZE = 100;
+
+async function fetchAll(filters, cursor = undefined, loaded = []) {
+  const { data, meta } = await listMyBookings({
+    ...filters,
+    limit: PAGE_SIZE,
+    cursor,
+  });
+  const bookings = [...loaded, ...data];
+  return meta?.next_cursor
+    ? fetchAll(filters, meta.next_cursor, bookings)
+    : bookings;
+}
+
 /**
- * `GET /bookings?partnerId=&unitId=&from=&to=` (Sprint D-2: Partner
- * Calendar source-aware UX) — the bookings touching one bookable unit
- * within a date span, for the Calendar's Week/Day views to render as the
- * "Desavii booking" source and drill through to the existing
- * `/partner/bookings/:id` detail page. A plain (non-infinite) query: the
- * span a Week/Day view ever requests is at most a few weeks, never large
- * enough to need `usePartnerBookingsQuery`'s cursor pagination.
+ * `GET /bookings?partnerId=&unitId=&from=&to=` — every booking that touches
+ * one unit in the calendar's dates. All pages: a busy tour or restaurant can
+ * pass one page in a month, and a day without its bookings would look free.
  */
 export function useUnitBookingsQuery(partnerId, unitId, from, to) {
+  const filters = { partnerId, unitId, from, to };
   return useQuery({
-    queryKey: bookingKeys.list({ partnerId, unitId, from, to }),
-    queryFn: () =>
-      listMyBookings({ partnerId, unitId, from, to, limit: 100 }).then(
-        (res) => res.data,
-      ),
+    queryKey: bookingKeys.list(filters),
+    queryFn: () => fetchAll(filters),
     enabled: Boolean(partnerId && unitId && from && to),
     staleTime: 10_000,
   });

@@ -1,0 +1,6 @@
+@use 'tokens' as tokens;
+
+.description {
+  margin: 0;
+  color: tokens.color(text-muted);
+}

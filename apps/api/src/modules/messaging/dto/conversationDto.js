@@ -8,6 +8,9 @@ export function toConversationResponse(conversation) {
     id: conversation.id,
     context_type: conversation.contextType,
     context_id: conversation.contextId,
+    // The company it is with, and the booking it is about.
+    company: conversation.company ?? null,
+    booking_reference: conversation.bookingReference ?? null,
     created_by: conversation.createdBy,
     last_message_at: conversation.lastMessageAt,
     is_archived: conversation.isArchived,
@@ -15,7 +18,7 @@ export function toConversationResponse(conversation) {
     created_at: conversation.createdAt,
     updated_at: conversation.updatedAt,
     // The OTHER participants' display profile — never includes the
-    // requester themselves (see `conversationService.#attachParticipants`).
+    // requester themselves (see `conversationService.#attachDetails`).
     participants: (conversation.participants ?? []).map((participant) => ({
       user_id: participant.userId,
       first_name: participant.firstName,

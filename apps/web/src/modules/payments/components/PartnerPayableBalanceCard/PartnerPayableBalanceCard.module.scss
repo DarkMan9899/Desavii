@@ -16,18 +16,18 @@
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-h4;
   font-weight: 700;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 
   svg {
     flex-shrink: 0;
     width: 18px;
     height: 18px;
-    color: tokens.$color-royal-blue;
+    color: tokens.color(accent);
   }
 }
 
 .empty {
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }

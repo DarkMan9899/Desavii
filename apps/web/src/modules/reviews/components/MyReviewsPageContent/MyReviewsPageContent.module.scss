@@ -1,0 +1,9 @@
+@use 'tokens' as tokens;
+
+.list {
+  display: grid;
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

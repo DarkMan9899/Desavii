@@ -1,13 +1,18 @@
 /** Addresses on the website that emails point to, in the recipient's language. */
 
 import config from '../../../config/index.js';
+import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 
 export function siteUrl(locale, path = '') {
   return `${config.webAppUrl}/${locale}${path && `/${path}`}`;
 }
 
 /** The booking page of whoever receives the email; `null` without an id. */
-export function bookingUrl(locale, bookingId, audience = 'account') {
+export function bookingUrl(
+  locale,
+  bookingId,
+  audience = NOTIFICATION_AUDIENCE.CUSTOMER,
+) {
   return bookingId
     ? siteUrl(locale, `${audience}/bookings/${bookingId}`)
     : null;

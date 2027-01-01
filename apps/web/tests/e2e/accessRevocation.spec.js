@@ -2,7 +2,7 @@
  * Phase 1.7 (TD-070) — an open page notices access that was taken away
  * while the session itself stays valid, end to end:
  * - a staff member removed from a company: the next thing they open in the
- *   Partner workspace is refused by the API, the tab re-checks access at
+ *   Employee Workspace is refused by the API, the tab re-checks access at
  *   once and the workspace is replaced by "Access restricted" — also after
  *   going back, so no page fetched under the old access is shown again;
  * - a Manager unassigned from one of two companies, coming back to the tab
@@ -20,8 +20,13 @@
 
 import { test, expect, request as playwrightRequest } from './fixtures.js';
 import { registerByApi } from './accounts.js';
-import { PROMOTE_PATHS, createPromotedAccount } from './promotedAccounts.js';
+import {
+  PROMOTE_PATHS,
+  createAssignedManager,
+  createPromotedAccount,
+} from './promotedAccounts.js';
 import { loginPageReturningTo } from './loginReturn.js';
+import { joinAsEmployee, removeFromStaff } from './partnerFixtures.js';
 import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
 const API_BASE = 'http://localhost:4000/api/v1/';
@@ -48,30 +53,6 @@ async function signIn(page, credentials, workspace) {
   await expect(page).toHaveURL(new RegExp(`${workspace}$`));
 }
 
-/** A fresh sign-up the demo partner invites as an Employee, who accepts. */
-async function createStaffMember(ownerApi, partnerId) {
-  const anonymous = await api();
-  const credentials = await registerByApi(anonymous, 'e2e.revoke');
-  const staffApi = await api(credentials.token);
-  const invited = await ownerApi.post(
-    `partners/${partnerId}/staff/invitations`,
-    {
-      data: {
-        email: credentials.email,
-        roleCode: 'BOOKING_MANAGER',
-        locale: 'en',
-      },
-    },
-  );
-  expect(invited.status()).toBe(201);
-  const token = (await invited.json()).data.invite_url.split('/').pop();
-  expect(
-    (await staffApi.post(`partners/invitations/${token}/accept`)).status(),
-  ).toBe(200);
-  await Promise.all([anonymous.dispose(), staffApi.dispose()]);
-  return credentials;
-}
-
 function recordDetection(startedAt) {
   const detectionMs = Date.now() - startedAt;
   test.info().annotations.push({
@@ -84,28 +65,22 @@ function recordDetection(startedAt) {
 test.describe('Access taken away during an open session', () => {
   test('a removed staff member is shown "Access restricted" on their next step, and going back shows nothing cached', async ({
     page,
+    request,
   }) => {
-    const ownerApi = await api(await apiAccessToken(DEMO_PARTNER));
+    const ownerToken = await apiAccessToken(DEMO_PARTNER);
+    const ownerApi = await api(ownerToken);
     const [company] = (await (await ownerApi.get('partners/mine')).json()).data;
-    const staff = await createStaffMember(ownerApi, company.partner_id);
+    await ownerApi.dispose();
+    const staff = await registerByApi(request, 'e2e.revoke');
+    await joinAsEmployee(request, ownerToken, company.partner_id, staff);
 
-    await signIn(page, staff, '/en/partner');
+    await signIn(page, staff, '/en/employee');
     await expect(
       page.getByRole('link', { name: 'Bookings', exact: true }),
     ).toBeVisible();
 
-    const roster = (
-      await (await ownerApi.get(`partners/${company.partner_id}/staff`)).json()
-    ).data;
-    const membership = roster.find((row) => row.email === staff.email);
     const startedAt = Date.now();
-    expect(
-      (
-        await ownerApi.delete(
-          `partners/${company.partner_id}/staff/${membership.id}`,
-        )
-      ).status(),
-    ).toBe(204);
+    await removeFromStaff(request, ownerToken, company.partner_id, staff);
 
     await page.getByRole('link', { name: 'Bookings', exact: true }).click();
     await expect(
@@ -120,7 +95,6 @@ test.describe('Access taken away during an open session', () => {
     await expect(
       page.getByRole('heading', { name: 'Access restricted' }),
     ).toBeVisible();
-    await ownerApi.dispose();
   });
 
   test('a Manager unassigned from a company sees it leave the list when they come back to the tab', async ({
@@ -130,21 +104,10 @@ test.describe('Access taken away during an open session', () => {
     const companies = (await (await adminApi.get('partners/admin')).json())
       .data;
     const [kept, removed] = companies.slice(0, 2);
-    const manager = await createPromotedAccount(PROMOTE_PATHS.MANAGER);
-    const managerApi = await api(await apiAccessToken(manager));
-    const managerId = (await (await managerApi.get('auth/me')).json()).data.user
-      .id;
-    await [kept, removed].reduce(
-      (previous, company) =>
-        previous.then(async () => {
-          const assigned = await adminApi.post(
-            `managers/admin/${managerId}/companies`,
-            { data: { partnerId: company.id } },
-          );
-          expect(assigned.ok()).toBe(true);
-        }),
-      Promise.resolve(),
-    );
+    const manager = await createAssignedManager(adminApi, [
+      kept.id,
+      removed.id,
+    ]);
 
     await page.clock.install();
     await signIn(page, manager, '/en/manager/companies');
@@ -155,7 +118,7 @@ test.describe('Access taken away during an open session', () => {
     expect(
       (
         await adminApi.delete(
-          `managers/admin/${managerId}/companies/${removed.id}`,
+          `managers/admin/${manager.userId}/companies/${removed.id}`,
         )
       ).ok(),
     ).toBe(true);
@@ -165,7 +128,7 @@ test.describe('Access taken away during an open session', () => {
     await expect(main.getByText(removed.display_name)).toHaveCount(0);
     recordDetection(startedAt);
     await expect(main.getByText(kept.display_name)).toBeVisible();
-    await Promise.all([adminApi.dispose(), managerApi.dispose()]);
+    await adminApi.dispose();
   });
 
   test('a removed Marketing role is refused on the next Marketing page', async ({

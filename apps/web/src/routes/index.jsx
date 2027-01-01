@@ -38,29 +38,35 @@ import i18n from 'i18next';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
 import CustomerAccountLayout from '../layouts/CustomerAccountLayout.jsx';
-import PartnerLayout from '../layouts/PartnerLayout.jsx';
-import AdminLayout from '../layouts/AdminLayout.jsx';
-import ManagerLayout from '../layouts/ManagerLayout.jsx';
 import MarketingLayout from '../layouts/MarketingLayout.jsx';
 import ErrorLayout from '../layouts/ErrorLayout.jsx';
 import RequireAuth from '../guards/RequireAuth.jsx';
 import RedirectIfAuthenticated from '../guards/RedirectIfAuthenticated.jsx';
 import {
   ADMIN_AREA_ROLES,
+  MODERATOR_AREA_ROLES,
   MARKETING_AREA_ROLES,
 } from '../utils/authDestinations.js';
+import MovedAddress from '../guards/MovedAddress.jsx';
 import RequirePartner from '../guards/RequirePartner.jsx';
 import RequireRole from '../guards/RequireRole.jsx';
 import RequireValidRouteIds from '../guards/RequireValidRouteIds.jsx';
 import RequireManager from '../guards/RequireManager.jsx';
 import RequirePartnerCapability from '../guards/RequirePartnerCapability.jsx';
-import AlignListingCompany from '../guards/AlignListingCompany.jsx';
+import RequireAssignedCompany from '../guards/RequireAssignedCompany.jsx';
 import { PARTNER_CAPABILITIES } from '../modules/availability/utils/partnerCapabilities.js';
+import { COMPANY_WORKSPACES } from '../hooks/useCompanyWorkspace.js';
 import PartnerProvider from '../providers/PartnerProvider.jsx';
 import ManagerProvider from '../providers/ManagerProvider.jsx';
 import CurrencyProvider from '../providers/CurrencyProvider.jsx';
 import PageLoader from '../components/PageLoader/PageLoader.jsx';
 import ScrollRestoration from './ScrollRestoration.jsx';
+import workspaceRoutes, {
+  COMPANY_PAGES,
+  OPERATION_PAGES,
+  PERSONAL_PAGES,
+  PartnerListingsPage,
+} from './companyPages.jsx';
 import { Ga4RouteTracker } from '../analytics/index.js';
 import {
   SUPPORTED_LOCALES,
@@ -109,6 +115,9 @@ const BookingCheckoutPage = lazy(
 const PaymentsPage = lazy(() => import('../pages/account/PaymentsPage.jsx'));
 const ProfilePage = lazy(() => import('../pages/account/ProfilePage.jsx'));
 const SettingsPage = lazy(() => import('../pages/account/SettingsPage.jsx'));
+const SecurityPage = lazy(() => import('../pages/account/SecurityPage.jsx'));
+const MyReviewsPage = lazy(() => import('../pages/account/MyReviewsPage.jsx'));
+const SupportPage = lazy(() => import('../pages/account/SupportPage.jsx'));
 const FavoritesPage = lazy(() => import('../pages/account/FavoritesPage.jsx'));
 const TripPlannerPage = lazy(
   () => import('../pages/account/TripPlannerPage.jsx'),
@@ -123,33 +132,6 @@ const PartnerApplicationPage = lazy(
 const PartnerDashboardPage = lazy(
   () => import('../pages/partner/PartnerDashboardPage.jsx'),
 );
-const PartnerListingWizardPage = lazy(
-  () => import('../pages/partner/PartnerListingWizardPage.jsx'),
-);
-const PartnerListingsPage = lazy(
-  () => import('../pages/partner/PartnerListingsPage.jsx'),
-);
-const PartnerListingRoomsPage = lazy(
-  () => import('../pages/partner/PartnerListingRoomsPage.jsx'),
-);
-const PartnerListingMenuPage = lazy(
-  () => import('../pages/partner/PartnerListingMenuPage.jsx'),
-);
-const PartnerListingCatalogPage = lazy(
-  () => import('../pages/partner/PartnerListingCatalogPage.jsx'),
-);
-const PartnerListingOpeningHoursPage = lazy(
-  () => import('../pages/partner/PartnerListingOpeningHoursPage.jsx'),
-);
-const PartnerBookingsPage = lazy(
-  () => import('../pages/partner/PartnerBookingsPage.jsx'),
-);
-const PartnerBookingDetailPage = lazy(
-  () => import('../pages/partner/PartnerBookingDetailPage.jsx'),
-);
-const PartnerCalendarPage = lazy(
-  () => import('../pages/partner/PartnerCalendarPage.jsx'),
-);
 const PartnerConnectionsPage = lazy(
   () => import('../pages/partner/PartnerConnectionsPage.jsx'),
 );
@@ -162,23 +144,8 @@ const PartnerStaffPage = lazy(
 const AcceptInvitationPage = lazy(
   () => import('../pages/partner/AcceptInvitationPage.jsx'),
 );
-const PartnerNotificationsPage = lazy(
-  () => import('../pages/partner/PartnerNotificationsPage.jsx'),
-);
-const PartnerMessagesPage = lazy(
-  () => import('../pages/partner/PartnerMessagesPage.jsx'),
-);
 const PartnerAiUsagePage = lazy(
   () => import('../pages/partner/PartnerAiUsagePage.jsx'),
-);
-const PartnerAnalyticsPage = lazy(
-  () => import('../pages/partner/PartnerAnalyticsPage.jsx'),
-);
-const PartnerAnalyticsListingDetailPage = lazy(
-  () => import('../pages/partner/PartnerAnalyticsListingDetailPage.jsx'),
-);
-const PartnerAnalyticsPromotionDetailPage = lazy(
-  () => import('../pages/partner/PartnerAnalyticsPromotionDetailPage.jsx'),
 );
 const ManagerDashboardPage = lazy(
   () => import('../pages/manager/ManagerDashboardPage.jsx'),
@@ -186,33 +153,66 @@ const ManagerDashboardPage = lazy(
 const ManagerCompaniesPage = lazy(
   () => import('../pages/manager/ManagerCompaniesPage.jsx'),
 );
-const ManagerListingsPage = lazy(
-  () => import('../pages/manager/ManagerListingsPage.jsx'),
+const ManagerBookingsByCompanyPage = lazy(
+  () => import('../pages/manager/ManagerBookingsByCompanyPage.jsx'),
 );
-const ManagerListingWizardPage = lazy(
-  () => import('../pages/manager/ManagerListingWizardPage.jsx'),
+// These layouts are loaded on demand: most visitors never open them.
+const ManagerLayout = lazy(() => import('../layouts/ManagerLayout.jsx'));
+const EmployeeLayout = lazy(() => import('../layouts/EmployeeLayout.jsx'));
+const EmployeeDashboardPage = lazy(
+  () => import('../pages/employee/EmployeeDashboardPage.jsx'),
 );
-const ManagerListingRoomsPage = lazy(
-  () => import('../pages/manager/ManagerListingRoomsPage.jsx'),
+const EmployeeSchedulePage = lazy(
+  () => import('../pages/employee/EmployeeSchedulePage.jsx'),
 );
-const ManagerListingMenuPage = lazy(
-  () => import('../pages/manager/ManagerListingMenuPage.jsx'),
+const EmployeeListingPage = lazy(
+  () => import('../pages/employee/EmployeeListingPage.jsx'),
 );
-const ManagerListingCatalogPage = lazy(
-  () => import('../pages/manager/ManagerListingCatalogPage.jsx'),
+const EmployeeCompanyPage = lazy(
+  () => import('../pages/employee/EmployeeCompanyPage.jsx'),
 );
-const ManagerListingOpeningHoursPage = lazy(
-  () => import('../pages/manager/ManagerListingOpeningHoursPage.jsx'),
+const EmployeeAccountPage = lazy(
+  () => import('../pages/employee/EmployeeAccountPage.jsx'),
 );
-const ManagerBookingsPage = lazy(
-  () => import('../pages/manager/ManagerBookingsPage.jsx'),
+const PartnerLayout = lazy(() => import('../layouts/PartnerLayout.jsx'));
+const ModeratorLayout = lazy(() => import('../layouts/ModeratorLayout.jsx'));
+const ModeratorDashboardPage = lazy(
+  () => import('../pages/moderator/ModeratorDashboardPage.jsx'),
 );
-const ManagerBookingDetailPage = lazy(
-  () => import('../pages/manager/ManagerBookingDetailPage.jsx'),
+const ModeratorListingsPage = lazy(
+  () => import('../pages/moderator/ModeratorListingsPage.jsx'),
 );
-const ManagerAnalyticsPage = lazy(
-  () => import('../pages/manager/ManagerAnalyticsPage.jsx'),
+const ModeratorListingPage = lazy(
+  () => import('../pages/moderator/ModeratorListingPage.jsx'),
 );
+const ModeratorCompaniesPage = lazy(
+  () => import('../pages/moderator/ModeratorCompaniesPage.jsx'),
+);
+const ModeratorCompanyPage = lazy(
+  () => import('../pages/moderator/ModeratorCompanyPage.jsx'),
+);
+const ModeratorReviewsPage = lazy(
+  () => import('../pages/moderator/ModeratorReviewsPage.jsx'),
+);
+const ModeratorReviewPage = lazy(
+  () => import('../pages/moderator/ModeratorReviewPage.jsx'),
+);
+const ModeratorReportsPage = lazy(
+  () => import('../pages/moderator/ModeratorReportsPage.jsx'),
+);
+const ModeratorReportPage = lazy(
+  () => import('../pages/moderator/ModeratorReportPage.jsx'),
+);
+const ModeratorHistoryPage = lazy(
+  () => import('../pages/moderator/ModeratorHistoryPage.jsx'),
+);
+const ModeratorNotificationsPage = lazy(
+  () => import('../pages/moderator/ModeratorNotificationsPage.jsx'),
+);
+const ModeratorAccountPage = lazy(
+  () => import('../pages/moderator/ModeratorAccountPage.jsx'),
+);
+const AdminLayout = lazy(() => import('../layouts/AdminLayout.jsx'));
 const AdminDashboardPage = lazy(
   () => import('../pages/admin/AdminDashboardPage.jsx'),
 );
@@ -543,6 +543,9 @@ export default function AppRoutes() {
                 element={<MessagesPage />}
               />
               <Route path="account/settings" element={<SettingsPage />} />
+              <Route path="account/security" element={<SecurityPage />} />
+              <Route path="account/reviews" element={<MyReviewsPage />} />
+              <Route path="account/support" element={<SupportPage />} />
             </Route>
 
             {/* Partner Onboarding (P1.2, Master Roadmap) — RequireAuth only,
@@ -580,106 +583,29 @@ export default function AppRoutes() {
               `PartnerProvider` (Phase 9) is mounted here, inside
               `RequirePartner` — its "which partner org am I acting as"
               state has nothing meaningful to hold before
-              `partnerships.length > 0` is already guaranteed. */}
+              `partnerships.length > 0` is already guaranteed. Since Phase
+              2.5 this is the workspace of a company's Owner and Managers;
+              `MovedAddress` sends its Employees' old addresses to
+              theirs, below. */}
             <Route
               element={
                 <RequireAuth>
-                  <RequirePartner>
-                    <RequireValidRouteIds>
-                      <PartnerProvider>
-                        <PartnerLayout />
-                      </PartnerProvider>
-                    </RequireValidRouteIds>
-                  </RequirePartner>
+                  <MovedAddress>
+                    <RequirePartner>
+                      <RequireValidRouteIds>
+                        <PartnerProvider>
+                          <PartnerLayout />
+                        </PartnerProvider>
+                      </RequireValidRouteIds>
+                    </RequirePartner>
+                  </MovedAddress>
                 </RequireAuth>
               }
             >
               <Route path="partner" element={<PartnerDashboardPage />} />
-              <Route
-                path="partner/listings"
-                element={
-                  <RequirePartnerCapability
-                    capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
-                  >
-                    <PartnerListingsPage />
-                  </RequirePartnerCapability>
-                }
-              />
-              <Route
-                path="partner/listings/new"
-                element={
-                  <RequirePartnerCapability
-                    capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
-                  >
-                    <PartnerListingWizardPage />
-                  </RequirePartnerCapability>
-                }
-              />
-              {/* Phase 1.6 (TD-071) — listing-scoped pages open in the
-                listing's own company when the API confirms the user may
-                manage it there (`AlignListingCompany`), before the
-                capability check runs against the active company. The
-                analytics listing drill-down below uses the same gate. */}
-              <Route
-                path="partner/listings/:id/rooms"
-                element={
-                  <AlignListingCompany>
-                    <RequirePartnerCapability
-                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
-                    >
-                      <PartnerListingRoomsPage />
-                    </RequirePartnerCapability>
-                  </AlignListingCompany>
-                }
-              />
-              <Route
-                path="partner/listings/:id/menu"
-                element={
-                  <AlignListingCompany>
-                    <RequirePartnerCapability
-                      capability={PARTNER_CAPABILITIES.MANAGE_MENUS}
-                    >
-                      <PartnerListingMenuPage />
-                    </RequirePartnerCapability>
-                  </AlignListingCompany>
-                }
-              />
-              <Route
-                path="partner/listings/:id/catalog"
-                element={
-                  <AlignListingCompany>
-                    <RequirePartnerCapability
-                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
-                    >
-                      <PartnerListingCatalogPage />
-                    </RequirePartnerCapability>
-                  </AlignListingCompany>
-                }
-              />
-              <Route
-                path="partner/listings/:id/opening-hours"
-                element={
-                  <AlignListingCompany>
-                    <RequirePartnerCapability
-                      capability={PARTNER_CAPABILITIES.MANAGE_LISTINGS}
-                    >
-                      <PartnerListingOpeningHoursPage />
-                    </RequirePartnerCapability>
-                  </AlignListingCompany>
-                }
-              />
-              <Route
-                path="partner/bookings"
-                element={<PartnerBookingsPage />}
-              />
-              <Route
-                path="partner/bookings/:id"
-                element={<PartnerBookingDetailPage />}
-              />
-              <Route
-                path="partner/calendar"
-                element={<PartnerCalendarPage />}
-              />
+              {workspaceRoutes(COMPANY_WORKSPACES.PARTNER, OPERATION_PAGES)}
+              {workspaceRoutes(COMPANY_WORKSPACES.PARTNER, COMPANY_PAGES)}
+              {workspaceRoutes(COMPANY_WORKSPACES.PARTNER, PERSONAL_PAGES)}
               <Route
                 path="partner/connections"
                 element={
@@ -693,18 +619,6 @@ export default function AppRoutes() {
               <Route path="partner/profile" element={<PartnerProfilePage />} />
               <Route path="partner/staff" element={<PartnerStaffPage />} />
               <Route
-                path="partner/notifications"
-                element={<PartnerNotificationsPage />}
-              />
-              <Route
-                path="partner/messages"
-                element={<PartnerMessagesPage />}
-              />
-              <Route
-                path="partner/messages/:conversationId"
-                element={<PartnerMessagesPage />}
-              />
-              <Route
                 path="partner/ai/usage"
                 element={
                   <RequirePartnerCapability
@@ -714,43 +628,65 @@ export default function AppRoutes() {
                   </RequirePartnerCapability>
                 }
               />
-              {/* Step A6 (Partner Analytics Dashboard UI) — read-only on
-                top of Step A5's API. Listing drill-down is its own route,
-                matching this group's existing item-detail convention
-                (`partner/bookings/:id`), not a modal/drawer. */}
+            </Route>
+
+            {/* Employee Workspace (Phase 2.5) — the same two guards as the
+              Partner Workspace, for the companies the person is an
+              Employee of. Its listings are the Partner Workspace's list,
+              open to read, and a page of its own for one of them. */}
+            <Route
+              element={
+                <RequireAuth>
+                  <RequirePartner workspace={COMPANY_WORKSPACES.EMPLOYEE}>
+                    <RequireValidRouteIds>
+                      <PartnerProvider workspace={COMPANY_WORKSPACES.EMPLOYEE}>
+                        <EmployeeLayout />
+                      </PartnerProvider>
+                    </RequireValidRouteIds>
+                  </RequirePartner>
+                </RequireAuth>
+              }
+            >
+              <Route path="employee" element={<EmployeeDashboardPage />} />
               <Route
-                path="partner/analytics"
+                path="employee/schedule"
                 element={
                   <RequirePartnerCapability
-                    capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
+                    capability={PARTNER_CAPABILITIES.VIEW_BOOKINGS}
                   >
-                    <PartnerAnalyticsPage />
+                    <EmployeeSchedulePage />
+                  </RequirePartnerCapability>
+                }
+              />
+              {workspaceRoutes(COMPANY_WORKSPACES.EMPLOYEE, OPERATION_PAGES)}
+              <Route
+                path="employee/listings"
+                element={
+                  <RequirePartnerCapability
+                    capability={PARTNER_CAPABILITIES.VIEW_LISTINGS}
+                  >
+                    <PartnerListingsPage />
                   </RequirePartnerCapability>
                 }
               />
               <Route
-                path="partner/analytics/listings/:listingId"
-                element={
-                  <AlignListingCompany idParam="listingId">
-                    <RequirePartnerCapability
-                      capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
-                    >
-                      <PartnerAnalyticsListingDetailPage />
-                    </RequirePartnerCapability>
-                  </AlignListingCompany>
-                }
-              />
-              {/* Step A6.1 (promotion analytics discovery) — same
-                route-based detail convention. */}
-              <Route
-                path="partner/analytics/promotions/:promotionId"
+                path="employee/listings/:id"
                 element={
                   <RequirePartnerCapability
-                    capability={PARTNER_CAPABILITIES.VIEW_ANALYTICS}
+                    capability={PARTNER_CAPABILITIES.VIEW_LISTINGS}
                   >
-                    <PartnerAnalyticsPromotionDetailPage />
+                    <EmployeeListingPage />
                   </RequirePartnerCapability>
                 }
+              />
+              {workspaceRoutes(COMPANY_WORKSPACES.EMPLOYEE, PERSONAL_PAGES)}
+              <Route
+                path="employee/company"
+                element={<EmployeeCompanyPage />}
+              />
+              <Route
+                path="employee/account"
+                element={<EmployeeAccountPage />}
               />
             </Route>
 
@@ -758,7 +694,9 @@ export default function AppRoutes() {
               (a global-role check, not RequirePartner: Manager-company
               assignment is `manager_companies`, not `partner_employees`).
               `ManagerProvider` is mounted here, inside `RequireManager`,
-              same placement rule `PartnerProvider` documents above. */}
+              same placement rule `PartnerProvider` documents above. The
+              company pages are the Partner Workspace's
+              (`companyPages.jsx`). */}
             <Route
               element={
                 <RequireAuth>
@@ -772,58 +710,20 @@ export default function AppRoutes() {
                 </RequireAuth>
               }
             >
-              <Route path="manager" element={<ManagerDashboardPage />} />
-              <Route
-                path="manager/companies"
-                element={<ManagerCompaniesPage />}
-              />
-              <Route
-                path="manager/listings"
-                element={<ManagerListingsPage />}
-              />
-              <Route
-                path="manager/listings/new"
-                element={<ManagerListingWizardPage />}
-              />
-              <Route
-                path="manager/listings/:id/rooms"
-                element={<ManagerListingRoomsPage />}
-              />
-              <Route
-                path="manager/listings/:id/menu"
-                element={<ManagerListingMenuPage />}
-              />
-              <Route
-                path="manager/listings/:id/catalog"
-                element={<ManagerListingCatalogPage />}
-              />
-              <Route
-                path="manager/listings/:id/opening-hours"
-                element={<ManagerListingOpeningHoursPage />}
-              />
-              <Route
-                path="manager/bookings"
-                element={<ManagerBookingsPage />}
-              />
-              <Route
-                path="manager/bookings/:id"
-                element={<ManagerBookingDetailPage />}
-              />
-              <Route
-                path="manager/analytics"
-                element={<ManagerAnalyticsPage />}
-              />
-              {/* Phase 1.4 (D24 Manager: customer communication) — the same
-                participant-scoped operational inbox the Partner Workspace
-                uses; "Message customer" on a manager booking lands here. */}
-              <Route
-                path="manager/messages"
-                element={<PartnerMessagesPage />}
-              />
-              <Route
-                path="manager/messages/:conversationId"
-                element={<PartnerMessagesPage />}
-              />
+              <Route element={<RequireAssignedCompany />}>
+                <Route path="manager" element={<ManagerDashboardPage />} />
+                <Route
+                  path="manager/companies"
+                  element={<ManagerCompaniesPage />}
+                />
+                <Route
+                  path="manager/bookings-by-company"
+                  element={<ManagerBookingsByCompanyPage />}
+                />
+                {workspaceRoutes(COMPANY_WORKSPACES.MANAGER, OPERATION_PAGES)}
+                {workspaceRoutes(COMPANY_WORKSPACES.MANAGER, COMPANY_PAGES)}
+              </Route>
+              {workspaceRoutes(COMPANY_WORKSPACES.MANAGER, PERSONAL_PAGES)}
             </Route>
 
             {/* Marketing/SMM Workspace (Sprint H) — RequireAuth +
@@ -860,6 +760,67 @@ export default function AppRoutes() {
               />
             </Route>
 
+            {/* Moderator Workspace (Phase 2.4) — a global role, as Admin's.
+              Until then moderators worked in `/admin`: `MovedAddress`
+              below sends their old addresses here. */}
+            <Route
+              element={
+                <RequireAuth>
+                  <RequireRole roles={MODERATOR_AREA_ROLES}>
+                    <RequireValidRouteIds>
+                      <ModeratorLayout />
+                    </RequireValidRouteIds>
+                  </RequireRole>
+                </RequireAuth>
+              }
+            >
+              <Route path="moderator" element={<ModeratorDashboardPage />} />
+              <Route
+                path="moderator/listings"
+                element={<ModeratorListingsPage />}
+              />
+              <Route
+                path="moderator/listings/:id"
+                element={<ModeratorListingPage />}
+              />
+              <Route
+                path="moderator/companies"
+                element={<ModeratorCompaniesPage />}
+              />
+              <Route
+                path="moderator/companies/:id"
+                element={<ModeratorCompanyPage />}
+              />
+              <Route
+                path="moderator/reviews"
+                element={<ModeratorReviewsPage />}
+              />
+              <Route
+                path="moderator/reviews/:id"
+                element={<ModeratorReviewPage />}
+              />
+              <Route
+                path="moderator/reports"
+                element={<ModeratorReportsPage />}
+              />
+              <Route
+                path="moderator/reports/:id"
+                element={<ModeratorReportPage />}
+              />
+              <Route
+                path="moderator/history"
+                element={<ModeratorHistoryPage />}
+              />
+              <Route
+                path="moderator/notifications"
+                element={<ModeratorNotificationsPage />}
+              />
+              <Route
+                path="moderator/account"
+                element={<ModeratorAccountPage />}
+              />
+            </Route>
+
             {/* Admin (Phase 11) — RequireAuth + RequireRole (not
               RequirePartner: admin access is a global role, not a
               partner-membership relationship). Ships in stages — only
@@ -868,11 +829,13 @@ export default function AppRoutes() {
             <Route
               element={
                 <RequireAuth>
-                  <RequireRole roles={ADMIN_AREA_ROLES}>
-                    <RequireValidRouteIds>
-                      <AdminLayout />
-                    </RequireValidRouteIds>
-                  </RequireRole>
+                  <MovedAddress>
+                    <RequireRole roles={ADMIN_AREA_ROLES}>
+                      <RequireValidRouteIds>
+                        <AdminLayout />
+                      </RequireValidRouteIds>
+                    </RequireRole>
+                  </MovedAddress>
                 </RequireAuth>
               }
             >

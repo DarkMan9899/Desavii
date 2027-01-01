@@ -12,7 +12,7 @@
 
 .row {
   padding-block: tokens.$space-2;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
 
   &:last-child {
     border-bottom: none;
@@ -23,16 +23,16 @@
   .day,
   .hours {
     font-weight: 700;
-    color: tokens.$color-gray-900;
+    color: tokens.color(text);
   }
 }
 
 .day {
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .hours {
   font-variant-numeric: tabular-nums;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   text-align: right;
 }

@@ -15,7 +15,7 @@ import {
   toListingOwnerResponse,
   toListingSummaryResponse,
   toAdminListingSummaryResponse,
-  toListingAdminDetailResponse,
+  toListingManagementResponse,
   toMediaResponse,
   toListingMetadataResponse,
   toHighlightResponse,
@@ -31,6 +31,7 @@ import {
 // #getModerationHistory`). No second DTO for the same row shape.
 import { toAuditLogResponse } from '../../admin/dto/auditLogDto.js';
 
+import readRequestLocale from '../../../middleware/requestLocale.js';
 import { setPrivateNoStore } from './cacheHeaders.js';
 
 export function createListingController(
@@ -68,10 +69,7 @@ export function createListingController(
         // private moderation reason and a private stay's exact address;
         // everyone else gets the minimal public shape.
         const data = canManage
-          ? toListingResponse(listing, {
-              includeModerationNotes: true,
-              includePrivateAddress: true,
-            })
+          ? toListingManagementResponse(listing)
           : toPublicListingResponse(listing);
         // Phase A1: the management shape (a private preview, moderation
         // notes, a private stay's address) must never sit in a shared cache.
@@ -109,13 +107,24 @@ export function createListingController(
           moderationStatus,
           status,
           lifecycleFilter,
+          categoryId,
+          partnerId,
+          sort,
           cursor,
           limit,
         } = req.validated.query;
         const { rows, meta } = await listingService.listListingsAdmin(
           req.principal,
-          { keyword, moderationStatus, status, lifecycleFilter },
-          { cursor, limit },
+          {
+            keyword,
+            moderationStatus,
+            status,
+            lifecycleFilter,
+            categoryId,
+            partnerId,
+            languageCode: readRequestLocale(req),
+          },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,
@@ -137,7 +146,7 @@ export function createListingController(
         );
         res.status(200).json({
           success: true,
-          data: toListingAdminDetailResponse(listing),
+          data: toListingManagementResponse(listing),
           meta: null,
           error: null,
         });
@@ -169,12 +178,13 @@ export function createListingController(
     async updateModerationStatus(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const { status, notes } = req.validated.body;
+        const { status, notes, seenUpdatedAt } = req.validated.body;
         const listing = await listingService.updateModerationStatus(
           req.principal,
           id,
           status,
           notes,
+          { seenUpdatedAt },
         );
         res.status(200).json({
           success: true,

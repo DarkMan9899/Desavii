@@ -23,9 +23,11 @@ import {
   scopeActive,
   softDeleteAssignment,
 } from '../../../infrastructure/database/softDelete.js';
+import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
 import { scopePubliclyVisibleListing } from './listingVisibilitySql.js';
 import {
   decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 import { ListingRepository as ListingRepositoryPort } from '../../../core/interfaces/ListingRepository.js';
@@ -76,7 +78,7 @@ const FROM_LISTINGS_JOINED = `
 const ADMIN_SELECT_COLUMNS = `
   ${LISTING_SELECT_COLUMNS},
   p.display_name AS partner_display_name,
-  (SELECT title FROM listing_translations WHERE listing_id = l.id ORDER BY language_id ASC LIMIT 1) AS title
+  ${listingTitleIn('l.id')} AS title
 `;
 const ADMIN_FROM_JOINED = `
   ${FROM_LISTINGS_JOINED}
@@ -966,7 +968,11 @@ export class MySqlListingRepository extends ListingRepositoryPort {
     moderationStatus,
     status,
     lifecycleFilter,
+    categoryId,
+    partnerId,
+    languageCode = null,
     cursor = null,
+    sort,
     limit = 20,
   } = {}) {
     const conditions = [scopeActive('l')];
@@ -975,7 +981,8 @@ export class MySqlListingRepository extends ListingRepositoryPort {
     if (keyword) {
       conditions.push(
         `(p.display_name LIKE ?
-          OR (SELECT title FROM listing_translations WHERE listing_id = l.id ORDER BY language_id ASC LIMIT 1) LIKE ?)`,
+          OR EXISTS (SELECT 1 FROM listing_translations search_lt
+                     WHERE search_lt.listing_id = l.id AND search_lt.title LIKE ?))`,
       );
       const pattern = `%${keyword}%`;
       params.push(pattern, pattern);
@@ -987,6 +994,17 @@ export class MySqlListingRepository extends ListingRepositoryPort {
     if (status) {
       conditions.push('ls.code = ?');
       params.push(status);
+    }
+    if (categoryId) {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM listing_category_listing filter_lcl
+                 WHERE filter_lcl.listing_id = l.id AND filter_lcl.category_id = ?)`,
+      );
+      params.push(categoryId);
+    }
+    if (partnerId) {
+      conditions.push('l.partner_id = ?');
+      params.push(partnerId);
     }
     if (lifecycleFilter === 'ACTIVE') {
       conditions.push(
@@ -1008,18 +1026,18 @@ export class MySqlListingRepository extends ListingRepositoryPort {
       conditions.push(`ls.code = 'UNPUBLISHED' AND l.frozen_at IS NOT NULL`);
     }
 
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('l.id < ?');
-      params.push(decoded.id);
+    const keyset = idKeyset('l.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await this.#pool.query(
       `SELECT ${ADMIN_SELECT_COLUMNS} ${ADMIN_FROM_JOINED}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY l.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
-      [...params, limit + 1],
+      [languageCode, ...params, limit + 1],
     );
 
     const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({

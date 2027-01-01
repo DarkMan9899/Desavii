@@ -1,6 +1,6 @@
 // Popover — Phase 10. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/elevation' as elevation;
@@ -21,7 +21,7 @@
   max-width: calc(100vw - #{spacing.$space-4});
   translate: var(--popover-shift-x, 0) 0;
   padding: spacing.$space-2;
-  background-color: colors.$color-white;
+  background-color: theme.color(surface-raised);
   border-radius: radius.$radius-lg;
 
   @include elevation.elevation-2;

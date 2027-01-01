@@ -21,6 +21,7 @@ import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import {
   loadDevVendorCompany,
+  createFixtureBooking,
   createPublishedListing,
   openListingConversation,
 } from '../helpers/messagingRelationships.js';
@@ -131,6 +132,50 @@ describe('Conversations', () => {
     expect(vendorSideConversation.participants).toEqual([
       expect.objectContaining({ user_id: customerUserId }),
     ]);
+  });
+
+  test('names the company and the booking a conversation is about', async () => {
+    const pool = getMysqlPool();
+    const [[partner]] = await pool.query(
+      'SELECT display_name FROM partners WHERE id = ?',
+      [company.partnerId],
+    );
+    const expectedCompany = {
+      id: company.partnerId,
+      name: partner.display_name,
+    };
+    const aboutListing = await customerAsksVendor();
+    expect(aboutListing.body.data).toMatchObject({
+      company: expectedCompany,
+      booking_reference: null,
+    });
+
+    const bookingId = await createFixtureBooking(
+      { vendorToken: vendor.accessToken, customerToken: customer.accessToken },
+      company,
+    );
+    const [[booking]] = await pool.query(
+      'SELECT booking_reference FROM bookings WHERE id = ?',
+      [bookingId],
+    );
+    const aboutBooking = await request(app)
+      .post('/api/v1/messaging/conversations')
+      .set('Authorization', `Bearer ${vendor.accessToken}`)
+      .send({
+        participantUserIds: [customerUserId],
+        contextType: 'booking',
+        contextId: bookingId,
+      });
+    expect(aboutBooking.status).toBe(201);
+    const listed = await request(app)
+      .get('/api/v1/messaging/conversations')
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(
+      listed.body.data.find((row) => row.id === aboutBooking.body.data.id),
+    ).toMatchObject({
+      company: expectedCompany,
+      booking_reference: booking.booking_reference,
+    });
   });
 
   test('creating a conversation with a context reuses the existing thread instead of duplicating it', async () => {

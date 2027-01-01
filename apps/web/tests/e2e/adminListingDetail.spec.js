@@ -72,9 +72,11 @@ test.describe('Admin Listing Detail — read-only view', () => {
     // Vertical-specific data: the listing type itself (real backend
     // enum value, resolved to a translated label), distinguishing this
     // Tour from a Hotel/Car Rental/etc. — not a generic placeholder.
-    await expect(page.getByText('Type: Tour')).toBeVisible({
+    const state = page.getByRole('region', { name: 'Status and decision' });
+    await expect(state.getByText('Type', { exact: true })).toBeVisible({
       timeout: 10_000,
     });
+    await expect(state.getByText(/^Tour\b/)).toBeVisible();
 
     // Real media/gallery from the listing's own attached photos.
     await expect(page.getByRole('heading', { name: 'Gallery' })).toBeVisible();
@@ -117,9 +119,10 @@ test.describe('Admin Listing Detail — moderation workflow', () => {
     await expect(page.getByText('Listing returned for changes.')).toBeVisible();
     // In the page header and in the moderation section.
     await expect(page.getByText('Rejected', { exact: true })).toHaveCount(2);
+    // With the decision and in the moderation history.
     await expect(
       page.getByText('Missing required photos.', { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(2);
     // Back with the partner: nothing to decide until it is resubmitted.
     await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 

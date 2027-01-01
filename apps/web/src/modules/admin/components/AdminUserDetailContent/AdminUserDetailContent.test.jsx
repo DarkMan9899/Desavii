@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
@@ -43,7 +44,10 @@ function renderPage() {
 
 describe('AdminUserDetailContent (apps/web/src/modules/admin)', () => {
   beforeEach(() => {
-    useAuth.mockReturnValue({ permissions: ['user.suspend'] });
+    useAuth.mockReturnValue({
+      permissions: ['user.suspend', 'booking.view_all', 'listing.moderate'],
+      user: { id: 99 },
+    });
   });
 
   test('shows a retryable error state', () => {
@@ -96,6 +100,8 @@ describe('AdminUserDetailContent (apps/web/src/modules/admin)', () => {
           booking_reference: 'BK-1',
           status: 'CONFIRMED',
           total_amount: '1000.00',
+          currency: 'AMD',
+          requested_at: '2026-03-01T10:00:00.000Z',
         },
       ],
       isPending: false,
@@ -125,9 +131,53 @@ describe('AdminUserDetailContent (apps/web/src/modules/admin)', () => {
     // a real gap the 2026 Admin redesign fixed (was asserting the raw
     // 'OWNER' string here before).
     expect(screen.getByText('Սեփականատեր')).toBeInTheDocument();
-    // Real "joined/last login" context (2026 redesign) — was never
-    // rendered at all before, despite both being real API fields.
-    expect(screen.getByText(/2026 թ./)).toBeInTheDocument();
+    // When they registered, and when they last signed in.
+    expect(screen.getByText(/15 հնվ/)).toBeInTheDocument();
+    expect(screen.getByText(/03 սեպ/)).toBeInTheDocument();
+    // An amount always names its currency.
+    expect(screen.getByText(/1[\s,.]?000/)).toHaveTextContent('֏');
+  });
+
+  test('a list that failed to load says so instead of looking empty', async () => {
+    const refetch = vi.fn();
+    useAdminUserDetailQuery.mockReturnValue({
+      data: {
+        id: 3,
+        email: 'customer@travelhub.dev',
+        first_name: 'Dev',
+        last_name: 'Customer',
+        status_code: 'BANNED',
+        role_codes: ['MANAGER'],
+        created_at: '2026-02-20T14:00:00.000Z',
+        last_login_at: null,
+      },
+      isPending: false,
+      isError: false,
+    });
+    useAdminUserBookingsQuery.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      refetch,
+    });
+    useAdminUserPartnershipsQuery.mockReturnValue({
+      data: [],
+      isPending: false,
+    });
+    useUpdateUserStatusMutation.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+    renderPage();
+
+    expect(screen.queryByText('Ամրագրումներ դեռ չկան։')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Կրկին փորձել' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    // A banned account can be given back, never "suspended"; its role is in words.
+    expect(screen.getByRole('button', { name: 'Ակտիվացնել' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Կասեցնել' })).toBeNull();
+    expect(screen.getByText('Մենեջեր')).toBeInTheDocument();
+    expect(screen.getByText('Երբեք մուտք չի գործել')).toBeInTheDocument();
   });
 
   test('shows empty states when there is no booking history or partnerships', () => {

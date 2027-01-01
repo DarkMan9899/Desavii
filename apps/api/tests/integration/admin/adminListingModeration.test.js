@@ -355,8 +355,7 @@ describe('PATCH /listings/admin/:id/moderation-status (approve/reject with notes
  *
  * Step M4.1: `GET /listings/:id` now DELIBERATELY also includes
  * `moderation_notes` for the listing's own owner (see
- * `ListingService#canManageListing` / `toListingResponse`'s
- * `includeModerationNotes` option) — that is the whole point of M4.1, not
+ * `ListingService#canManageListing` / `toListingManagementResponse`) — that is the whole point of M4.1, not
  * a regression. This test's own "public" claim previously used the
  * vendor's own token, which conflated "the owner's authorized response"
  * with "the public shape"; it now asserts each separately.
@@ -446,10 +445,20 @@ describe('GET /listings/admin(/:id) exposes lifecycle fields (Step B8)', () => {
     );
     expect(detailRes.body.data.expiry_reminder_sent_at).toBeUndefined();
 
-    const publicRes = await request(app)
+    // The listing's own company plans by them (Phase 2.2).
+    const ownRes = await request(app)
       .get(`/api/v1/listings/${id}`)
       .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(ownRes.status).toBe(200);
+    expect(ownRes.body.data).toMatchObject({
+      publication_period_days: 30,
+      expires_at: expect.any(String),
+    });
+    expect(ownRes.body.data.expiry_reminder_sent_at).toBeUndefined();
+
+    const publicRes = await request(app).get(`/api/v1/listings/${id}`);
     expect(publicRes.status).toBe(200);
+    expect(publicRes.body.data.publication_period_days).toBeUndefined();
     expect(publicRes.body.data.expires_at).toBeUndefined();
     expect(publicRes.body.data.frozen_at).toBeUndefined();
     expect(publicRes.body.data.purge_after).toBeUndefined();

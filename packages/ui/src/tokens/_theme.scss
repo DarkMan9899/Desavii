@@ -1,0 +1,89 @@
+// Theme roles — what a color is used for, on top of the raw palette in
+// `_colors.scss`.
+//
+// `color(text)` compiles to `rgb(var(--ds-text, 23 32 42))`: the palette's
+// own value, unless a page sets the variable. Only the Admin and Partner
+// workspaces do (`apps/web/src/layouts/workspace/workspaceTheme.scss`), so
+// everything else keeps the exact colors it always had. The variables hold
+// bare channels, not a whole color, so a role can be made translucent:
+// `color(accent, 0.12)`.
+//
+// White text on a filled button, badge or tooltip is not a role: it stays
+// `$color-white` in every theme.
+
+@use 'sass:color';
+@use 'sass:map';
+@use 'sass:math';
+@use 'colors';
+
+$roles: (
+  'canvas': colors.$color-gray-100,
+  'surface': colors.$color-white,
+  'surface-raised': colors.$color-white,
+  'surface-muted': colors.$color-gray-100,
+  'surface-strong': colors.$color-gray-200,
+  'surface-inverse': colors.$color-navy,
+  'border': colors.$color-gray-200,
+  'border-strong': colors.$color-gray-400,
+  'control-border': colors.$color-gray-200,
+  'text': colors.$color-gray-900,
+  'text-muted': colors.$color-gray-600,
+  'text-subtle': colors.$color-gray-400,
+  'heading': colors.$color-navy,
+  'accent': colors.$color-royal-blue,
+  // The main series of a chart: less bright than text in a dark theme.
+  'chart': colors.$color-royal-blue,
+  'premium': colors.$color-gold,
+  'premium-strong': colors.$color-gold-strong,
+  'success': colors.$color-success,
+  'success-strong': colors.$color-success-strong,
+  'warning': colors.$color-warning,
+  'warning-strong': colors.$color-warning-strong,
+  'danger': colors.$color-danger,
+  'danger-strong': colors.$color-danger-strong,
+);
+
+@function _channel($value, $name) {
+  @return math.round(color.channel($value, $name, $space: rgb));
+}
+
+/// The three channels of a palette color, as a theme variable holds them.
+@function channels($value) {
+  @return _channel($value, 'red') _channel($value, 'green')
+    _channel($value, 'blue');
+}
+
+/// The color of a role, optionally translucent.
+@function color($role, $alpha: null) {
+  @if not map.has-key($roles, $role) {
+    @error "Unknown color role `#{$role}`. Use one of: #{map.keys($roles)}.";
+  }
+
+  $value: var(--ds-#{$role}, #{channels(map.get($roles, $role))});
+
+  @if $alpha {
+    @return rgb(#{$value} / #{$alpha});
+  }
+
+  @return rgb(#{$value});
+}
+
+/// Gives roles other values, for the element this is included in and
+/// everything inside it.
+@mixin roles($values) {
+  @each $role, $value in $values {
+    @if not map.has-key($roles, $role) {
+      @error "Unknown color role `#{$role}`. Use one of: #{map.keys($roles)}.";
+    }
+
+    --ds-#{$role}: #{channels($value)};
+  }
+}
+
+/// The palette's own values again, inside a page that changed them: for a
+/// part that stays the same in every theme, such as a public listing card.
+@mixin default-roles() {
+  @each $role in map.keys($roles) {
+    --ds-#{$role}: initial;
+  }
+}

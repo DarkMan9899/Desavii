@@ -1,7 +1,7 @@
 import { describe, test, expect } from '@jest/globals';
 import {
   toPublicListingResponse,
-  toListingResponse,
+  toListingManagementResponse,
 } from '../../../../src/modules/listings/dto/listingDto.js';
 
 function listing(overrides = {}) {
@@ -166,14 +166,27 @@ describe('toPublicListingResponse — the public Listing Detail', () => {
   });
 
   test('the management shape still carries what partners and admins need', () => {
-    const managed = toListingResponse(listing(), {
-      includeModerationNotes: true,
-      includePrivateAddress: true,
-    });
+    const managed = toListingManagementResponse(
+      listing({ expiresAt: '2026-04-01T00:00:00.000Z' }),
+    );
     expect(managed).toMatchObject({
       partner_id: 5,
       moderation_status: 'APPROVED',
       moderation_notes: 'internal note',
+      publication_period_days: null,
+      expires_at: '2026-04-01T00:00:00.000Z',
+      frozen_at: null,
+      purge_after: null,
+      renewed_at: null,
     });
+  });
+
+  test('a visitor is never told when a publication ends', () => {
+    const visible = toPublicListingResponse(
+      listing({ expiresAt: '2026-04-01T00:00:00.000Z' }),
+    );
+    ['publication_period_days', 'expires_at', 'purge_after'].forEach((field) =>
+      expect(visible).not.toHaveProperty(field),
+    );
   });
 });

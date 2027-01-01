@@ -1,0 +1,49 @@
+// EmployeeLayout — tokens only, consumed from @desavii/ui.
+
+@use 'sass:color';
+@use 'tokens' as tokens;
+
+@function warm($base, $share) {
+  @return color.mix(tokens.$color-gold, $base, $share);
+}
+
+// The Employee menu is a light surface with a trace of the brand's gold,
+// which also marks the open section. The menu itself is the shared one: it
+// reads the same color roles, which have other values inside this column.
+.menu {
+  @include tokens.roles(
+    (
+      'surface': warm(tokens.$color-white, 7%),
+      'surface-muted': warm(tokens.$color-white, 17%),
+      'border': warm(tokens.$color-white, 32%),
+      'text': tokens.$color-ink,
+      'text-muted': color.mix(tokens.$color-ink, tokens.$color-white, 74%),
+    )
+  );
+
+  a[aria-current='page'],
+  a[aria-current='page']:hover {
+    background-color: warm(tokens.$color-white, 28%);
+    color: tokens.$color-ink;
+    box-shadow: inset 3px 0 0 tokens.$color-gold-strong;
+  }
+}
+
+:global(:root[data-workspace-theme='dark']) .menu {
+  @include tokens.roles(
+    (
+      'surface': warm(tokens.$color-ink, 7%),
+      'surface-muted': warm(tokens.$color-ink, 16%),
+      'border': warm(tokens.$color-ink, 24%),
+      'text': tokens.$color-white,
+      'text-muted': color.mix(tokens.$color-white, tokens.$color-ink, 74%),
+    )
+  );
+
+  a[aria-current='page'],
+  a[aria-current='page']:hover {
+    background-color: warm(tokens.$color-ink, 26%);
+    color: tokens.$color-white;
+    box-shadow: inset 3px 0 0 tokens.$color-gold;
+  }
+}

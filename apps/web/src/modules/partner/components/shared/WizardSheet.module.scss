@@ -1,0 +1,14 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+// The wizard brings its own space above and below.
+.sheet {
+  padding: 0 tokens.$space-4;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-lg;
+  background: tokens.color(surface);
+
+  @include respond.respond(tablet) {
+    padding: 0 tokens.$space-6;
+  }
+}

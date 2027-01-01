@@ -12,13 +12,13 @@
 .loginLink {
   font-size: 0.875rem;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   text-decoration: none;
   white-space: nowrap;
   @include focus.focus-ring;
 
   &:hover {
-    color: tokens.$color-royal-blue;
+    color: tokens.color(accent);
   }
 }
 
@@ -42,7 +42,7 @@
 .sectionLabel {
   padding: tokens.$space-2 tokens.$space-3 tokens.$space-1;
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -58,18 +58,18 @@
   border-radius: tokens.$radius-sm;
   font-size: 0.875rem;
   font-weight: 500;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
   @include focus.focus-ring;
 
   &:hover {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 
   &[aria-current] {
-    color: tokens.$color-royal-blue;
+    color: tokens.color(accent);
     font-weight: 600;
   }
 }

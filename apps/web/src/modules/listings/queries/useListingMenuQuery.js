@@ -9,8 +9,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getListingMenu } from '../../../api/listings.js';
 import listingKeys from '../constants/queryKeys.js';
 
-export function useListingMenuQuery(listingId, locale) {
-  return useQuery({
+export function listingMenuQuery(listingId, locale) {
+  return {
     queryKey: listingKeys.menu(listingId, locale),
     queryFn: async () => {
       const { data } = await getListingMenu(listingId, { locale });
@@ -18,7 +18,11 @@ export function useListingMenuQuery(listingId, locale) {
     },
     enabled: Boolean(listingId),
     staleTime: 60 * 1000,
-  });
+  };
+}
+
+export function useListingMenuQuery(listingId, locale) {
+  return useQuery(listingMenuQuery(listingId, locale));
 }
 
 export default useListingMenuQuery;

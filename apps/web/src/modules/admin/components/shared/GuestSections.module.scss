@@ -1,0 +1,15 @@
+@use 'tokens' as tokens;
+
+// Sections of the public listing page keep their own headings; here those
+// are headings inside a page, the size of a panel's title.
+.sections {
+  display: grid;
+  gap: tokens.$space-6;
+
+  h2,
+  h3 {
+    margin: 0 0 tokens.$space-2;
+    font-size: tokens.$font-size-body-large;
+    line-height: tokens.$line-height-body-large;
+  }
+}

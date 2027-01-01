@@ -17,7 +17,7 @@ import Overlay from '../internal/Overlay.jsx';
 import Button from '../../primitives/Button/Button.jsx';
 import styles from './Drawer.module.scss';
 
-const ANCHORS = ['auto', 'right', 'bottom'];
+const ANCHORS = ['auto', 'left', 'right', 'bottom'];
 
 function CloseIcon() {
   return (

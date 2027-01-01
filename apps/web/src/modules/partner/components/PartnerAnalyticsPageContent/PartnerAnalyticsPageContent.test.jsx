@@ -1,213 +1,167 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import renderPartnerPage, {
+  address,
+  COMPANY_ID,
+} from '../../../../../tests/renderPartnerPage.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
+import * as analyticsApi from '../../../partnerAnalytics/api/partnerAnalytics.js';
 import PartnerAnalyticsPageContent from './PartnerAnalyticsPageContent.jsx';
-import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
-import { usePartnerCapability } from '../../../availability/index.js';
-import {
-  usePartnerAnalyticsOverviewQuery,
-  usePartnerAnalyticsListingsQuery,
-  usePartnerAnalyticsPromotionsQuery,
-  useAnalyticsRangeParam,
-} from '../../../partnerAnalytics/index.js';
 
-vi.mock('../../../../contexts/PartnerContext.jsx', () => ({
-  usePartnerContext: vi.fn(),
-}));
+vi.mock('../../../partnerAnalytics/api/partnerAnalytics.js');
 
-vi.mock('../../../availability/index.js', async () => {
-  const actual = await vi.importActual('../../../availability/index.js');
-  return { ...actual, usePartnerCapability: vi.fn() };
-});
-
-vi.mock('../../../partnerAnalytics/index.js', async () => {
-  const actual = await vi.importActual('../../../partnerAnalytics/index.js');
-  return {
-    ...actual,
-    usePartnerAnalyticsOverviewQuery: vi.fn(),
-    usePartnerAnalyticsListingsQuery: vi.fn(),
-    usePartnerAnalyticsPromotionsQuery: vi.fn(),
-    useAnalyticsRangeParam: vi.fn(),
-  };
-});
-
-const OVERVIEW_FIXTURE = {
-  partner_id: 7,
-  range_days: 30,
+const texts = hy.partner.analytics;
+const OVERVIEW = {
   from_day: '2026-08-01',
   to_day: '2026-08-30',
-  timezone: 'Asia/Yerevan',
   listing_impressions: 500,
   listing_views: 200,
-  // Deliberately different from any sum of `daily[].daily_unique_visitors`
-  // below (2 + 3 = 5) — brief §14: the headline must read this exact
-  // field, never a client-side sum of the daily series.
-  exact_unique_visitors: 42,
+  // Not the sum of the daily visitors (2 + 3): one person came twice.
+  exact_unique_visitors: 4,
   net_saves: 8,
-  favorite_adds: 10,
-  favorite_removes: 2,
   contact_clicks: 6,
-  booking_starts: 20,
   booking_requests: 15,
   confirmed_bookings: 5,
   view_to_request_conversion: 0.075,
-  search_impressions: 300,
-  search_clicks: 60,
   search_ctr: 0.2,
   promotion_impressions: 100,
   promotion_clicks: 10,
-  promotion_ctr: 0.1,
+  promotion_ctr: null,
   company_profile_views: 40,
   company_listing_clicks: 12,
   daily: [
-    { day: '2026-08-29', impressions: 10, views: 5, daily_unique_visitors: 2 },
-    { day: '2026-08-30', impressions: 12, views: 6, daily_unique_visitors: 3 },
+    {
+      day: '2026-08-29',
+      impressions: 10,
+      views: 5,
+      daily_unique_visitors: 2,
+      booking_requests: 1,
+    },
+    {
+      day: '2026-08-30',
+      impressions: 12,
+      views: 6,
+      daily_unique_visitors: 3,
+      booking_requests: 0,
+    },
   ],
 };
+const ROW = {
+  listing_id: 12,
+  title: 'Ararat Hotel',
+  views: 120,
+  exact_unique_visitors: 80,
+  impressions: 300,
+  booking_requests: 9,
+  search_ctr: 0.25,
+  promotion_clicks: 0,
+  net_saves: 3,
+};
 
-function renderPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+const open = (search = '') =>
+  renderPartnerPage(<PartnerAnalyticsPageContent />, {
+    path: '/analytics',
+    url: `/analytics${search}`,
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/hy/partner/analytics']}>
-        <Routes>
-          <Route
-            path="/:locale/partner/analytics"
-            element={<PartnerAnalyticsPageContent />}
-          />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
+const figure = async (label) =>
+  (await screen.findByText(label, { selector: 'li span' })).closest('li');
 
-describe('PartnerAnalyticsPageContent (apps/web/src/modules/partner) — brief §5/§14/§15/§22', () => {
+describe('PartnerAnalyticsPageContent', () => {
   beforeEach(() => {
-    usePartnerContext.mockReturnValue({ activePartnerId: 7 });
-    useAnalyticsRangeParam.mockReturnValue([30, vi.fn()]);
-    usePartnerAnalyticsListingsQuery.mockReturnValue({
-      data: { pages: [{ results: [] }] },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-      fetchNextPage: vi.fn(),
-      hasNextPage: false,
-      isFetchingNextPage: false,
+    vi.resetAllMocks();
+    analyticsApi.getPartnerAnalyticsOverview.mockResolvedValue({
+      data: OVERVIEW,
     });
-    usePartnerAnalyticsPromotionsQuery.mockReturnValue({
-      data: { pages: [{ results: [] }] },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-      fetchNextPage: vi.fn(),
-      hasNextPage: false,
-      isFetchingNextPage: false,
+    analyticsApi.listPartnerAnalyticsListings.mockResolvedValue({
+      data: [ROW],
+      meta: {},
     });
   });
 
-  test('a role without VIEW_ANALYTICS sees a restricted state and never fires the overview/listings/promotions queries', () => {
-    usePartnerCapability.mockReturnValue(false);
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: true,
-      isError: false,
-      data: undefined,
-    });
-    renderPage();
+  test('asks for totals and listings together, and shows the totals first', async () => {
+    let answer;
+    analyticsApi.getPartnerAnalyticsOverview.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ data: OVERVIEW });
+      }),
+    );
+    open();
+    await waitFor(() =>
+      expect(analyticsApi.listPartnerAnalyticsListings).toHaveBeenCalled(),
+    );
+    expect(await screen.findByText('Ararat Hotel')).not.toBeVisible();
+    answer();
+    await waitFor(() => expect(screen.getByText('Ararat Hotel')).toBeVisible());
+  });
 
+  test('shows the visitors the server counted, never a sum of the days', async () => {
+    open();
+    expect(await figure(texts.kpi.uniqueVisitors)).toHaveTextContent('4');
+  });
+
+  test('says that saves are counted now, not over the period', async () => {
+    open();
+    expect(await figure(texts.kpi.currentSaves)).toHaveTextContent(
+      texts.savesNow,
+    );
+  });
+
+  test('writes rates as percentages, and none where nothing was shown', async () => {
+    open();
+    expect(await figure(texts.kpi.viewToRequestConversion)).toHaveTextContent(
+      '7,5%',
+    );
     expect(
-      screen.getByText('Դուք չունեք մուտք Վերլուծություն բաժին'),
-    ).toBeInTheDocument();
-    expect(usePartnerAnalyticsOverviewQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ partnerId: null }),
-    );
-    expect(usePartnerAnalyticsListingsQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ partnerId: null }),
-    );
-    expect(usePartnerAnalyticsPromotionsQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ partnerId: null }),
-    );
+      screen.getByText(texts.searchAndPromotion.promotionCtr).closest('li'),
+    ).toHaveTextContent('—');
   });
 
-  test('renders the exact_unique_visitors field verbatim as the headline, never a sum of the daily series', () => {
-    usePartnerCapability.mockReturnValue(true);
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: false,
-      isError: false,
-      data: OVERVIEW_FIXTURE,
-      refetch: vi.fn(),
+  test('covers the days of its address, and keeps the ones chosen there', async () => {
+    const user = userEvent.setup();
+    open('?range=7');
+    await figure(texts.kpi.views);
+    expect(analyticsApi.getPartnerAnalyticsOverview).toHaveBeenLastCalledWith({
+      partnerId: COMPANY_ID,
+      range: 7,
     });
-    renderPage();
 
-    // The daily points sum to 2 + 3 = 5 — the StatCard's accessible name
-    // must read the overview's own `exact_unique_visitors` field (42),
-    // never that client-side sum.
-    expect(screen.getByLabelText('Եզակի այցելուներ: 42')).toBeInTheDocument();
-  });
-
-  test('labels current saves as a live snapshot, not a range total', () => {
-    usePartnerCapability.mockReturnValue(true);
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: false,
-      isError: false,
-      data: OVERVIEW_FIXTURE,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(
-      screen.getByText(
-        'Ընթացիկ պահպանումները ընթացիկ ընդհանուր թիվ են՝ դրանք կապված չեն ընտրված ժամանակահատվածի հետ։',
+    await user.click(
+      screen.getByRole('button', {
+        name: texts.rangeOption.replace('{{count}}', '90'),
+      }),
+    );
+    await waitFor(() =>
+      expect(analyticsApi.getPartnerAnalyticsOverview).toHaveBeenLastCalledWith(
+        { partnerId: COMPANY_ID, range: 90 },
       ),
-    ).toBeInTheDocument();
-  });
-
-  test('formats ratio fields as a percentage with at most 2 decimals, never a raw 0..1 fraction', () => {
-    usePartnerCapability.mockReturnValue(true);
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: false,
-      isError: false,
-      data: OVERVIEW_FIXTURE,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(screen.getByText('20%')).toBeInTheDocument(); // search_ctr
-    expect(screen.getByText('10%')).toBeInTheDocument(); // promotion_ctr
-    // Armenian ('hy') Intl formatting uses a comma decimal separator.
-    expect(screen.getByText('7,5%')).toBeInTheDocument(); // view_to_request_conversion
-    expect(screen.queryByText('0.2')).not.toBeInTheDocument();
-  });
-
-  test('never renders a fabricated previous-period delta (brief §22: A5 has no comparison data)', () => {
-    usePartnerCapability.mockReturnValue(true);
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: false,
-      isError: false,
-      data: OVERVIEW_FIXTURE,
-      refetch: vi.fn(),
-    });
-    renderPage();
-
-    expect(screen.queryByText(/vs previous/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^[+-]\d+%$/)).not.toBeInTheDocument();
-  });
-
-  test('an overview load failure renders a retryable error state, never a raw stack trace', () => {
-    usePartnerCapability.mockReturnValue(true);
-    const refetch = vi.fn();
-    usePartnerAnalyticsOverviewQuery.mockReturnValue({
-      isPending: false,
-      isError: true,
-      data: undefined,
-      refetch,
-    });
-    renderPage();
-
+    );
     expect(
-      screen.getByText('Չհաջողվեց բեռնել ձեր վերլուծությունը։'),
-    ).toBeInTheDocument();
+      analyticsApi.listPartnerAnalyticsListings.mock.lastCall[0],
+    ).toMatchObject({ partnerId: COMPANY_ID, range: 90 });
+    expect(address()).toBe('/hy/partner/analytics?range=90');
+  });
+
+  test('a listing opens its own analytics over the same days', async () => {
+    open('?range=7');
+    const row = within((await screen.findByText('Ararat Hotel')).closest('tr'));
+    expect(row.getByRole('link')).toHaveAttribute(
+      'href',
+      '/hy/partner/analytics/listings/12?range=7',
+    );
+    expect(row.getByText('25%')).toBeInTheDocument();
+  });
+
+  test('figures that could not be loaded can be asked for again', async () => {
+    analyticsApi.getPartnerAnalyticsOverview.mockRejectedValueOnce({
+      status: 500,
+    });
+    const user = userEvent.setup();
+    open();
+    expect(await screen.findByText(texts.error.title)).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: hy.workspace.common.retry }),
+    );
+    expect(await figure(texts.kpi.views)).toHaveTextContent('200');
   });
 });

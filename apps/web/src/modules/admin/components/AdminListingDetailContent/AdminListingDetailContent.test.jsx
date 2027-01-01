@@ -425,8 +425,8 @@ describe('AdminListingDetailContent (apps/web/src/modules/admin)', () => {
 
     expect(screen.getByText('Կենսացիկլ')).toBeInTheDocument();
     expect(
-      screen.getByText('Հրապարակման ժամկետ: 90 օր', { exact: false }),
-    ).toBeInTheDocument();
+      screen.getByText('Հրապարակման ժամկետ').nextElementSibling,
+    ).toHaveTextContent('90 օր');
     const renewButton = screen.getByRole('button', { name: 'Երկարաձգել' });
     expect(renewButton).toBeInTheDocument();
 

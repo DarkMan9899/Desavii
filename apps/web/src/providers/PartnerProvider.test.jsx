@@ -75,6 +75,44 @@ describe('PartnerProvider (apps/web/src/providers)', () => {
     expect(screen.getByTestId('active-name')).toHaveTextContent('');
   });
 
+  test('each workspace holds only the companies of its own roles', async () => {
+    useAuth.mockReturnValue({
+      user: { id: 41 },
+      partnerships: [
+        { partner_id: 1, display_name: 'Alpha', role: 'OWNER' },
+        { partner_id: 2, display_name: 'Beta', role: 'BOOKING_MANAGER' },
+        { partner_id: 3, display_name: 'Gamma', role: 'EDITOR' },
+      ],
+    });
+    const names = () =>
+      screen.getAllByRole('button').map((button) => button.textContent);
+    const partner = render(
+      <PartnerProvider>
+        <Consumer />
+      </PartnerProvider>,
+    );
+    expect(names()).toEqual(['Alpha']);
+    partner.unmount();
+
+    render(
+      <PartnerProvider workspace="employee">
+        <Consumer />
+      </PartnerProvider>,
+    );
+    expect(names()).toEqual(['Beta', 'Gamma']);
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Gamma' }));
+    // Remembered apart from the choice in the Partner Workspace.
+    expect(
+      window.localStorage.getItem('desavii:activeCompany:v1:employee:41'),
+    ).toBe('3');
+    expect(
+      window.localStorage.getItem('desavii:activeCompany:v1:partner:41'),
+    ).toBeNull();
+    window.localStorage.clear();
+  });
+
   describe('multi-company context (Phase 1.5)', () => {
     const ALPHA = {
       partner_id: 1,

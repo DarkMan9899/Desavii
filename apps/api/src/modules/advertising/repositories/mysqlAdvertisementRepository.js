@@ -24,7 +24,7 @@ import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
 import { toDateString } from '../../../infrastructure/database/dateFormat.js';
 import {
-  decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 
@@ -54,6 +54,10 @@ const ADVERTISEMENT_FROM = `
   JOIN advertisement_statuses ads ON ads.id = ad.status_id
   JOIN currencies cur ON cur.id = ad.currency_id
 `;
+
+/** What a person calls the promoted listing and its company. */
+const LISTING_TITLE = `(SELECT lt.title FROM listing_translations lt
+    WHERE lt.listing_id = ad.listing_id ORDER BY lt.language_id ASC LIMIT 1)`;
 
 function toDomain(row) {
   if (!row) return null;
@@ -266,10 +270,13 @@ export class MySqlAdvertisementRepository {
     );
   }
 
-  /** Admin management list — cursor-paginated, optionally filtered. */
+  /**
+   * Admin management list — cursor-paginated, optionally filtered, each
+   * row with the names of its listing and company. `keyword` looks in both.
+   */
   async listForAdmin(
-    { listingId, placementCode, statusCode } = {},
-    { cursor = null, limit = 20 } = {},
+    { listingId, placementCode, statusCode, keyword } = {},
+    { cursor = null, sort, limit = 20 } = {},
   ) {
     const conditions = ['ad.deleted_at IS NULL'];
     const params = [];
@@ -285,23 +292,38 @@ export class MySqlAdvertisementRepository {
       conditions.push('ads.code = ?');
       params.push(statusCode);
     }
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('ad.id < ?');
-      params.push(decoded.id);
+    if (keyword) {
+      conditions.push(`(p.display_name LIKE ? OR ${LISTING_TITLE} LIKE ?)`);
+      const pattern = `%${keyword}%`;
+      params.push(pattern, pattern);
+    }
+    const keyset = idKeyset('ad.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await this.#pool.query(
-      `SELECT ${ADVERTISEMENT_SELECT} ${ADVERTISEMENT_FROM}
+      `SELECT ${ADVERTISEMENT_SELECT}, ${LISTING_TITLE} AS listing_title,
+              p.display_name AS partner_display_name
+       ${ADVERTISEMENT_FROM}
+       LEFT JOIN partners p ON p.id = ad.partner_id
        WHERE ${conditions.join(' AND ')}
-       ORDER BY ad.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
       [...params, limit + 1],
     );
     const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({
       id: row.id,
     }));
-    return { rows: pageRows.map(toDomain), meta };
+    return {
+      rows: pageRows.map((row) => ({
+        ...toDomain(row),
+        listingTitle: row.listing_title,
+        partnerDisplayName: row.partner_display_name,
+      })),
+      meta,
+    };
   }
 
   /**

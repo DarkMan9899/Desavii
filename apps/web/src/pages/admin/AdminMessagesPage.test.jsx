@@ -27,10 +27,12 @@ function renderPage() {
 }
 
 describe('AdminMessagesPage (apps/web/src/pages/admin)', () => {
-  test('renders the shared messaging page with a real Home/Dashboard/Messages breadcrumb trail', () => {
+  test('renders the shared messaging page with the Dashboard/Messages breadcrumb trail', () => {
     renderPage();
 
     expect(screen.getByText(/mock-messaging-page-content/)).toBeInTheDocument();
+    expect(screen.getByText('Վահանակ')).toBeInTheDocument();
     expect(screen.getByText('Հաղորդագրություններ')).toBeInTheDocument();
+    expect(screen.queryByText('Գլխավոր')).not.toBeInTheDocument();
   });
 });

@@ -1,0 +1,63 @@
+@use 'tokens' as tokens;
+
+$marker-size: 0.625rem;
+// Centers the marker on the first line of text.
+$marker-offset: 0.4rem;
+
+.entries {
+  display: grid;
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  position: relative;
+  padding-left: tokens.$space-6;
+
+  &::before {
+    position: absolute;
+    top: $marker-offset;
+    left: 0;
+    width: $marker-size;
+    height: $marker-size;
+    border: 2px solid tokens.color(accent);
+    border-radius: tokens.$radius-full;
+    background: tokens.color(surface);
+    content: '';
+  }
+
+  &:not(:last-child)::after {
+    position: absolute;
+    top: tokens.$space-6;
+    bottom: calc(-1 * #{tokens.$space-3});
+    left: calc(#{$marker-size} / 2 - 0.5px);
+    width: 1px;
+    background: tokens.color(border);
+    content: '';
+  }
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  font-weight: 600;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 tokens.$space-3;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.note {
+  margin: tokens.$space-2 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

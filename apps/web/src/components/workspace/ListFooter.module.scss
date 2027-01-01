@@ -1,0 +1,23 @@
+@use 'tokens' as tokens;
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-3;
+  min-height: tokens.$space-12;
+  padding: tokens.$space-2 tokens.$space-4;
+  border-top: 1px solid tokens.color(border);
+}
+
+.count {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.color(text-muted);
+}
+
+.alert {
+  padding: tokens.$space-4;
+}

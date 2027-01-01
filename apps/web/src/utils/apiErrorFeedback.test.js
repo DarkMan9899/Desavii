@@ -454,6 +454,14 @@ describe('getApiErrorSummary', () => {
         apiError({ status: 409, code: 'SECTION_HAS_ITEMS' }),
       ),
     ).toBe('Перед удалением раздела удалите все его блюда.');
+    expect(
+      getApiErrorSummary(
+        t,
+        apiError({ status: 409, code: 'INVALID_BOOKING_TRANSITION' }),
+      ),
+    ).toBe(
+      'This booking has already been changed. Refresh the page to see its current status.',
+    );
   });
 
   test('an untranslated or malformed code falls back to the kind summary', () => {

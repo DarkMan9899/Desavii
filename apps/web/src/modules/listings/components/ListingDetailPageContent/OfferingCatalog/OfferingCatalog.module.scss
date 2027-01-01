@@ -15,14 +15,14 @@
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .note {
   margin: 0;
   font-size: tokens.$font-size-micro;
   line-height: tokens.$line-height-micro;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // Section links: one scrollable row, never a page-wide horizontal scroll.
@@ -45,20 +45,20 @@
   align-items: center;
   min-height: tokens.$button-height-sm;
   padding: 0 tokens.$space-3;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-full;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
   text-decoration: none;
   white-space: nowrap;
   transition: border-color tokens.$motion-micro tokens.$ease-out;
 
   &:hover {
-    border-color: tokens.$color-royal-blue;
+    border-color: tokens.color(accent);
   }
 
   &:focus-visible {
-    outline: 2px solid tokens.$color-royal-blue;
+    outline: 2px solid tokens.color(accent);
     outline-offset: 2px;
   }
 }
@@ -78,7 +78,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   // The strong gold keeps small text at 4.5:1 on white (WCAG AA).
-  color: tokens.$color-gold-strong;
+  color: tokens.color(premium-strong);
 }
 
 .itemList {
@@ -93,7 +93,7 @@
   display: flex;
   gap: tokens.$space-3;
   padding-block: tokens.$space-4;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
 
   &:first-child {
     padding-block-start: 0;
@@ -106,7 +106,7 @@
 
 .itemUnavailable .itemTitle,
 .itemUnavailable .itemPrice {
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .itemImage {
@@ -116,7 +116,7 @@
   aspect-ratio: 4 / 3;
   border-radius: tokens.$radius-md;
   object-fit: cover;
-  background: tokens.$color-gray-100;
+  background: tokens.color(surface-muted);
 
   @media (min-width: tokens.$breakpoint-tablet) {
     width: tokens.$space-24;
@@ -148,7 +148,7 @@
       order: 1;
       flex: 1;
       min-width: tokens.$space-4;
-      border-bottom: 1px dotted tokens.$color-gray-400;
+      border-bottom: 1px dotted tokens.color(border-strong);
       transform: translateY(-0.25em);
     }
   }
@@ -156,7 +156,7 @@
 
 .itemTitle {
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 
@@ -164,14 +164,14 @@
   order: 2;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .itemDescription {
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   overflow-wrap: anywhere;
 }
 
@@ -194,18 +194,18 @@
 }
 
 .tag {
-  color: tokens.$color-gray-900;
-  background: tokens.$color-gray-100;
+  color: tokens.color(text);
+  background: tokens.color(surface-muted);
 }
 
 .tagMuted {
-  color: tokens.$color-gray-900;
-  background: tokens.$color-gray-200;
+  color: tokens.color(text);
+  background: tokens.color(border);
 }
 
 .tagRequest {
-  color: tokens.$color-navy;
-  border: 1px solid tokens.$color-gray-200;
+  color: tokens.color(heading);
+  border: 1px solid tokens.color(border);
 }
 
 .toggle {
@@ -216,14 +216,14 @@
   font: inherit;
   font-size: tokens.$font-size-small;
   font-weight: 600;
-  color: tokens.$color-royal-blue;
+  color: tokens.color(accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;
   background: none;
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid tokens.$color-royal-blue;
+    outline: 2px solid tokens.color(accent);
     outline-offset: 2px;
   }
 }

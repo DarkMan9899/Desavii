@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import ManagerProvider from './ManagerProvider.jsx';
 import { useManagerContext } from '../contexts/ManagerContext.jsx';
+import { usePartnerContext } from '../contexts/PartnerContext.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useMyManagedCompaniesQuery } from '../modules/managers/index.js';
 import { emitAccessRevalidated } from '../api/authEvents.js';
@@ -41,14 +42,32 @@ function Consumer() {
   );
 }
 
+function CompanyPage() {
+  const { activePartner, activePartnerId, partnerships, setActivePartnerId } =
+    usePartnerContext();
+  return (
+    <>
+      <p data-testid="company">{`${activePartnerId}:${activePartner?.role}`}</p>
+      <p data-testid="roles">{partnerships.map(({ role }) => role).join()}</p>
+      <button
+        type="button"
+        onClick={() => setActivePartnerId(SOUTH.partner_id)}
+      >
+        {SOUTH.display_name}
+      </button>
+    </>
+  );
+}
+
 // Same nesting as the app: ManagerProvider sits under QueryClientProvider
 // (Phase 1.7 drops cached data when an assignment ends).
-function renderProvider(queryClient = new QueryClient()) {
+function renderProvider(
+  queryClient = new QueryClient(),
+  children = <Consumer />,
+) {
   return render(
     <QueryClientProvider client={queryClient}>
-      <ManagerProvider>
-        <Consumer />
-      </ManagerProvider>
+      <ManagerProvider>{children}</ManagerProvider>
     </QueryClientProvider>,
   );
 }
@@ -81,6 +100,23 @@ describe('ManagerProvider (apps/web/src/providers)', () => {
 
     renderProvider();
     expect(screen.getByTestId('active-name')).toHaveTextContent('South Tours');
+  });
+
+  // Phase 2.3: the company pages of both workspaces read one context.
+  test('company pages act as the Manager of the selected assigned company, whatever the person is elsewhere', async () => {
+    useAuth.mockReturnValue({
+      user: { id: 51 },
+      partnerships: [{ partner_id: 99, role: 'OWNER' }],
+    });
+    useMyManagedCompaniesQuery.mockReturnValue(companiesQuery([NORTH, SOUTH]));
+    renderProvider(undefined, <CompanyPage />);
+    expect(screen.getByTestId('company')).toHaveTextContent('11:MANAGER');
+    expect(screen.getByTestId('roles')).toHaveTextContent('MANAGER,MANAGER');
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'South Tours' }));
+    expect(screen.getByTestId('company')).toHaveTextContent('12:MANAGER');
   });
 
   test('an ended assignment is not restored', () => {

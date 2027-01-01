@@ -26,6 +26,7 @@ import { MySqlNotificationRepository } from '../../../src/modules/notifications/
 import { EmailOutboxService } from '../../../src/modules/notifications/services/emailOutboxService.js';
 import { NotificationDeliveryService } from '../../../src/modules/notifications/services/notificationDeliveryService.js';
 import { ageBookingRequest } from '../helpers/ageBookingRequest.js';
+import { endAssignmentsOfCompany } from '../helpers/companyRecords.js';
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { rememberHoldQuotes, quotedItem } from '../helpers/holdQuotes.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
@@ -236,6 +237,9 @@ beforeAll(async () => {
     "SELECT id FROM partners WHERE slug = 'yerevan-boutique-hospitality'",
   );
   partnerId = partnerRow.id;
+  // These tests are about the owner and the guest; what a Manager is told is
+  // in managerBookingNotifications.test.js.
+  await endAssignmentsOfCompany(partnerId);
   const [[language]] = await pool.query(
     "SELECT id FROM languages WHERE code = 'en'",
   );

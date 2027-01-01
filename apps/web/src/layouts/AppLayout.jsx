@@ -26,9 +26,15 @@ import styles from './AppLayout.module.scss';
 export default function AppLayout({
   header = undefined,
   footer = undefined,
+  sidebar = undefined,
   children,
 }) {
   const { t } = useTranslation();
+  const main = (
+    <main id="main-content" className={styles.main} tabIndex={-1}>
+      {children}
+    </main>
+  );
 
   return (
     <div className={styles.appLayout}>
@@ -36,9 +42,14 @@ export default function AppLayout({
         {t('a11y.skipToContent')}
       </a>
       {header}
-      <main id="main-content" className={styles.main} tabIndex={-1}>
-        {children}
-      </main>
+      {sidebar !== undefined ? (
+        <div className={styles.columns}>
+          {sidebar}
+          {main}
+        </div>
+      ) : (
+        main
+      )}
       {footer}
     </div>
   );
@@ -47,5 +58,10 @@ export default function AppLayout({
 AppLayout.propTypes = {
   header: PropTypes.node,
   footer: PropTypes.node,
+  // A column beside the page, before `<main>`: the skip link passes it.
+  // `null` where there is no room for it now: the page then keeps its place
+  // in the tree, and with it whatever the person has typed, when a phone is
+  // turned or a window resized.
+  sidebar: PropTypes.node,
   children: PropTypes.node.isRequired,
 };

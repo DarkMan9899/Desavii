@@ -3,11 +3,11 @@
 // reimplementing focus styling, guaranteeing consistent, accessible focus
 // treatment platform-wide.
 
-@use '../tokens/colors' as colors;
+@use '../tokens/theme' as theme;
 
 @mixin focus-ring {
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 }

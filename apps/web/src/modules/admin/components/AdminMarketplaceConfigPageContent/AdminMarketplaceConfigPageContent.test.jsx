@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -158,5 +158,115 @@ describe('AdminMarketplaceConfigPageContent (apps/web/src/modules/admin)', () =>
       expect(adminApi.deleteCategory).toHaveBeenCalledWith(1),
     );
     expect(await screen.findByText('Կատեգորիան ջնջվել է։')).toBeInTheDocument();
+  });
+
+  async function openTab(user, name) {
+    await screen.findByText('Hotels');
+    await user.click(screen.getByRole('tab', { name }));
+  }
+
+  test('asks only for what the open tab shows', async () => {
+    renderPage();
+    await screen.findByText('Hotels');
+    expect(adminApi.getCategories).toHaveBeenCalledTimes(1);
+    expect(adminApi.getCities).not.toHaveBeenCalled();
+    expect(adminApi.getAmenities).not.toHaveBeenCalled();
+  });
+
+  test('missing and malformed fields are explained and nothing is sent', async () => {
+    renderPage();
+    await screen.findByText('Hotels');
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: 'Ավելացնել կատեգորիա' }),
+    );
+    await user.type(screen.getByLabelText(/^Slug/), 'City Tours');
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    expect(screen.getByLabelText(/^Անուն/)).toBeInvalid();
+    expect(screen.getByLabelText(/^Slug/)).toBeInvalid();
+    expect(adminApi.createCategory).not.toHaveBeenCalled();
+  });
+
+  test('a taken slug keeps the dialog open and says so', async () => {
+    adminApi.createCategory.mockRejectedValue({ status: 409 });
+    renderPage();
+    await screen.findByText('Hotels');
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: 'Ավելացնել կատեգորիա' }),
+    );
+    await user.type(screen.getByLabelText(/^Անուն/), 'Hotels');
+    await user.type(screen.getByLabelText(/^Slug/), 'hotels');
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    expect(
+      await screen.findByText('Նույն անունով կամ կոդով գրառում արդեն կա։'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Անուն/)).toHaveValue('Hotels');
+  });
+
+  test('a category cannot become its own parent', async () => {
+    renderPage();
+    await screen.findByText('Hotels');
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole('button', { name: 'Խմբագրել' })[0]);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('option', { name: 'Tours' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Hotels' })).toBeNull();
+  });
+
+  test('deleting a record still in use explains why it stays', async () => {
+    adminApi.deleteCategory.mockRejectedValue({ status: 422 });
+    renderPage();
+    await screen.findByText('Hotels');
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole('button', { name: 'Ջնջել' })[0]);
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Ջնջել',
+      }),
+    );
+    expect(await screen.findByText(/դեռ օգտագործվում է/)).toBeInTheDocument();
+  });
+
+  test('a city names its region and sends coordinates as numbers', async () => {
+    adminApi.getRegions.mockResolvedValue({
+      data: [{ id: 4, name: 'Tavush', country_id: 1 }],
+    });
+    adminApi.getCities.mockResolvedValue({
+      data: [
+        {
+          id: 9,
+          name: 'Dilijan',
+          slug: 'dilijan',
+          region_id: 4,
+          latitude: '40.74',
+          longitude: null,
+        },
+      ],
+    });
+    adminApi.updateCity.mockResolvedValue({});
+    renderPage();
+    const user = userEvent.setup();
+    await openTab(user, 'Քաղաքներ');
+    expect(await screen.findByText('Tavush')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Խմբագրել' }));
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    await waitFor(() =>
+      expect(adminApi.updateCity).toHaveBeenCalledWith(9, {
+        name: 'Dilijan',
+        slug: 'dilijan',
+        regionId: 4,
+        latitude: 40.74,
+        longitude: null,
+      }),
+    );
+  });
+
+  test('without marketplace.configure everything is read-only', async () => {
+    useAuth.mockReturnValue({ permissions: [] });
+    renderPage();
+    await screen.findByText('Hotels');
+    expect(screen.queryByRole('button', { name: 'Խմբագրել' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ջնջել' })).toBeNull();
   });
 });

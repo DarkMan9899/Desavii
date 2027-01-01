@@ -1,0 +1,29 @@
+@use 'tokens' as tokens;
+
+.cell {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  min-width: 0;
+}
+
+.cover {
+  flex: 0 0 auto;
+  width: tokens.$space-16;
+  height: tokens.$space-12;
+  border-radius: tokens.$radius-sm;
+  background: tokens.color(surface-muted);
+  object-fit: cover;
+}
+
+.text {
+  display: grid;
+  gap: tokens.$space-1;
+  min-width: 0;
+}
+
+.kind {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}

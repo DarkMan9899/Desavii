@@ -19,11 +19,20 @@
  */
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
+import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
 import {
-  decodeCursor,
+  idKeyset,
+  dateKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
+import { CUSTOMER_BOOKING_GROUPS } from '../../../core/domain/customerBookingGroups.js';
+import { scopePubliclyVisibleListing } from '../../listings/repositories/listingVisibilitySql.js';
+import {
+  BUSINESS_TODAY,
+  fromBusinessDay,
+  throughBusinessDay,
+} from '../../../infrastructure/database/businessDay.js';
 import { toDateString } from '../../../infrastructure/database/dateFormat.js';
 
 /** `TIME` columns round-trip through mysql2 as `HH:MM:SS` strings already — trimmed to `HH:MM` for display, same convention as `mysqlBookableUnitRepository.js`'s identical helper. */
@@ -80,8 +89,8 @@ function toBookingDomain(row) {
     tripDateFrom: row.trip_date_from ? toDateString(row.trip_date_from) : null,
     tripDateTo: row.trip_date_to ? toDateString(row.trip_date_to) : null,
     // Only present when `list()` was called with `includeNames: true`
-    // (the admin-only browsing paths in `BookingService#listBookings`) —
-    // `undefined` on every customer/partner self-service list, matching
+    // (the company's and the admin's lists in `BookingService#listBookings`)
+    // — `undefined` on a customer's own list, matching
     // this file's own established "additive, never a per-row N+1" rule
     // (see `toBookingItemResponse`'s identical reasoning in
     // `bookingDto.js`): one JOIN on the admin path instead of an extra
@@ -89,6 +98,35 @@ function toBookingDomain(row) {
     customerFirstName: row.customer_first_name,
     customerLastName: row.customer_last_name,
     partnerDisplayName: row.partner_display_name,
+    listingTitle: row.listing_title,
+  };
+}
+
+function toListingPreviewDomain(row) {
+  return {
+    listingTypeCode: row.listing_type_code,
+    listingSlug: row.listing_slug,
+    listingCoverUrl: row.listing_cover_url ?? null,
+    listingIsPublic: Boolean(row.listing_is_public),
+  };
+}
+
+/** A row of the customer's own list: the booking, its place and its trip. */
+function toCustomerBookingDomain(row) {
+  return {
+    ...toBookingDomain(row),
+    ...toListingPreviewDomain(row),
+    trip: {
+      start_time: toTimeString(row.trip_start_time),
+      end_time: toTimeString(row.trip_end_time),
+      unit_label: row.trip_unit_label ?? null,
+      bookable_unit_type: row.trip_unit_type ?? null,
+      guest_count: row.trip_guest_count ?? null,
+      quantity: Number(row.trip_quantity ?? 0),
+      item_count: Number(row.trip_item_count ?? 0),
+      has_menu_preorder: Boolean(row.has_menu_preorder),
+      has_extras: Boolean(row.has_extras),
+    },
   };
 }
 
@@ -179,6 +217,81 @@ const BOOKING_FROM = `
   LEFT JOIN currencies dispcur ON dispcur.id = b.display_currency_id
   JOIN payment_statuses ps ON ps.id = b.payment_status_id
 `;
+
+/** The booked place: joined, because every booking keeps its listing row. */
+const LISTING_PREVIEW_SELECT = `
+  l.slug AS listing_slug, ltype.code AS listing_type_code,
+  (l.deleted_at IS NULL AND ${scopePubliclyVisibleListing()}) AS listing_is_public,
+  (SELECT cover.url FROM media cover
+     WHERE cover.mediable_type = 'listing' AND cover.mediable_id = l.id
+       AND cover.is_cover = 1 AND cover.deleted_at IS NULL
+     ORDER BY cover.id LIMIT 1) AS listing_cover_url
+`;
+const LISTING_PREVIEW_JOIN = `
+  JOIN listings l ON l.id = b.listing_id
+  JOIN listing_types ltype ON ltype.id = l.listing_type_id
+  JOIN listing_statuses ls ON ls.id = l.status_id
+`;
+
+/**
+ * The booked days, hours, places and people of one booking. `LATERAL`
+ * reads the items of the customer's bookings only, not of the whole table.
+ * With several items, `trip_unit_label` names the first.
+ */
+const TRIP_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT MIN(bi.date_from) AS date_from, MAX(bi.date_to) AS date_to,
+           MIN(bi.start_time) AS start_time, MAX(bi.end_time) AS end_time,
+           SUM(bi.guest_count) AS guest_count, SUM(bi.quantity) AS quantity,
+           COUNT(*) AS item_count, MIN(bi.id) AS first_item_id
+    FROM booking_items bi WHERE bi.booking_id = b.id
+  ) trip ON TRUE
+  LEFT JOIN booking_items first_item ON first_item.id = trip.first_item_id
+  LEFT JOIN bookable_units bu ON bu.id = first_item.bookable_unit_id
+  LEFT JOIN bookable_unit_types but ON but.id = bu.bookable_unit_type_id
+`;
+
+/** Is the last booked day over, by the marketplace's own calendar? */
+const TRIP_IS_OVER = `trip.date_to < ${BUSINESS_TODAY}`;
+
+/** `customerBookingGroups.js` in SQL. */
+const GROUP_CONDITIONS = Object.freeze({
+  [CUSTOMER_BOOKING_GROUPS.REQUESTS]: "bs.code IN ('DRAFT', 'PENDING_VENDOR')",
+  [CUSTOMER_BOOKING_GROUPS.UPCOMING]: `(bs.code = 'CONFIRMED' AND NOT (${TRIP_IS_OVER}))`,
+  [CUSTOMER_BOOKING_GROUPS.PAST]: `(bs.code IN ('COMPLETED', 'NO_SHOW') OR (bs.code = 'CONFIRMED' AND ${TRIP_IS_OVER}))`,
+  [CUSTOMER_BOOKING_GROUPS.CLOSED]:
+    "bs.code IN ('REJECTED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_VENDOR', 'EXPIRED')",
+});
+
+const CUSTOMER_NAME = "CONCAT(cu.first_name, ' ', cu.last_name)";
+
+/** What finds a booking in the list of the whole platform. */
+const PLATFORM_KEYWORD_FIELDS = Object.freeze([
+  'b.booking_reference',
+  'cu.email',
+  CUSTOMER_NAME,
+  'p.display_name',
+]);
+
+/** JSON text compares byte by byte; a search ignores case like the columns do. */
+const guestContactField = (name) =>
+  `CONVERT(JSON_UNQUOTE(JSON_EXTRACT(b.guest_contact_snapshot, '$.${name}')) USING utf8mb4)
+     COLLATE utf8mb4_unicode_ci`;
+
+/**
+ * What finds a booking in one company's list: only what the company sees on
+ * the booking itself. The contact is the one the guest left for it, never
+ * the account's own address.
+ */
+const COMPANY_KEYWORD_FIELDS = Object.freeze([
+  'b.booking_reference',
+  CUSTOMER_NAME,
+  guestContactField('fullName'),
+  guestContactField('email'),
+  guestContactField('phone'),
+  `(SELECT GROUP_CONCAT(kw_lt.title) FROM listing_translations kw_lt
+      WHERE kw_lt.listing_id = b.listing_id)`,
+]);
 
 export class MySqlBookingRepository {
   #pool;
@@ -290,6 +403,30 @@ export class MySqlBookingRepository {
     return toBookingDomain(rows[0]);
   }
 
+  /**
+   * What the people who handle a booking recognize it by: the customer,
+   * the company and the listing.
+   */
+  async findRecordNames(id, { languageCode }, connection = this.#pool) {
+    const [rows] = await connection.query(
+      `SELECT cu.first_name AS customer_first_name, cu.last_name AS customer_last_name,
+              p.display_name AS partner_display_name,
+              ${listingTitleIn('b.listing_id')} AS listing_title
+       FROM bookings b
+       LEFT JOIN users cu ON cu.id = b.customer_user_id
+       LEFT JOIN partners p ON p.id = b.partner_id
+       WHERE b.id = ?`,
+      [languageCode, id],
+    );
+    const [row] = rows;
+    return {
+      customerFirstName: row?.customer_first_name ?? null,
+      customerLastName: row?.customer_last_name ?? null,
+      partnerDisplayName: row?.partner_display_name ?? null,
+      listingTitle: row?.listing_title ?? null,
+    };
+  }
+
   /** Row-locks the booking for a status transition — must run inside a transaction (no pool default: `FOR UPDATE` outside a transaction is meaningless). */
   async lockById(id, connection) {
     const [rows] = await connection.query(
@@ -381,7 +518,7 @@ export class MySqlBookingRepository {
   /** Owner/admin/customer visibility is the Service's job — this is a plain filtered list. */
   async list(
     filters = {},
-    { cursor = null, limit = 20 } = {},
+    { cursor = null, sort, limit = 20 } = {},
     connection = this.#pool,
   ) {
     const conditions = ['b.deleted_at IS NULL'];
@@ -409,24 +546,26 @@ export class MySqlBookingRepository {
       params.push(filters.refundStatus);
     }
     // Sprint D-2 (Partner Calendar source-aware UX): narrows to bookings
-    // with at least one `booking_items` row for this unit whose stay
-    // overlaps [dateFrom, dateTo] — an EXISTS subquery rather than a JOIN
-    // so a booking with several matching items still yields exactly one
-    // row, same "don't fan out the outer row set" convention as the
-    // `trip` subquery below.
-    if (filters.unitId !== undefined) {
-      const itemConditions = [
-        'bi.booking_id = b.id',
-        'bi.bookable_unit_id = ?',
-      ];
-      const itemParams = [filters.unitId];
-      if (filters.dateFrom !== undefined) {
-        itemConditions.push('bi.date_to >= ?');
-        itemParams.push(filters.dateFrom);
+    // with at least one `booking_items` row (for this unit, when one is
+    // named) whose stay overlaps [dateFrom, dateTo] — an EXISTS subquery
+    // rather than a JOIN so a booking with several matching items still
+    // yields exactly one row, same "don't fan out the outer row set"
+    // convention as the `trip` subquery below.
+    const { unitId, dateFrom, dateTo } = filters;
+    if ([unitId, dateFrom, dateTo].some((value) => value !== undefined)) {
+      const itemConditions = ['bi.booking_id = b.id'];
+      const itemParams = [];
+      if (unitId !== undefined) {
+        itemConditions.push('bi.bookable_unit_id = ?');
+        itemParams.push(unitId);
       }
-      if (filters.dateTo !== undefined) {
+      if (dateFrom !== undefined) {
+        itemConditions.push('bi.date_to >= ?');
+        itemParams.push(dateFrom);
+      }
+      if (dateTo !== undefined) {
         itemConditions.push('bi.date_from <= ?');
-        itemParams.push(filters.dateTo);
+        itemParams.push(dateTo);
       }
       conditions.push(
         `EXISTS (SELECT 1 FROM booking_items bi WHERE ${itemConditions.join(' AND ')})`,
@@ -434,15 +573,40 @@ export class MySqlBookingRepository {
       params.push(...itemParams);
     }
 
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('b.id < ?');
-      params.push(decoded.id);
+    if (filters.listingId !== undefined) {
+      conditions.push('b.listing_id = ?');
+      params.push(filters.listingId);
+    }
+
+    // `keyword` needs the joined names, so it only comes with `includeNames`.
+    if (filters.keyword !== undefined) {
+      const fields =
+        filters.partnerId === undefined
+          ? PLATFORM_KEYWORD_FIELDS
+          : COMPANY_KEYWORD_FIELDS;
+      conditions.push(
+        `(${fields.map((field) => `${field} LIKE ?`).join(' OR ')})`,
+      );
+      params.push(...fields.map(() => `%${filters.keyword}%`));
+    }
+    if (filters.createdFrom !== undefined) {
+      conditions.push(fromBusinessDay('b.created_at'));
+      params.push(filters.createdFrom);
+    }
+    if (filters.createdTo !== undefined) {
+      conditions.push(throughBusinessDay('b.created_at'));
+      params.push(filters.createdTo);
+    }
+
+    const keyset = idKeyset('b.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await connection.query(
       `SELECT ${BOOKING_SELECT}, trip.date_from AS trip_date_from, trip.date_to AS trip_date_to
-       ${includeNames ? ', cu.first_name AS customer_first_name, cu.last_name AS customer_last_name, p.display_name AS partner_display_name' : ''}
+       ${includeNames ? `, cu.first_name AS customer_first_name, cu.last_name AS customer_last_name, p.display_name AS partner_display_name, ${listingTitleIn('b.listing_id')} AS listing_title` : ''}
        ${BOOKING_FROM}
        LEFT JOIN (
          SELECT booking_id, MIN(date_from) AS date_from, MAX(date_to) AS date_to
@@ -451,15 +615,95 @@ export class MySqlBookingRepository {
        ) trip ON trip.booking_id = b.id
        ${includeNames ? 'LEFT JOIN users cu ON cu.id = b.customer_user_id LEFT JOIN partners p ON p.id = b.partner_id' : ''}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY b.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
-      [...params, limit + 1],
+      [
+        ...(includeNames ? [filters.languageCode ?? null] : []),
+        ...params,
+        limit + 1,
+      ],
     );
 
     const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({
       id: row.id,
     }));
     return { rows: pageRows.map(toBookingDomain), meta };
+  }
+
+  /** The booked place of one booking, as its customer's list shows it. */
+  async findListingPreview(id, connection = this.#pool) {
+    const [[row]] = await connection.query(
+      `SELECT ${LISTING_PREVIEW_SELECT}
+       FROM bookings b ${LISTING_PREVIEW_JOIN}
+       WHERE b.id = ?`,
+      [id],
+    );
+    return row ? toListingPreviewDomain(row) : {};
+  }
+
+  /**
+   * A customer's own bookings, each once, with the booked place in the
+   * asked language and the days of the trip.
+   */
+  async listForCustomer(
+    customerUserId,
+    { group, statusCode, refundStatus, languageCode = null },
+    { cursor = null, sort, limit = 20 } = {},
+    connection = this.#pool,
+  ) {
+    const conditions = ['b.deleted_at IS NULL', 'b.customer_user_id = ?'];
+    const params = [customerUserId];
+    if (group !== undefined) conditions.push(GROUP_CONDITIONS[group]);
+    if (statusCode !== undefined) {
+      conditions.push('bs.code = ?');
+      params.push(statusCode);
+    }
+    if (refundStatus !== undefined) {
+      conditions.push('b.refund_status = ?');
+      params.push(refundStatus);
+    }
+
+    const byTripDate = sort === 'soonest';
+    const keyset = byTripDate
+      ? dateKeyset('trip.date_from', 'b.id', { cursor })
+      : idKeyset('b.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
+    }
+
+    const [rows] = await connection.query(
+      `SELECT ${BOOKING_SELECT}, ${BOOKING_CATEGORY_SLUG_SELECT}, ${LISTING_PREVIEW_SELECT},
+              p.display_name AS partner_display_name,
+              ${listingTitleIn('b.listing_id')} AS listing_title,
+              trip.date_from AS trip_date_from, trip.date_to AS trip_date_to,
+              trip.start_time AS trip_start_time, trip.end_time AS trip_end_time,
+              trip.guest_count AS trip_guest_count, trip.quantity AS trip_quantity,
+              trip.item_count AS trip_item_count,
+              COALESCE(first_item.unit_label_snapshot, bu.unit_label) AS trip_unit_label,
+              but.code AS trip_unit_type,
+              EXISTS (SELECT 1 FROM booking_item_menu_selections ms
+                        JOIN booking_items mi ON mi.id = ms.booking_item_id
+                        WHERE mi.booking_id = b.id) AS has_menu_preorder,
+              EXISTS (SELECT 1 FROM booking_item_catalog_selections cs
+                        JOIN booking_items ci ON ci.id = cs.booking_item_id
+                        WHERE ci.booking_id = b.id) AS has_extras
+       ${BOOKING_FROM}
+       ${LISTING_PREVIEW_JOIN}
+       ${TRIP_JOIN}
+       LEFT JOIN partners p ON p.id = b.partner_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ${keyset.orderBy}
+       LIMIT ?`,
+      [languageCode, ...params, limit + 1],
+    );
+
+    const page = buildPageMeta(rows, limit, (row) =>
+      byTripDate
+        ? { id: row.id, date: toDateString(row.trip_date_from) }
+        : { id: row.id },
+    );
+    return { ...page, rows: page.rows.map(toCustomerBookingDomain) };
   }
 
   // --- booking_items ---

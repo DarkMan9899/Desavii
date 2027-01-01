@@ -1,0 +1,36 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+.company {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  min-width: 0;
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-1 tokens.$space-2;
+  min-width: 0;
+}
+
+.name {
+  min-height: tokens.$space-6;
+  padding: 0;
+  border: 0;
+  border-radius: tokens.$radius-sm;
+  background: none;
+  color: tokens.color(accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: break-word;
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

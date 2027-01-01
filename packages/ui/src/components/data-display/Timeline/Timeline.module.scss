@@ -1,6 +1,7 @@
 // Timeline — Listing detail itinerary. Tokens only.
 
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/typography' as typography;
 @use '../../../functions' as fn;
@@ -38,7 +39,7 @@
   flex: 1;
   width: 2px;
   min-height: spacing.$space-8;
-  background-color: colors.$color-gray-200;
+  background-color: theme.color(surface-strong);
 }
 
 .content {
@@ -49,18 +50,18 @@
   margin: 0 0 spacing.$space-1;
   font-size: fn.rem(typography.$font-size-body);
   font-weight: 600;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .duration {
   margin: 0 0 spacing.$space-1;
   font-size: fn.rem(typography.$font-size-small);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .description {
   margin: 0;
   font-size: fn.rem(typography.$font-size-body);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   line-height: 1.6;
 }

@@ -1,686 +1,451 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import ToastProvider from '../../../../providers/ToastProvider.jsx';
-import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
+import renderPartnerPage, {
+  address,
+  MEMBER_ID,
+} from '../../../../../tests/renderPartnerPage.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
+import * as bookingsApi from '../../../../api/bookings.js';
+import * as messagingApi from '../../../../api/messaging.js';
 import PartnerBookingDetailContent from './PartnerBookingDetailContent.jsx';
-import {
-  useBookingQuery,
-  useConfirmBookingMutation,
-  useRejectBookingMutation,
-  useCancelBookingMutation,
-  useCompleteBookingMutation,
-  useMarkNoShowMutation,
-} from '../../../bookings/index.js';
-import { useCreateConversationMutation } from '../../../messaging/index.js';
 
-vi.mock('../../../bookings/index.js', async () => {
-  const actual = await vi.importActual('../../../bookings/index.js');
-  return {
-    ...actual,
-    useBookingQuery: vi.fn(),
-    useConfirmBookingMutation: vi.fn(),
-    useRejectBookingMutation: vi.fn(),
-    useCancelBookingMutation: vi.fn(),
-    useCompleteBookingMutation: vi.fn(),
-    useMarkNoShowMutation: vi.fn(),
-  };
-});
-vi.mock('../../../messaging/index.js', () => ({
-  useCreateConversationMutation: vi.fn(),
-}));
+vi.mock('../../../../api/bookings.js');
+vi.mock('../../../../api/messaging.js');
+// The amounts of a payment are the payments module's own tests.
 vi.mock('../../../payments/index.js', () => ({
-  BookingPaymentSection: () => null,
+  // eslint-disable-next-line react/jsx-no-literals -- test stub
+  BookingPaymentSection: () => <p>booking-payments</p>,
 }));
 
-const BASE_BOOKING = {
+const texts = hy.partner.bookings;
+const facts = hy.bookings.detail;
+const CUSTOMER_ID = 55;
+const ITEM = {
+  id: 1,
+  date_from: '2026-08-01',
+  date_to: '2026-08-03',
+  quantity: 1,
+  unit_price_amount: '85000.00',
+  guests: [],
+};
+const REQUEST = {
   id: 7,
+  partner_id: 3,
   booking_reference: 'BK-20260101-ABCDEF23',
+  booking_type: 'HOTEL_ROOM_BOOKING',
   status: 'PENDING_VENDOR',
+  listing_id: 12,
+  listing_title: 'Ararat Hotel',
   currency: 'AMD',
   total_amount: '85000.00',
   customer_notes: null,
   cancellation_reason: null,
-  customer_user_id: 55,
+  customer_user_id: CUSTOMER_ID,
   requested_at: '2026-07-01T10:00:00.000Z',
-  confirmed_at: null,
-  rejected_at: null,
-  cancelled_at: null,
-  completed_at: null,
   guest_contact_snapshot: {
     fullName: 'Ana Smith',
     email: 'ana@example.com',
     phone: '+37411000000',
   },
-  items: [
-    {
-      id: 1,
-      date_from: '2026-08-01',
-      date_to: '2026-08-03',
-      quantity: 1,
-      unit_price_amount: '85000.00',
-      guests: [],
-    },
-  ],
+  items: [ITEM],
 };
+const ALL_ACTIONS = ['confirm', 'reject', 'complete', 'noShow', 'cancel'];
+const actionLabel = (name) => texts.detail[`${name}Action`];
 
-function renderPage() {
-  return render(
-    <MemoryRouter initialEntries={['/hy/partner/bookings/7']}>
-      <ToastProvider>
-        <ConfirmProvider>
-          <Routes>
-            <Route
-              path="/:locale/partner/bookings/:id"
-              element={<PartnerBookingDetailContent />}
-            />
-            <Route
-              path="/:locale/partner/messages/:conversationId"
-              element={<div>Conversation thread page</div>}
-            />
-          </Routes>
-        </ConfirmProvider>
-      </ToastProvider>
-    </MemoryRouter>,
-  );
+function open(booking = {}, item = {}, role = 'OWNER', workspace = undefined) {
+  bookingsApi.getBooking.mockResolvedValue({
+    data: { ...REQUEST, ...booking, items: [{ ...ITEM, ...item }] },
+  });
+  renderPartnerPage(<PartnerBookingDetailContent />, {
+    path: '/bookings/:id',
+    url: '/bookings/7',
+    role,
+    workspace,
+  });
+  return screen.findByRole('heading', { name: /BK-20260101-ABCDEF23/ });
 }
 
-describe('PartnerBookingDetailContent (apps/web/src/modules/partner)', () => {
-  let confirmMutateAsync;
-  let rejectMutateAsync;
-  let cancelMutateAsync;
-  let completeMutateAsync;
-  let noShowMutateAsync;
+/** The value the page gives next to a label, or null when it has none. */
+const fact = (label) =>
+  screen.queryByText(label, { selector: 'dt' })?.nextSibling.textContent ??
+  null;
 
+const panel = (title) =>
+  within(screen.getByRole('heading', { name: title }).closest('section'));
+
+describe('PartnerBookingDetailContent', () => {
   beforeEach(() => {
-    confirmMutateAsync = vi.fn().mockResolvedValue({});
-    rejectMutateAsync = vi.fn().mockResolvedValue({});
-    cancelMutateAsync = vi.fn().mockResolvedValue({});
-    completeMutateAsync = vi.fn().mockResolvedValue({});
-    noShowMutateAsync = vi.fn().mockResolvedValue({});
-    useConfirmBookingMutation.mockReturnValue({
-      mutateAsync: confirmMutateAsync,
-      isPending: false,
-    });
-    useRejectBookingMutation.mockReturnValue({
-      mutateAsync: rejectMutateAsync,
-      isPending: false,
-    });
-    useCancelBookingMutation.mockReturnValue({
-      mutateAsync: cancelMutateAsync,
-      isPending: false,
-    });
-    useCompleteBookingMutation.mockReturnValue({
-      mutateAsync: completeMutateAsync,
-      isPending: false,
-    });
-    useMarkNoShowMutation.mockReturnValue({
-      mutateAsync: noShowMutateAsync,
-      isPending: false,
-    });
-    useCreateConversationMutation.mockReturnValue({
-      mutateAsync: vi.fn().mockResolvedValue({ data: { id: 99 } }),
-      isPending: false,
-    });
+    vi.resetAllMocks();
+    bookingsApi.getBookingHistory.mockResolvedValue({ data: [] });
   });
 
-  test('shows Confirm and Reject for PENDING_VENDOR, hides Cancel', () => {
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.getByRole('button', { name: 'Հաստատել ամրագրումը' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Մերժել ամրագրումը' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Չեղարկել ամրագրումը' }),
-    ).not.toBeInTheDocument();
+  test('the booking replaces the loading page instead of pushing it down', async () => {
+    const isOpen = open();
+    const loading = await screen.findByRole('heading', { level: 1 });
+    await isOpen;
+
+    expect(loading).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
-  // Step L6.2H2B: the Partner sees the party size the customer booked for,
-  // and that the reservation is free (no charge to collect online).
-  test('Step L6.2H2B: a restaurant reservation shows its party size and that it is free', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        booking_type: 'RESTAURANT_RESERVATION',
-        total_amount: '0.00',
-        items: [
-          { ...BASE_BOOKING.items[0], start_time: '19:00', guest_count: 6 },
-        ],
+  describe('what can be done', () => {
+    test.each([
+      ['PENDING_VENDOR', ['confirm', 'reject']],
+      ['CONFIRMED', ['complete', 'noShow', 'cancel']],
+      ['REJECTED', []],
+      ['CANCELLED_BY_CUSTOMER', []],
+      ['CANCELLED_BY_VENDOR', []],
+      ['COMPLETED', []],
+      ['NO_SHOW', []],
+      ['EXPIRED', []],
+    ])('a %s booking offers %j', async (status, offered) => {
+      await open({ status });
+      ALL_ACTIONS.forEach((name) =>
+        expect(
+          Boolean(screen.queryByRole('button', { name: actionLabel(name) })),
+        ).toBe(offered.includes(name)),
+      );
+    });
+
+    test.each(['MANAGER', 'BOOKING_MANAGER', 'EDITOR', 'ANALYTICS_VIEWER'])(
+      'a %s answers requests like the owner',
+      async (role) => {
+        await open({}, {}, role);
+        expect(
+          screen.getByRole('button', { name: actionLabel('confirm') }),
+        ).toBeInTheDocument();
       },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(screen.getByText(/Հյուրերի քանակ: 6/)).toBeInTheDocument();
-    expect(
-      screen.getByText('Անվճար ամրագրում՝ վճարումը ռեստորանում'),
-    ).toBeInTheDocument();
-  });
-
-  // Step L6.2H3B: the Partner sees the booked travelers (the quantity).
-  test('Step L6.2H3B: a tour departure shows its travelers instead of a quantity', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        booking_type: 'TOUR_BOOKING',
-        listing_category_slug: 'tours',
-        items: [
-          {
-            ...BASE_BOOKING.items[0],
-            bookable_unit_type: 'TOUR_DEPARTURE',
-            quantity: 3,
-          },
-        ],
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(screen.getByText(/Ճանապարհորդներ: 3/)).toBeInTheDocument();
-    expect(screen.queryByText(/Քանակ: 3/)).not.toBeInTheDocument();
-  });
-
-  test('shows Cancel, Complete, and No-show for CONFIRMED, hides Confirm/Reject', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'CONFIRMED',
-        confirmed_at: '2026-07-02T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.getByRole('button', { name: 'Չեղարկել ամրագրումը' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Նշել ավարտված' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Նշել չներկայացած' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Հաստատել ամրագրումը' }),
-    ).not.toBeInTheDocument();
-  });
-
-  test('hides every action for a terminal status', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'COMPLETED',
-        completed_at: '2026-08-04T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.queryByRole('button', { name: 'Հաստատել ամրագրումը' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Մերժել ամրագրումը' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Չեղարկել ամրագրումը' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Նշել ավարտված' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Նշել չներկայացած' }),
-    ).not.toBeInTheDocument();
-  });
-
-  test('hides Complete and No-show for PENDING_VENDOR', () => {
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.queryByRole('button', { name: 'Նշել ավարտված' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Նշել չներկայացած' }),
-    ).not.toBeInTheDocument();
-  });
-
-  test('completing calls the mutation and shows a success toast', async () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'CONFIRMED',
-        confirmed_at: '2026-07-02T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole('button', { name: 'Նշել ավարտված' }));
-    await user.click(
-      screen.getByRole('button', { name: 'Այո, նշել ավարտված' }),
     );
-    await waitFor(() => expect(completeMutateAsync).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText('Ամրագրումը նշվել է ավարտված։'),
-    ).toBeInTheDocument();
-  });
 
-  test('marking no-show requires confirmation, then calls the mutation and shows a success toast', async () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'CONFIRMED',
-        confirmed_at: '2026-07-02T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+    test('a role the company does not know can only read', async () => {
+      await open({}, {}, 'UNKNOWN');
+      expect(
+        screen.queryByRole('button', { name: actionLabel('confirm') }),
+      ).not.toBeInTheDocument();
     });
-    const user = userEvent.setup();
-    renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Նշել չներկայացած' }));
-    expect(noShowMutateAsync).not.toHaveBeenCalled();
+    test('a request is confirmed at once', async () => {
+      bookingsApi.confirmBooking.mockResolvedValue({ data: {} });
+      const user = userEvent.setup();
+      await open();
+      await user.click(
+        screen.getByRole('button', { name: actionLabel('confirm') }),
+      );
+      expect(
+        await screen.findByText(texts.detail.confirmSuccess),
+      ).toBeInTheDocument();
+      expect(bookingsApi.confirmBooking).toHaveBeenCalledExactlyOnceWith(7);
+    });
 
-    await user.click(
-      screen.getByRole('button', { name: 'Այո, նշել չներկայացած' }),
+    test.each([
+      ['complete', 'CONFIRMED', 'completeBooking'],
+      ['noShow', 'CONFIRMED', 'markBookingNoShow'],
+    ])(
+      '%s happens only after it is confirmed, and is reported',
+      async (name, status, request) => {
+        bookingsApi[request].mockResolvedValue({ data: {} });
+        const user = userEvent.setup();
+        await open({ status });
+
+        await user.click(
+          screen.getByRole('button', { name: actionLabel(name) }),
+        );
+        const dialog = await screen.findByRole('dialog');
+        expect(dialog).toHaveTextContent(texts.detail[`${name}ConfirmTitle`]);
+        expect(bookingsApi[request]).not.toHaveBeenCalled();
+
+        await user.click(
+          within(dialog).getByRole('button', { name: actionLabel(name) }),
+        );
+        expect(
+          await screen.findByText(texts.detail[`${name}Success`]),
+        ).toBeInTheDocument();
+        expect(bookingsApi[request]).toHaveBeenCalledExactlyOnceWith(7);
+      },
     );
-    await waitFor(() => expect(noShowMutateAsync).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText('Ամրագրումը նշվել է որպես չներկայացած։'),
-    ).toBeInTheDocument();
-  });
 
-  test('shows the booked room/unit label when an item carries one (P2.2C)', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        items: [{ ...BASE_BOOKING.items[0], unit_label: 'Deluxe Suite' }],
+    test.each([
+      ['reject', 'PENDING_VENDOR', 'rejectBooking'],
+      ['cancel', 'CONFIRMED', 'cancelBooking'],
+    ])(
+      '%s asks for a reason, which may be left out',
+      async (name, status, request) => {
+        bookingsApi[request].mockResolvedValue({ data: {} });
+        const user = userEvent.setup();
+        await open({ status });
+
+        await user.click(
+          screen.getByRole('button', { name: actionLabel(name) }),
+        );
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(bookingsApi[request]).not.toHaveBeenCalled();
+        await user.type(
+          dialog.getByRole('textbox', { name: texts.reason.label }),
+          ' Closed for repairs ',
+        );
+        await user.click(
+          dialog.getByRole('button', {
+            name: texts.detail[`${name}ConfirmAction`],
+          }),
+        );
+        expect(
+          await screen.findByText(texts.detail[`${name}Success`]),
+        ).toBeInTheDocument();
+        expect(bookingsApi[request]).toHaveBeenCalledExactlyOnceWith(
+          7,
+          'Closed for repairs',
+        );
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        );
       },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(screen.getByText(/Deluxe Suite/)).toBeInTheDocument();
-  });
-
-  // Non-accommodation compatibility (P2.2C): a TOUR/CAR_RENTAL item never
-  // carries a unit_label (no bookable unit involved) — the room-type line
-  // must not render a stray label or a blank "Room / unit type:" row.
-  test('renders no room/unit line for a non-accommodation item with no unit_label (P2.2C)', () => {
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.queryByText(/Սենյակի\/միավորի տեսակ/),
-    ).not.toBeInTheDocument();
-  });
-
-  test('confirming calls the mutation and shows a success toast', async () => {
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Հաստատել ամրագրումը' }),
     );
-    await waitFor(() => expect(confirmMutateAsync).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText('Ամրագրումը հաստատվել է։'),
-    ).toBeInTheDocument();
+
+    test('a refused rejection keeps the dialog and what was written', async () => {
+      bookingsApi.rejectBooking.mockRejectedValue(new Error('refused'));
+      const user = userEvent.setup();
+      await open();
+      await user.click(
+        screen.getByRole('button', { name: actionLabel('reject') }),
+      );
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.type(dialog.getByRole('textbox'), 'Full');
+      await user.click(
+        dialog.getByRole('button', { name: texts.detail.rejectConfirmAction }),
+      );
+      expect(await dialog.findByRole('alert')).toBeInTheDocument();
+      expect(dialog.getByRole('textbox')).toHaveValue('Full');
+      expect(
+        screen.queryByText(texts.detail.rejectSuccess),
+      ).not.toBeInTheDocument();
+    });
   });
 
-  test('rejecting requires confirmation, then calls the mutation and shows a success toast', async () => {
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+  describe('where it stands', () => {
+    test('an employee reads the listing, and nothing about payments', async () => {
+      await open({}, {}, 'BOOKING_MANAGER', 'employee');
+      expect(
+        screen.getByRole('link', { name: 'Ararat Hotel' }),
+      ).toHaveAttribute('href', '/hy/employee/listings/12');
+      expect(screen.queryByText('booking-payments')).not.toBeInTheDocument();
     });
-    const user = userEvent.setup();
-    renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Մերժել ամրագրումը' }));
-    expect(rejectMutateAsync).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Այո, մերժել' }));
-    await waitFor(() => expect(rejectMutateAsync).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText('Ամրագրումը մերժվել է։'),
-    ).toBeInTheDocument();
-  });
-
-  test('cancelling requires confirmation, then calls the mutation and shows a success toast', async () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'CONFIRMED',
-        confirmed_at: '2026-07-02T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+    test("the company's owner sees the payments", async () => {
+      await open();
+      expect(screen.getByText('booking-payments')).toBeInTheDocument();
     });
-    const user = userEvent.setup();
-    renderPage();
 
-    await user.click(
-      screen.getByRole('button', { name: 'Չեղարկել ամրագրումը' }),
-    );
-    expect(cancelMutateAsync).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Այո, չեղարկել' }));
-    await waitFor(() => expect(cancelMutateAsync).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText('Ամրագրումը չեղարկվել է։'),
-    ).toBeInTheDocument();
-  });
-
-  test('renders the timeline from present timestamp fields only', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'CONFIRMED',
-        confirmed_at: '2026-07-02T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+    test('says until when a request can be answered', async () => {
+      const inTwoHours = new Date(Date.now() + 2.5 * 60 * 60 * 1000);
+      await open({ answer_by: inTwoHours.toISOString() });
+      expect(fact(texts.record.answerBy)).toContain(
+        texts.deadline.hoursLeft.replace('{{value}}', '2'),
+      );
     });
-    renderPage();
-    expect(screen.getByText(/Ուղարկվել է հայտ:/)).toBeInTheDocument();
-    expect(screen.getByText(/Հաստատվել է:/)).toBeInTheDocument();
-    expect(screen.queryByText(/Մերժվել է:/)).not.toBeInTheDocument();
-  });
 
-  test('renders a 404 empty state for a genuine not-found error', () => {
-    useBookingQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isError: true,
-      error: { status: 404 },
-      refetch: vi.fn(),
+    test('says nothing about an answer once it was given', async () => {
+      await open({ status: 'CONFIRMED' });
+      expect(fact(texts.record.answerBy)).toBeNull();
     });
-    renderPage();
-    expect(
-      screen.getByRole('heading', { name: 'Էջը չի գտնվել' }),
-    ).toBeInTheDocument();
-  });
 
-  test('renders a retryable error state for a non-404 error', () => {
-    useBookingQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isError: true,
-      error: { status: 500 },
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-  });
-
-  // Unlike the customer-side Message action (gated on the partner's
-  // resolvable owner user id), `customer_user_id` is a NOT NULL column
-  // on every booking — Message customer is always shown, regardless of
-  // status, mirroring Confirm/Reject/Cancel's own always-relevant intent.
-  test('always shows the Message customer action, regardless of booking status', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        status: 'COMPLETED',
-        completed_at: '2026-08-04T10:00:00.000Z',
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    renderPage();
-    expect(
-      screen.getByRole('button', { name: 'Գրել հաճախորդին' }),
-    ).toBeInTheDocument();
-  });
-
-  test('clicking Message customer creates a booking-scoped conversation and navigates to its thread', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({ data: { id: 99 } });
-    useCreateConversationMutation.mockReturnValue({
-      mutateAsync,
-      isPending: false,
-    });
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole('button', { name: 'Գրել հաճախորդին' }));
-    expect(mutateAsync).toHaveBeenCalledWith({
-      participantUserIds: [55],
-      contextType: 'booking',
-      contextId: 7,
-    });
-    expect(
-      await screen.findByText('Conversation thread page'),
-    ).toBeInTheDocument();
-  });
-
-  test('shows an error toast when starting a conversation with the customer fails', async () => {
-    useCreateConversationMutation.mockReturnValue({
-      mutateAsync: vi.fn().mockRejectedValue(new Error('network error')),
-      isPending: false,
-    });
-    useBookingQuery.mockReturnValue({
-      data: BASE_BOOKING,
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(screen.getByRole('button', { name: 'Գրել հաճախորդին' }));
-    expect(
-      await screen.findByText(
-        'Չհաջողվեց սկսել զրույց հաճախորդի հետ։ Խնդրում ենք կրկին փորձել։',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  test('P2.2E: shows the guest count and nights, and the cancellation reason when present', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
+    test('gives the reason of a cancellation', async () => {
+      await open({
         status: 'CANCELLED_BY_VENDOR',
         cancellation_reason: 'Unit under maintenance',
-        items: [
-          {
-            ...BASE_BOOKING.items[0],
-            bookable_unit_type: 'HOTEL_ROOM',
-            date_from: '2026-08-01',
-            date_to: '2026-08-04',
-            guests: [{ id: 1, full_name: 'Ana Smith', document_number: null }],
-          },
+      });
+      expect(fact(texts.record.reason)).toBe('Unit under maintenance');
+    });
+
+    test('a reservation without a price is called free, not zero', async () => {
+      await open({
+        booking_type: 'RESTAURANT_RESERVATION',
+        total_amount: '0.00',
+      });
+      expect(fact(facts.total)).toBe(hy.bookings.freeReservation.label);
+    });
+
+    test.each([
+      ['MANAGER', true],
+      ['BOOKING_MANAGER', false],
+    ])('a %s can open its listing: %s', async (role, canOpen) => {
+      await open({}, {}, role);
+      const link = screen.queryByRole('link', { name: 'Ararat Hotel' });
+      expect(link?.getAttribute('href') ?? null).toBe(
+        canOpen ? '/hy/partner/listings/12' : null,
+      );
+      expect(fact(hy.partner.common.listing)).toBe('Ararat Hotel');
+    });
+
+    test('lists every status it went through and who changed it', async () => {
+      const entry = (id, status, changedBy) => ({
+        id,
+        to_status: status,
+        changed_by: changedBy,
+        changed_at: '2026-07-01T10:00:00.000Z',
+      });
+      bookingsApi.getBookingHistory.mockResolvedValue({
+        data: [
+          entry(1, 'PENDING_VENDOR', CUSTOMER_ID),
+          entry(2, 'CONFIRMED', MEMBER_ID),
+          entry(3, 'NO_SHOW', 99),
+          entry(4, 'EXPIRED', null),
         ],
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+      });
+      await open({ status: 'EXPIRED' });
+      const entries = await panel(texts.history.heading).findAllByRole(
+        'listitem',
+      );
+      const actors = ['guest', 'you', 'colleague', 'automatic'];
+      expect(entries).toHaveLength(actors.length);
+      entries.forEach((element, index) =>
+        expect(element).toHaveTextContent(texts.history[actors[index]]),
+      );
     });
-    renderPage();
-
-    expect(screen.getByText(/Գիշերներ: 3/)).toBeInTheDocument();
-    expect(screen.getByText(/Հյուրեր: 1/)).toBeInTheDocument();
-    expect(screen.getByText(/Unit under maintenance/)).toBeInTheDocument();
   });
 
-  describe('Sprint A (Time-Aware Booking Foundation)', () => {
-    test('shows the real selected time when the item carries one — operationally critical for the partner', () => {
-      useBookingQuery.mockReturnValue({
-        data: {
-          ...BASE_BOOKING,
-          items: [
-            {
-              ...BASE_BOOKING.items[0],
-              unit_label: '14:00 Departure',
-              start_time: '14:00',
-              end_time: '16:30',
-            },
-          ],
+  // Each kind of booking has its own facts, and never another kind's.
+  describe('what was booked', () => {
+    test('a stay: its unit, nights and guests, without hours', async () => {
+      await open(
+        {},
+        {
+          bookable_unit_type: 'HOTEL_ROOM',
+          unit_label: 'Deluxe Suite',
+          date_to: '2026-08-04',
+          guests: [{ id: 1, full_name: 'Ana Smith', document_number: null }],
         },
-        isPending: false,
-        isError: false,
-        error: null,
-        refetch: vi.fn(),
-      });
-      renderPage();
-      expect(screen.getByText(/14:00–16:30/)).toBeInTheDocument();
+      );
+      expect(screen.getByText('Deluxe Suite')).toBeInTheDocument();
+      expect(fact(facts.nights)).toBe('3');
+      expect(fact(facts.guests)).toBe('1');
+      [facts.time, facts.pickupLocation, facts.returnLocation].forEach(
+        (label) => expect(fact(label)).toBeNull(),
+      );
     });
 
-    test('shows no meaningless empty Time UI for a date-only booking (Hotel/Property/Car Rental)', () => {
-      useBookingQuery.mockReturnValue({
-        data: BASE_BOOKING,
-        isPending: false,
-        isError: false,
-        error: null,
-        refetch: vi.fn(),
-      });
-      renderPage();
-      expect(screen.queryByText(/^Ժամ:/)).not.toBeInTheDocument();
-    });
-  });
-
-  describe('Sprint B (Car Rental Pickup/Return Interval)', () => {
-    test('shows the real persisted pickup/return location — operationally critical for fulfillment', () => {
-      useBookingQuery.mockReturnValue({
-        data: {
-          ...BASE_BOOKING,
-          items: [
-            {
-              ...BASE_BOOKING.items[0],
-              unit_label: 'Toyota RAV4',
-              start_time: '10:00',
-              end_time: '18:00',
-              pickup_location: 'Yerevan, Armenia',
-              return_location: 'Yerevan, Armenia',
-            },
-          ],
-        },
-        isPending: false,
-        isError: false,
-        error: null,
-        refetch: vi.fn(),
-      });
-      renderPage();
-      // Pass 5 (owner issue #12): pickup/return each pair their OWN date
-      // with their OWN time and location — see PartnerBookingDetailContent
-      // .jsx's identical comment for why (date_from+start_time and
-      // date_to+end_time are different calendar days for a vehicle).
-      expect(
-        screen.getByText(/Ստացման վայրը:.*10:00.*Yerevan, Armenia/),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/Վերադարձի վայրը:.*18:00.*Yerevan, Armenia/),
-      ).toBeInTheDocument();
+    test('nothing about a unit when the booking has none', async () => {
+      await open();
+      expect(fact(facts.roomType)).toBeNull();
     });
 
-    test('never renders a pickup/return location row for a Hotel/Tour item', () => {
-      useBookingQuery.mockReturnValue({
-        data: BASE_BOOKING,
-        isPending: false,
-        isError: false,
-        error: null,
-        refetch: vi.fn(),
-      });
-      renderPage();
-      expect(screen.queryByText(/Ստացման վայրը/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Վերադարձի վայրը/)).not.toBeInTheDocument();
-    });
-  });
-
-  // Step L6.3B: an hourly hotel stay reads as its date and hours — the
-  // stored item's own values — never as nights or a quantity.
-  test('Step L6.3B: an hourly stay shows its date, hours, duration, rooms and guests — no nights (partner)', () => {
-    useBookingQuery.mockReturnValue({
-      data: {
-        ...BASE_BOOKING,
-        items: BASE_BOOKING.items.map((item) => ({
-          ...item,
+    test('an hourly stay: its hours and duration, without nights', async () => {
+      await open(
+        {},
+        {
           bookable_unit_type: 'HOTEL_ROOM',
           booking_mode: 'HOURLY',
-          date_from: '2026-08-01',
           date_to: '2026-08-01',
           start_time: '14:00',
           end_time: '18:00',
           quantity: 2,
           guest_count: 3,
-        })),
-      },
-      isPending: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
+        },
+      );
+      const booked = panel(texts.record.items);
+      ['14:00', '18:00', '4 ժամ', '2', '3'].forEach((value) =>
+        expect(booked.getByText(value)).toBeInTheDocument(),
+      );
+      expect(fact(facts.nights)).toBeNull();
+      expect(fact(facts.quantity)).toBeNull();
     });
-    renderPage();
-    [
-      /Ամրագրման տեսակ: Ժամային կեցություն/,
-      /Սկիզբ: 14:00/,
-      /Ավարտ: 18:00/,
-      /Տևողություն: 4 ժամ/,
-      /Սենյակներ: 2/,
-      /Հյուրեր: 3/,
-    ].forEach((line) => expect(screen.getByText(line)).toBeInTheDocument());
-    expect(screen.queryByText(/Գիշերներ:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Քանակ:/)).not.toBeInTheDocument();
+
+    test('a restaurant reservation: its time and party', async () => {
+      await open(
+        { booking_type: 'RESTAURANT_RESERVATION' },
+        { start_time: '19:00', guest_count: 6 },
+      );
+      expect(fact(facts.time)).toBe('19:00');
+      expect(fact(facts.partySize)).toBe('6');
+    });
+
+    test('a departure: its people, not a quantity', async () => {
+      await open(
+        { booking_type: 'TOUR_BOOKING', listing_category_slug: 'tours' },
+        {
+          bookable_unit_type: 'TOUR_DEPARTURE',
+          quantity: 3,
+          start_time: '14:00',
+          end_time: '16:30',
+        },
+      );
+      expect(fact(hy.bookings.departurePeople.travelers)).toBe('3');
+      expect(fact(facts.quantity)).toBeNull();
+      expect(fact(facts.time)).toBe('14:00–16:30');
+    });
+
+    test('a rental: where the vehicle is picked up and returned', async () => {
+      await open(
+        { booking_type: 'CAR_RENTAL_BOOKING' },
+        {
+          unit_label: 'Toyota RAV4',
+          start_time: '10:00',
+          end_time: '18:00',
+          pickup_location: 'Yerevan',
+          return_location: 'Gyumri',
+        },
+      );
+      expect(fact(facts.pickupLocation)).toBe('Yerevan');
+      expect(fact(facts.returnLocation)).toBe('Gyumri');
+    });
+  });
+
+  describe('the guest', () => {
+    test('can be reached by e-mail and phone', async () => {
+      await open({ customer_notes: 'Late arrival' });
+      expect(
+        screen.getByRole('link', { name: 'ana@example.com' }),
+      ).toHaveAttribute('href', 'mailto:ana@example.com');
+      expect(
+        screen.getByRole('link', { name: '+37411000000' }),
+      ).toHaveAttribute('href', 'tel:+37411000000');
+      expect(fact(texts.detail.notes)).toBe('Late arrival');
+    });
+
+    test('is written to in the conversation of this booking', async () => {
+      messagingApi.createConversation.mockResolvedValue({ data: { id: 99 } });
+      const user = userEvent.setup();
+      await open({ status: 'COMPLETED' });
+      await user.click(
+        screen.getByRole('button', {
+          name: texts.detail.messageCustomerAction,
+        }),
+      );
+      await waitFor(() => expect(address()).toBe('/hy/partner/messages/99'));
+      expect(messagingApi.createConversation.mock.lastCall[0]).toEqual({
+        participantUserIds: [CUSTOMER_ID],
+        contextType: 'booking',
+        contextId: 7,
+      });
+    });
+
+    test('hears nothing when the conversation could not start', async () => {
+      messagingApi.createConversation.mockRejectedValue(new Error('refused'));
+      const user = userEvent.setup();
+      await open();
+      await user.click(
+        screen.getByRole('button', {
+          name: texts.detail.messageCustomerAction,
+        }),
+      );
+      expect(
+        await screen.findByText(texts.detail.messageCustomerError),
+      ).toBeInTheDocument();
+      expect(address()).toBe('/hy/partner/bookings/7');
+    });
+  });
+
+  test.each([
+    [404, hy.workspace.common.notFound.title],
+    [500, texts.detail.error.title],
+  ])('a %i answer is told apart', async (status, title) => {
+    bookingsApi.getBooking.mockRejectedValue({ status });
+    renderPartnerPage(<PartnerBookingDetailContent />, {
+      path: '/bookings/:id',
+      url: '/bookings/7',
+    });
+    expect(
+      await screen.findByRole('heading', { name: title }),
+    ).toBeInTheDocument();
   });
 });

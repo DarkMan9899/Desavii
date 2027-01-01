@@ -3,6 +3,6 @@
 @use 'tokens' as tokens;
 
 .free {
-  color: tokens.$color-success-strong;
+  color: tokens.color(success-strong);
   font-size: tokens.$font-size-small;
 }

@@ -1,8 +1,9 @@
 /**
  * Managers module DI container (BACKEND_ARCHITECTURE.md §17).
  *
- * Depends on `partnerService` (validate a target company exists) and
- * `userService` (validate/promote a target user) — both public Service
+ * Depends on `partnerService` (validate a target company exists),
+ * `partnerDashboardService` (where the assigned companies stand today) and
+ * `userService` (validate/promote a target user) — all public Service
  * interfaces, never a second Repository over their tables (§4's
  * cross-module rule).
  */
@@ -13,6 +14,7 @@ import { createManagerController } from './controllers/managerController.js';
 
 export default function createManagersContainer({
   partnerService,
+  partnerDashboardService,
   userService,
   permissionResolver,
   auditLogger,
@@ -21,6 +23,7 @@ export default function createManagersContainer({
   const managerService = new ManagerService({
     managerRepository,
     partnerService,
+    partnerDashboardService,
     userService,
     permissionResolver,
     auditLogger,

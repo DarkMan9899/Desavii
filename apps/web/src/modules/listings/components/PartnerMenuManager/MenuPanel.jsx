@@ -158,7 +158,9 @@ export default function MenuPanel({ menu, listingId, locale }) {
 
   return (
     <Stack gap="3">
-      <h4>{t('partner.listingMenu.sectionsHeading')}</h4>
+      <h2 className={styles.sectionsHeading}>
+        {t('partner.listingMenu.sectionsHeading')}
+      </h2>
       {menu.sections.length === 0 && !isAddingSection && (
         <p>{t('partner.listingMenu.noSections')}</p>
       )}

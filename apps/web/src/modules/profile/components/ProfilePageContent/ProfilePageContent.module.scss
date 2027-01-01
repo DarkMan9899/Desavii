@@ -1,23 +1,26 @@
 // ProfilePageContent — tokens only.
 
 @use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
 
-.sectionIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: tokens.$radius-full;
-  background-color: rgba(tokens.$color-royal-blue, 0.08);
-  color: tokens.$color-royal-blue;
+.person {
+  display: grid;
+  gap: tokens.$space-6;
+
+  @include respond.respond(tablet) {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    align-items: start;
+    gap: tokens.$space-8;
+  }
 }
 
-.sectionHeading {
+.email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2 tokens.$space-3;
   margin: 0;
-  font-family: tokens.$font-heading;
-  font-size: tokens.$font-size-h4;
-  line-height: tokens.$line-height-h4;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }

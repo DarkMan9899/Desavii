@@ -1,0 +1,56 @@
+@use 'tokens' as tokens;
+
+.none {
+  margin: 0;
+  color: tokens.color(text-muted);
+}
+
+.events {
+  display: grid;
+  gap: tokens.$space-2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// The bar repeats the dot of the month; the badge says it in words.
+.event {
+  display: grid;
+  gap: tokens.$space-1;
+  padding: tokens.$space-3;
+  border: 1px solid tokens.color(border);
+  border-left: 3px solid tokens.color(text-muted);
+  border-radius: tokens.$radius-md;
+}
+
+.event--booking {
+  border-left-color: tokens.color(accent);
+}
+
+.event--hold {
+  border-left-color: tokens.color(warning);
+}
+
+.event--external {
+  border-left-color: tokens.color(danger);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+}
+
+.title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  overflow-wrap: anywhere;
+}

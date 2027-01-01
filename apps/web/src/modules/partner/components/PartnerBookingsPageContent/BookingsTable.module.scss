@@ -1,0 +1,17 @@
+@use 'tokens' as tokens;
+
+.booking {
+  display: grid;
+  gap: tokens.$space-1;
+}
+
+// A long status takes a second line, so that it is in view on a tablet.
+.status {
+  --ds-label-wrap: normal;
+}
+
+.guest {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

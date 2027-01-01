@@ -45,6 +45,7 @@ import createNotificationsContainer, {
   createEmailOutboxService,
 } from '../modules/notifications/module.container.js';
 import createNotificationRoutes from '../modules/notifications/module.routes.js';
+import { registerManagerBookingListener } from '../modules/notifications/events/managerBookingListener.js';
 import { registerNotificationListeners } from '../modules/notifications/events/notificationListener.js';
 import createMessagingContainer from '../modules/messaging/module.container.js';
 import createMessagingRoutes from '../modules/messaging/module.routes.js';
@@ -174,6 +175,7 @@ export default function createV1Router({
   // and Manager-self-service HTTP surface.
   const managersContainer = createManagersContainer({
     partnerService: partnersContainer.partnerService,
+    partnerDashboardService: partnersContainer.partnerDashboardService,
     userService: usersContainer.userService,
     permissionResolver,
     auditLogger,
@@ -231,10 +233,12 @@ export default function createV1Router({
       engagementAnalyticsContainer.engagementAnalyticsService,
   });
   // Phase 13 (Notifications): depends on Users' public Service interface
-  // only (announcement audience resolution) — never a second Repository
-  // over `users` (BACKEND_ARCHITECTURE.md §4).
+  // (announcement audience resolution) and Managers' (who is assigned to a
+  // company now) — never a second Repository over their tables
+  // (BACKEND_ARCHITECTURE.md §4).
   const notificationsContainer = createNotificationsContainer({
     userService: usersContainer.userService,
+    managerService: managersContainer.managerService,
     auditLogger,
     emailOutboxService,
   });
@@ -261,6 +265,12 @@ export default function createV1Router({
     // REVIEW_REPORTED — same `usersContainer.userService` every other
     // cross-module listener dependency already reuses.
     userService: usersContainer.userService,
+  });
+  registerManagerBookingListener({
+    eventBus,
+    notificationService: notificationsContainer.notificationService,
+    partnerService: partnersContainer.partnerService,
+    managerService: managersContainer.managerService,
   });
   // Phase 15 (AI Platform): depends on Bookings'/Listings' public Service
   // interfaces only (memory-affinity resolution in aiListener.js) — never
@@ -383,6 +393,8 @@ export default function createV1Router({
     createPartnerRoutes({
       partnerController: partnersContainer.partnerController,
       partnerStaffController: partnersContainer.partnerStaffController,
+      partnerDashboardController: partnersContainer.partnerDashboardController,
+      partnerScheduleController: partnersContainer.partnerScheduleController,
       guards,
     }),
   );
@@ -392,6 +404,7 @@ export default function createV1Router({
       adminController: adminContainer.adminController,
       marketplaceConfigController: adminContainer.marketplaceConfigController,
       auditLogController: adminContainer.auditLogController,
+      moderationController: adminContainer.moderationController,
       systemHealthController: adminContainer.systemHealthController,
       settingsController: adminContainer.settingsController,
       guards,

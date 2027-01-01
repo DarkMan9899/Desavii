@@ -4,6 +4,8 @@
  * zero-fill decision lives in `PartnerAnalyticsService`.
  */
 
+import readRequestLocale from '../../../middleware/requestLocale.js';
+
 export function createPartnerAnalyticsController(partnerAnalyticsService) {
   return {
     async getOverview(req, res, next) {
@@ -24,7 +26,14 @@ export function createPartnerAnalyticsController(partnerAnalyticsService) {
         const { partnerId, range, sort, cursor, limit } = req.validated.query;
         const { rows, meta } = await partnerAnalyticsService.listListings(
           req.principal,
-          { partnerId, rangeDays: range, sort, cursor, limit },
+          {
+            partnerId,
+            rangeDays: range,
+            sort,
+            cursor,
+            limit,
+            locale: readRequestLocale(req),
+          },
         );
         res.status(200).json({ success: true, data: rows, meta, error: null });
       } catch (err) {
@@ -38,7 +47,12 @@ export function createPartnerAnalyticsController(partnerAnalyticsService) {
         const { partnerId, range } = req.validated.query;
         const data = await partnerAnalyticsService.getListingDetail(
           req.principal,
-          { partnerId, rangeDays: range, listingId },
+          {
+            partnerId,
+            rangeDays: range,
+            listingId,
+            locale: readRequestLocale(req),
+          },
         );
         res.status(200).json({ success: true, data, meta: null, error: null });
       } catch (err) {
@@ -51,7 +65,13 @@ export function createPartnerAnalyticsController(partnerAnalyticsService) {
         const { partnerId, range, cursor, limit } = req.validated.query;
         const { rows, meta } = await partnerAnalyticsService.listPromotions(
           req.principal,
-          { partnerId, rangeDays: range, cursor, limit },
+          {
+            partnerId,
+            rangeDays: range,
+            cursor,
+            limit,
+            locale: readRequestLocale(req),
+          },
         );
         res.status(200).json({ success: true, data: rows, meta, error: null });
       } catch (err) {

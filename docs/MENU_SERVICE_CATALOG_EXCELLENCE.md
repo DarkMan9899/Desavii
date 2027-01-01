@@ -648,7 +648,8 @@ B5's and were not touched; their SHA-256 values are unchanged.
   reservation widget, restaurant menu section, section navigation and
   headings.
 - **Web — partner:** `PartnerCatalogManager/*`,
-  `PartnerListingCatalogPageContent`, `OfferingManagement/*`
+  `PartnerListingCatalogPageContent` (since Phase 2.3
+  `PartnerListingSectionContent`), `OfferingManagement/*`
   (`ReorderControls`, `ListingMediaPicker`), partner and manager catalog
   pages (new); `PartnerMenuManager/*` (with `MenuForm.module.scss`, new),
   wizard readiness, listing row

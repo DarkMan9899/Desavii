@@ -14,7 +14,7 @@
   max-width: 72%;
   padding: tokens.$space-2 tokens.$space-3;
   border-radius: tokens.$radius-lg;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
 
   .bubbleRow--own & {
     background-color: tokens.$color-royal-blue;
@@ -26,7 +26,7 @@
   margin: 0 0 2px;
   font-size: tokens.$font-size-micro;
   font-weight: 700;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .body {
@@ -75,14 +75,14 @@
   padding: 1px 6px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-white;
-  color: tokens.$color-gray-900;
+  background-color: tokens.color(surface);
+  color: tokens.color(text);
   font-size: tokens.$font-size-micro;
   cursor: pointer;
 
   &--active {
-    border-color: tokens.$color-royal-blue;
-    background-color: rgba(29, 95, 214, 0.1);
+    border-color: tokens.color(accent);
+    background-color: tokens.color(accent, 0.1);
   }
 }
 

@@ -13,8 +13,11 @@
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
+import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
+import { scopePubliclyVisibleListing } from '../../listings/repositories/listingVisibilitySql.js';
 import {
   decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 
@@ -49,10 +52,14 @@ function toReviewAdminDomain(row) {
   return {
     ...toReviewDomain(row),
     listingTitle: row.listing_title ?? null,
+    partnerId: row.partner_id,
+    partnerName: row.partner_name,
     moderationNotes: row.moderation_notes,
     moderatedAt: row.moderated_at,
     moderatedBy: row.moderated_by,
+    moderatedByName: row.moderated_by_name,
     reportCount: Number(row.report_count ?? 0),
+    openReportCount: Number(row.open_report_count ?? 0),
   };
 }
 
@@ -85,12 +92,44 @@ const REVIEW_SELECT = `
   rv.created_at, rv.updated_at
 `;
 
+/** One parameter: the reader's language code, or `null` (`listingTitleIn`). */
 const ADMIN_SELECT_COLUMNS = `
   ${REVIEW_SELECT}, rv.moderation_notes, rv.moderated_at, rv.moderated_by,
-  (SELECT lt.title FROM listing_translations lt
-   WHERE lt.listing_id = rv.listing_id ORDER BY lt.language_id ASC LIMIT 1) AS listing_title,
-  (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = rv.id) AS report_count
+  ${listingTitleIn('rv.listing_id')} AS listing_title,
+  l.partner_id, p.display_name AS partner_name,
+  CONCAT(u.first_name, ' ', u.last_name) AS customer_display_name,
+  CONCAT(moderator.first_name, ' ', moderator.last_name) AS moderated_by_name,
+  (SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = rv.id) AS report_count,
+  (SELECT COUNT(*) FROM review_reports rr
+   WHERE rr.review_id = rv.id AND rr.resolved_at IS NULL) AS open_report_count
 `;
+
+const ADMIN_FROM_JOINED = `
+  FROM reviews rv
+  JOIN moderation_statuses rs ON rs.id = rv.status_id
+  JOIN users u ON u.id = rv.customer_user_id
+  JOIN listings l ON l.id = rv.listing_id
+  JOIN partners p ON p.id = l.partner_id
+  LEFT JOIN users moderator ON moderator.id = rv.moderated_by
+`;
+
+/**
+ * A company's reviews as travelers see them: published ones, of listings
+ * that still exist. One parameter: the company.
+ */
+const COMPANY_REVIEWS_FROM = `
+  FROM reviews rv
+  JOIN moderation_statuses rs ON rs.id = rv.status_id
+  JOIN listings l ON l.id = rv.listing_id
+  JOIN listing_statuses ls ON ls.id = l.status_id
+  JOIN users u ON u.id = rv.customer_user_id
+  WHERE l.partner_id = ? AND l.deleted_at IS NULL
+    AND rs.code = 'APPROVED' AND rv.deleted_at IS NULL`;
+
+const REPLY_STATUS_CONDITIONS = Object.freeze({
+  awaiting: 'rv.vendor_response IS NULL',
+  replied: 'rv.vendor_response IS NOT NULL',
+});
 
 export class MySqlReviewRepository {
   #pool;
@@ -151,6 +190,42 @@ export class MySqlReviewRepository {
   }
 
   /** Public, cursor-paginated: only ever APPROVED, non-deleted reviews, newest first. */
+  /** A customer's own reviews, newest first, each with what it is about. */
+  async listByCustomerId(customerUserId, { cursor, limit, languageCode }) {
+    const conditions = ['r.customer_user_id = ?', 'r.deleted_at IS NULL'];
+    const keyset = idKeyset('r.id', { cursor });
+    if (keyset.condition) conditions.push(keyset.condition);
+
+    const [rows] = await this.#pool.query(
+      `SELECT r.id, r.customer_user_id, r.booking_id, r.listing_id, r.rating,
+              r.title, r.content, ms.code AS status_code, r.vendor_response,
+              r.vendor_responded_at, r.created_at, r.updated_at,
+              b.booking_reference, l.slug AS listing_slug,
+              ${listingTitleIn('r.listing_id')} AS listing_title,
+              (l.deleted_at IS NULL AND ${scopePubliclyVisibleListing()}) AS listing_is_public
+       FROM reviews r
+       JOIN moderation_statuses ms ON ms.id = r.status_id
+       JOIN bookings b ON b.id = r.booking_id
+       JOIN listings l ON l.id = r.listing_id
+       JOIN listing_statuses ls ON ls.id = l.status_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ${keyset.orderBy}
+       LIMIT ?`,
+      [languageCode, customerUserId, ...keyset.params, limit + 1],
+    );
+    return buildPageMeta(
+      rows.map((row) => ({
+        ...toReviewDomain(row),
+        bookingReference: row.booking_reference,
+        listingTitle: row.listing_title ?? null,
+        listingSlug: row.listing_slug,
+        listingIsPublic: Boolean(row.listing_is_public),
+      })),
+      limit,
+      (row) => ({ id: row.id }),
+    );
+  }
+
   async listByListingId(listingId, { cursor, limit } = {}) {
     const decoded = decodeCursor(cursor);
     const conditions = [
@@ -185,6 +260,77 @@ export class MySqlReviewRepository {
     }));
   }
 
+  /** One company's published reviews, for the people who answer them. */
+  async listByPartnerId(
+    partnerId,
+    {
+      listingId,
+      rating,
+      replyStatus,
+      languageCode = null,
+      cursor = null,
+      sort,
+      limit = 20,
+    } = {},
+  ) {
+    const conditions = [];
+    const params = [];
+    if (listingId !== undefined) {
+      conditions.push('rv.listing_id = ?');
+      params.push(listingId);
+    }
+    if (rating !== undefined) {
+      conditions.push('rv.rating = ?');
+      params.push(rating);
+    }
+    if (replyStatus !== undefined) {
+      conditions.push(REPLY_STATUS_CONDITIONS[replyStatus]);
+    }
+    const keyset = idKeyset('rv.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
+    }
+
+    const [rows] = await this.#pool.query(
+      `SELECT ${REVIEW_SELECT}, ${PUBLIC_REVIEWER_NAME_SQL} AS customer_display_name,
+              ${listingTitleIn('rv.listing_id')} AS listing_title,
+              (${scopePubliclyVisibleListing()}) AS can_reply
+       ${COMPANY_REVIEWS_FROM}
+         ${conditions.map((condition) => `AND ${condition}`).join(' ')}
+       ORDER BY ${keyset.orderBy}
+       LIMIT ?`,
+      [languageCode, partnerId, ...params, limit + 1],
+    );
+
+    const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({
+      id: row.id,
+    }));
+    return {
+      rows: pageRows.map((row) => ({
+        ...toReviewDomain(row),
+        listingTitle: row.listing_title ?? null,
+        canReply: Boolean(row.can_reply),
+      })),
+      meta,
+    };
+  }
+
+  async getSummaryForPartnerId(partnerId) {
+    const [[row]] = await this.#pool.query(
+      `SELECT COUNT(*) AS review_count, AVG(rv.rating) AS rating_average,
+              SUM(rv.vendor_response IS NULL) AS awaiting_reply
+       ${COMPANY_REVIEWS_FROM}`,
+      [partnerId],
+    );
+    return {
+      reviewCount: Number(row.review_count),
+      ratingAverage:
+        row.rating_average === null ? null : Number(row.rating_average),
+      awaitingReply: Number(row.awaiting_reply ?? 0),
+    };
+  }
+
   /** Bulk aggregate lookup — `SearchResultCard`/company-listing grids need one rating per row without an N+1. */
   async getSummariesForListingIds(listingIds) {
     if (listingIds.length === 0) return new Map();
@@ -216,13 +362,20 @@ export class MySqlReviewRepository {
   /**
    * P1.5 (Master Roadmap) — the admin moderation queue: every review
    * regardless of status, cursor-paginated newest first. `hasReports`
-   * filters to reviews with at least one report — the "needs attention"
-   * view a moderator lands on.
+   * filters to reviews with at least one report, `hasOpenReports` to those
+   * with a report nobody has answered with a decision yet.
    */
   async listAdmin({
     moderationStatus,
     hasReports,
+    hasOpenReports,
+    keyword,
+    rating,
+    listingId,
+    partnerId,
+    languageCode = null,
     cursor = null,
+    sort,
     limit = 20,
   } = {}) {
     const conditions = ['rv.deleted_at IS NULL'];
@@ -234,24 +387,47 @@ export class MySqlReviewRepository {
     }
     if (hasReports) {
       conditions.push(
-        '(SELECT COUNT(*) FROM review_reports rr WHERE rr.review_id = rv.id) > 0',
+        'EXISTS (SELECT 1 FROM review_reports rr WHERE rr.review_id = rv.id)',
       );
     }
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('rv.id < ?');
-      params.push(decoded.id);
+    if (hasOpenReports) {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM review_reports rr
+                 WHERE rr.review_id = rv.id AND rr.resolved_at IS NULL)`,
+      );
+    }
+    if (keyword) {
+      conditions.push(
+        `(rv.title LIKE ? OR rv.content LIKE ? OR p.display_name LIKE ?
+          OR EXISTS (SELECT 1 FROM listing_translations search_lt
+                     WHERE search_lt.listing_id = rv.listing_id AND search_lt.title LIKE ?))`,
+      );
+      params.push(...Array(4).fill(`%${keyword}%`));
+    }
+    if (rating) {
+      conditions.push('rv.rating = ?');
+      params.push(rating);
+    }
+    if (listingId) {
+      conditions.push('rv.listing_id = ?');
+      params.push(listingId);
+    }
+    if (partnerId) {
+      conditions.push('l.partner_id = ?');
+      params.push(partnerId);
+    }
+    const keyset = idKeyset('rv.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await this.#pool.query(
-      `SELECT ${ADMIN_SELECT_COLUMNS}, CONCAT(u.first_name, ' ', u.last_name) AS customer_display_name
-       FROM reviews rv
-       JOIN moderation_statuses rs ON rs.id = rv.status_id
-       JOIN users u ON u.id = rv.customer_user_id
+      `SELECT ${ADMIN_SELECT_COLUMNS} ${ADMIN_FROM_JOINED}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY rv.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
-      [...params, limit + 1],
+      [languageCode, ...params, limit + 1],
     );
 
     const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({
@@ -261,17 +437,27 @@ export class MySqlReviewRepository {
   }
 
   /** P1.5 — admin detail, bypassing the APPROVED-only visibility rule `findById` enforces. */
-  async findByIdAdmin(id, connection = this.#pool) {
-    const [rows] = await connection.query(
-      `SELECT ${ADMIN_SELECT_COLUMNS}, CONCAT(u.first_name, ' ', u.last_name) AS customer_display_name
-       FROM reviews rv
-       JOIN moderation_statuses rs ON rs.id = rv.status_id
-       JOIN users u ON u.id = rv.customer_user_id
+  async findByIdAdmin(id, { languageCode = null } = {}) {
+    const [rows] = await this.#pool.query(
+      `SELECT ${ADMIN_SELECT_COLUMNS} ${ADMIN_FROM_JOINED}
        WHERE rv.id = ? AND rv.deleted_at IS NULL
        LIMIT 1`,
-      [id],
+      [languageCode, id],
     );
     return rows[0] ? toReviewAdminDomain(rows[0]) : null;
+  }
+
+  /** The review as it is now, held until the transaction ends. */
+  async lockById(id, connection) {
+    const [rows] = await connection.query(
+      `SELECT ${REVIEW_SELECT}
+       FROM reviews rv
+       JOIN moderation_statuses rs ON rs.id = rv.status_id
+       WHERE rv.id = ? AND rv.deleted_at IS NULL
+       FOR UPDATE OF rv`,
+      [id],
+    );
+    return toReviewDomain(rows[0]);
   }
 
   /**
@@ -280,8 +466,8 @@ export class MySqlReviewRepository {
    * @param {string|null} notes
    * @param {number} moderatedBy
    */
-  async updateModerationStatus(id, statusCode, notes, moderatedBy) {
-    await this.#pool.query(
+  async updateModerationStatus(id, statusCode, notes, moderatedBy, connection) {
+    await connection.query(
       `UPDATE reviews
        SET status_id = (SELECT id FROM moderation_statuses WHERE code = ?),
            moderation_notes = ?,
@@ -291,7 +477,20 @@ export class MySqlReviewRepository {
        WHERE id = ?`,
       [statusCode, notes, moderatedBy, moderatedBy, id],
     );
-    return this.findByIdAdmin(id);
+  }
+
+  /**
+   * Marks every open report about a review as answered.
+   * @returns {Promise<number>} how many were open
+   */
+  async closeOpenReports(reviewId, resolvedBy, connection) {
+    const [result] = await connection.query(
+      `UPDATE review_reports
+       SET resolved_at = CURRENT_TIMESTAMP(3), resolved_by = ?
+       WHERE review_id = ? AND resolved_at IS NULL`,
+      [resolvedBy, reviewId],
+    );
+    return result.affectedRows;
   }
 
   /**

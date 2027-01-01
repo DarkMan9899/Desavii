@@ -132,8 +132,13 @@ test.describe('Partner staff invite/accept — happy path', () => {
     await page.getByRole('button', { name: 'Accept invitation' }).click();
     await expect(page.getByText('Welcome to the team.')).toBeVisible();
 
-    // Accepting grants real partner access — RequirePartner now passes.
-    await expect(page).toHaveURL(/\/en\/partner$/);
+    // Accepting opens the workspace of the role — RequirePartner passes.
+    await expect(page).toHaveURL(/\/en\/employee$/);
+    // The address changes before the workspace has loaded; until then the
+    // old page, with its own account menu, is still on screen.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Dashboard' }),
+    ).toBeVisible();
 
     // The owner sees the new staff member on the roster, and the
     // invitation is no longer pending.

@@ -132,11 +132,8 @@ async function holdMarketingPage(page) {
 
 const visible = (locator) => locator.filter({ visible: true }).first();
 
-/** Opens the account menu where the viewport shows it (header or drawer). */
-async function openAccountMenu(page, messages, isPhone) {
-  if (isPhone) {
-    await page.getByRole('button', { name: messages.a11y.openMenu }).click();
-  }
+/** Opens the account menu, which is in the Manager header at every width. */
+async function openAccountMenu(page, messages) {
   await visible(
     page.getByRole('button', { name: messages.a11y.userMenu }),
   ).click();
@@ -155,28 +152,29 @@ async function switchWorkspaceThenLanguage(page, { from, clicks, isPhone }) {
   await login(page, account);
   await page.goto(`/${from}/manager`);
   const fromMessages = MESSAGES[from];
-  const managerNav = page.getByRole('navigation', {
-    name: fromMessages.nav.manager,
+  // The workspace's own page tells it is on screen: on a phone its menu is
+  // in a drawer (Phase 2.3). Nobody assigned this account a company yet.
+  const managerPage = page.getByRole('heading', {
+    level: 1,
+    name: fromMessages.manager.companies.none.title,
+    includeHidden: true,
   });
-  await expect(managerNav).toBeVisible();
+  await expect(managerPage).toBeVisible();
 
   const marketingPage = await holdMarketingPage(page);
-  const menu = await openAccountMenu(page, fromMessages, isPhone);
+  const menu = await openAccountMenu(page, fromMessages);
   await menu.locator(`a[href="/${from}/marketing"]`).click();
   await marketingPage.requested;
-  // The switch is pending: new URL, previous workspace still on screen
-  // (on a phone behind the open drawer, which hides it from the
-  // accessibility tree but not from view).
+  // The switch is pending: new URL, previous workspace still on screen.
   await expect(page).toHaveURL(new RegExp(`/${from}/marketing$`));
-  await expect(
-    visible(
-      page.getByRole('navigation', {
-        name: fromMessages.nav.manager,
-        includeHidden: true,
-      }),
-    ),
-  ).toBeVisible();
+  await expect(managerPage).toBeVisible();
 
+  // On a phone the languages are in the menu drawer.
+  if (isPhone) {
+    await page
+      .getByRole('button', { name: fromMessages.a11y.openMenu })
+      .click();
+  }
   const languages = visible(
     page.getByRole('group', { name: SWITCH_LANGUAGE_NAME }),
   );
@@ -196,6 +194,12 @@ async function expectMarketingWorkspaceIn(page, locale) {
   ).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: MESSAGES[locale].nav.manager }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: MESSAGES[locale].manager.companies.none.title,
+    }),
   ).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
@@ -296,6 +300,47 @@ test.describe('Workspace switching (Phase 1.6)', () => {
     // A workspace this account may not open stays forbidden.
     await page.goto('/en/admin');
     await expect(page.getByText('Access restricted')).toBeVisible();
+  });
+
+  test('every entry of the Manager and Marketing menus opens its page', async ({
+    page,
+  }) => {
+    const account = await createPromotedAccount([
+      PROMOTE_PATHS.MANAGER,
+      PROMOTE_PATHS.MARKETING,
+    ]);
+    await login(page, account);
+
+    const openEveryEntryOf = async (workspace) => {
+      await page.goto(`/en/${workspace}`);
+      const links = page
+        .getByRole('navigation', { name: MESSAGES.en.nav[workspace] })
+        .getByRole('link');
+      await expect(links.first()).toBeVisible();
+      const hrefs = await links.evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('href')),
+      );
+      await hrefs.reduce(async (previous, href) => {
+        await previous;
+        await page.goto(href);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(links.first()).toBeVisible();
+      }, Promise.resolve());
+      return hrefs;
+    };
+
+    // Nobody assigned a company yet: the pages about one company are not
+    // offered (`managerWorkspace.spec.js` opens them with companies).
+    expect(await openEveryEntryOf('manager')).toEqual(
+      [
+        '',
+        '/companies',
+        '/bookings-by-company',
+        '/messages',
+        '/notifications',
+      ].map((path) => `/en/manager${path}`),
+    );
+    expect(await openEveryEntryOf('marketing')).toContain('/en/marketing');
   });
 
   test('logging out from a workspace and in again lands on the homepage, not the last workspace', async ({

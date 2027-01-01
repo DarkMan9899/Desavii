@@ -1,0 +1,10 @@
+@use 'tokens' as tokens;
+
+.cover {
+  display: block;
+  width: 100%;
+  margin-bottom: tokens.$space-4;
+  border-radius: tokens.$radius-md;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}

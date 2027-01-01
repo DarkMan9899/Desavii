@@ -208,7 +208,7 @@ test.describe('Login with a second factor', () => {
     await passSecondFactor(page);
     await expect(page).toHaveURL(/\/en\/admin$/);
 
-    await page.goto('/en/account/settings');
+    await page.goto('/en/account/security');
     await expect(
       page.getByText(TEXT.settings.mandatory, { exact: false }),
     ).toBeVisible();
@@ -224,7 +224,7 @@ test.describe('Two-factor settings', () => {
     request,
   }) => {
     const account = await registerCustomer(request);
-    await submitPassword(page, account, { path: '/en/account/settings' });
+    await submitPassword(page, account, { path: '/en/account/security' });
     const panel = page.getByRole('region', { name: TEXT.settings.heading });
 
     await panel
@@ -281,7 +281,7 @@ test.describe('Every language and width', () => {
       const account = await registerCustomer(request);
       await submitPassword(page, account, {
         locale,
-        path: `/${locale}/account/settings`,
+        path: `/${locale}/account/security`,
       });
       const { heading } = texts.twoFactor.settings;
       const panel = page.getByRole('region', { name: heading });
@@ -355,7 +355,7 @@ test.describe('Active sessions', () => {
     await submitPassword(otherPage, account, { path: '/en/account/bookings' });
     await expect(otherPage).toHaveURL(/\/en\/account\/bookings$/);
 
-    await submitPassword(page, account, { path: '/en/account/settings' });
+    await submitPassword(page, account, { path: '/en/account/security' });
     const panel = page.getByRole('region', { name: EN.auth.sessions.heading });
     await expect(
       panel.getByText(EN.auth.sessions.current, { exact: true }),

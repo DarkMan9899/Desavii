@@ -7,22 +7,22 @@
 .section {
   margin: tokens.$space-4 0 0;
   padding: tokens.$space-3 tokens.$space-4 tokens.$space-4;
-  border: 1px dashed tokens.$color-warning;
+  border: 1px dashed tokens.color(warning);
   border-radius: tokens.$radius-md;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
   min-width: 0;
 }
 
 .heading {
   padding: 0 tokens.$space-1;
   font-weight: 600;
-  color: tokens.$color-warning-strong;
+  color: tokens.color(warning-strong);
 }
 
 .hint {
   margin: 0 0 tokens.$space-3;
   font-size: 0.875rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .list {

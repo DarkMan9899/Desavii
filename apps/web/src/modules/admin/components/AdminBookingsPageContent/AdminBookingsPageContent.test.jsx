@@ -1,15 +1,18 @@
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import AdminBookingsPageContent from './AdminBookingsPageContent.jsx';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useAdminBookingsQuery } from '../../queries/useAdminBookingsQuery.js';
 
 vi.mock('../../queries/useAdminBookingsQuery.js', () => ({
   useAdminBookingsQuery: vi.fn(),
 }));
+
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
 
 function bookingFixture(overrides) {
   return {
@@ -54,6 +57,12 @@ const noopQueryExtras = {
 };
 
 describe('AdminBookingsPageContent (apps/web/src/modules/admin)', () => {
+  beforeEach(() => {
+    useAuth.mockReturnValue({
+      permissions: ['booking.view_all', 'user.view', 'partner.verify'],
+    });
+  });
+
   test('shows a retryable error state', async () => {
     const refetch = vi.fn();
     useAdminBookingsQuery.mockReturnValue({
@@ -90,7 +99,7 @@ describe('AdminBookingsPageContent (apps/web/src/modules/admin)', () => {
     const partnerLink = screen.getByRole('link', { name: 'Գործընկեր #3' });
     expect(partnerLink).toHaveAttribute('href', '/hy/admin/partners/3');
 
-    expect(screen.getByText(/85.000 AMD/)).toBeInTheDocument();
+    expect(screen.getByText(/85.000.*֏/)).toBeInTheDocument();
   });
 
   test('calls fetchNextPage when Load more is clicked', async () => {
@@ -127,9 +136,50 @@ describe('AdminBookingsPageContent (apps/web/src/modules/admin)', () => {
       ],
     });
 
-    expect(useAdminBookingsQuery).toHaveBeenCalledWith({
+    expect(useAdminBookingsQuery).toHaveBeenLastCalledWith({
+      keyword: '',
       status: '',
       refundStatus: 'REQUIRES_MANUAL_REVIEW',
+      createdFrom: '',
+      createdTo: '',
+      sort: 'newest',
     });
+  });
+
+  test('searching asks the server for the typed text', async () => {
+    useAdminBookingsQuery.mockReturnValue({
+      data: { pages: [{ results: [] }] },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(
+      screen.getByLabelText('Որոնել ամրագրումներ'),
+      ' BK-2026 {Enter}',
+    );
+    expect(useAdminBookingsQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ keyword: 'BK-2026' }),
+    );
+  });
+
+  test('support, who may not open companies, sees the company as plain text', () => {
+    useAuth.mockReturnValue({ permissions: ['booking.view_all', 'user.view'] });
+    useAdminBookingsQuery.mockReturnValue({
+      data: {
+        pages: [
+          { results: [bookingFixture({ partner_display_name: 'Ani Hotel' })] },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    renderPage();
+
+    expect(screen.getByText('Ani Hotel')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ani Hotel' })).toBeNull();
   });
 });

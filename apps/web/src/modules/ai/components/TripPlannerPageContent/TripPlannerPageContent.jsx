@@ -14,15 +14,12 @@
 
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sparkles } from 'lucide-react';
-import { Section, Stack } from '@desavii/ui/components/layout';
 import { Card } from '@desavii/ui/components/primitives';
 import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
+import AccountPage from '../../../../components/AccountPage/AccountPage.jsx';
 import TripPlannerForm from '../TripPlannerForm/TripPlannerForm.jsx';
 import ItineraryView from '../ItineraryView/ItineraryView.jsx';
 import { usePlanTripMutation } from '../../mutations/usePlanTripMutation.js';
-import styles from './TripPlannerPageContent.module.scss';
 
 export default function TripPlannerPageContent() {
   const { t } = useTranslation();
@@ -39,35 +36,29 @@ export default function TripPlannerPageContent() {
   );
 
   return (
-    <Section spacing="default">
-      <PageHeader title={t('ai.tripPlanner.heading')} />
-      <Stack gap="8">
-        <div className={styles.intro}>
-          <span className={styles.introIcon} aria-hidden="true">
-            <Sparkles />
-          </span>
-          <p className={styles.introText}>{t('ai.tripPlanner.description')}</p>
-        </div>
+    <AccountPage
+      title={t('ai.tripPlanner.heading')}
+      description={t('ai.tripPlanner.description')}
+    >
+      <Card as="div" padding="lg">
+        <TripPlannerForm
+          onSubmit={handleSubmit}
+          isSubmitting={mutation.isPending}
+        />
+      </Card>
 
-        <Card as="div" padding="lg" elevated className={styles.formCard}>
-          <TripPlannerForm
-            onSubmit={handleSubmit}
-            isSubmitting={mutation.isPending}
-          />
-        </Card>
-
-        {mutation.isError && (
-          <ErrorState
-            title={t('ai.tripPlanner.error.title')}
-            description={
-              mutation.error?.message ?? t('ai.tripPlanner.error.description')
-            }
-            retryLabel={t('ai.tripPlanner.error.retry')}
-            onRetry={mutation.reset}
-          />
-        )}
-        {plan && <ItineraryView plan={plan} />}
-      </Stack>
-    </Section>
+      {mutation.isError && (
+        <ErrorState
+          title={t('ai.tripPlanner.error.title')}
+          description={
+            mutation.error?.message ?? t('ai.tripPlanner.error.description')
+          }
+          retryLabel={t('ai.tripPlanner.error.retry')}
+          onRetry={mutation.reset}
+          headingLevel={2}
+        />
+      )}
+      {plan && <ItineraryView plan={plan} />}
+    </AccountPage>
   );
 }

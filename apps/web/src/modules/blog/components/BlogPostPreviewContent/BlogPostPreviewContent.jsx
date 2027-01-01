@@ -22,11 +22,7 @@ import { useParams } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import { Badge } from '@desavii/ui/components/primitives';
 import { Inline } from '@desavii/ui/components/layout';
-import {
-  Spinner,
-  ErrorState,
-  Alert,
-} from '@desavii/ui/components/feedback-overlays';
+import { Spinner, Alert } from '@desavii/ui/components/feedback-overlays';
 import { Breadcrumbs } from '@desavii/ui/components/navigation';
 import {
   createDateFormatter,
@@ -36,6 +32,8 @@ import RouterLink from '../../../../components/RouterLink.jsx';
 import MarkdownContent from '../../../../components/MarkdownContent/MarkdownContent.jsx';
 import useSeo from '../../../../seo/useSeo.js';
 import { useAdminPostDetailQuery } from '../../queries/useAdminPostDetailQuery.js';
+import BlogPostLoadError from '../BlogPostLoadError/BlogPostLoadError.jsx';
+import blogWorkspaceRoot from '../../utils/blogWorkspaceRoot.js';
 import styles from '../BlogPostPageContent/BlogPostPageContent.module.scss';
 
 export default function BlogPostPreviewContent({ basePath }) {
@@ -67,20 +65,8 @@ export default function BlogPostPreviewContent({ basePath }) {
   }
 
   if (isError) {
-    if (error?.status === 404) {
-      return (
-        <ErrorState
-          title={t('errors.notFound.title')}
-          description={t('errors.notFound.description')}
-        />
-      );
-    }
     return (
-      <ErrorState
-        title={t('marketing.posts.error.title')}
-        retryLabel={t('marketing.posts.error.retry')}
-        onRetry={refetch}
-      />
+      <BlogPostLoadError error={error} onRetry={refetch} basePath={basePath} />
     );
   }
 
@@ -89,7 +75,7 @@ export default function BlogPostPreviewContent({ basePath }) {
     post.translations[0];
 
   const breadcrumbItems = [
-    { label: t('nav.home'), href: `/${locale}` },
+    blogWorkspaceRoot(t, locale, basePath),
     { label: t('marketing.posts.heading'), href: `/${locale}${basePath}` },
     { label: post.slug, href: `/${locale}${basePath}/${postId}` },
   ];

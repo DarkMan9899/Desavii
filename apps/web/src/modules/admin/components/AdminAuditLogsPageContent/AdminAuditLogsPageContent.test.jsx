@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import AdminAuditLogsPageContent from './AdminAuditLogsPageContent.jsx';
@@ -7,6 +7,10 @@ import { useAdminAuditLogsQuery } from '../../queries/useAdminAuditLogsQuery.js'
 
 vi.mock('../../queries/useAdminAuditLogsQuery.js', () => ({
   useAdminAuditLogsQuery: vi.fn(),
+}));
+
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({
+  useAuth: vi.fn(() => ({ permissions: ['audit.view', 'user.view'] })),
 }));
 
 function entryFixture(overrides) {
@@ -25,9 +29,9 @@ function entryFixture(overrides) {
   };
 }
 
-function renderPage() {
+function renderPage(search = '') {
   return render(
-    <MemoryRouter initialEntries={['/hy/admin/audit-logs']}>
+    <MemoryRouter initialEntries={[`/hy/admin/audit-logs${search}`]}>
       <Routes>
         <Route
           path="/:locale/admin/audit-logs"
@@ -43,6 +47,13 @@ const noopQueryExtras = {
   fetchNextPage: vi.fn(),
   hasNextPage: false,
   isFetchingNextPage: false,
+};
+
+const EMPTY = {
+  data: { pages: [{ results: [] }] },
+  isPending: false,
+  isError: false,
+  ...noopQueryExtras,
 };
 
 describe('AdminAuditLogsPageContent (apps/web/src/modules/admin)', () => {
@@ -161,27 +172,59 @@ describe('AdminAuditLogsPageContent (apps/web/src/modules/admin)', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('203.0.113.7');
     expect(dialog).toHaveTextContent('user.status_changed');
-    expect(dialog).toHaveTextContent('"statusCode": "ACTIVE"');
-    expect(dialog).toHaveTextContent('"statusCode": "SUSPENDED"');
-    expect(dialog).toHaveTextContent('[redacted]');
+    expect(dialog).toHaveTextContent('statusCode');
+    expect(within(dialog).getByText('ACTIVE')).toBeInTheDocument();
+    expect(within(dialog).getByText('SUSPENDED')).toBeInTheDocument();
+    expect(within(dialog).getByText('թաքցված է')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('sk_live_should_never_show');
   });
 
-  test('the actor/target ID and date-range filters are wired to the query', () => {
-    useAdminAuditLogsQuery.mockReturnValue({
-      data: { pages: [{ results: [] }] },
-      isPending: false,
-      isError: false,
-      ...noopQueryExtras,
+  test('every filter of the address reaches the request', () => {
+    useAdminAuditLogsQuery.mockReturnValue(EMPTY);
+    renderPage(
+      '?action=user.logged_in&targetType=user&targetId=42&actorId=1&dateFrom=2026-08-01&dateTo=2026-08-02',
+    );
+    expect(useAdminAuditLogsQuery).toHaveBeenLastCalledWith({
+      action: 'user.logged_in',
+      targetType: 'user',
+      targetId: '42',
+      actorId: '1',
+      dateFrom: '2026-08-01',
+      dateTo: '2026-08-02',
     });
-    renderPage();
+  });
 
-    expect(useAdminAuditLogsQuery).toHaveBeenCalledWith(
+  test('an action is chosen by its name', async () => {
+    useAdminAuditLogsQuery.mockReturnValue(EMPTY);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole('button', { name: /^Զտիչներ/ }));
+    await user.click(screen.getByRole('combobox', { name: 'Գործողություն' }));
+    await user.click(
+      screen.getByRole('option', { name: 'Հաստատվել է էլ. հասցեն' }),
+    );
+    expect(useAdminAuditLogsQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: 'user.email_verified' }),
+    );
+  });
+
+  test('from one entry the list narrows to everything about its record', async () => {
+    useAdminAuditLogsQuery.mockReturnValue({
+      ...EMPTY,
+      data: { pages: [{ results: [entryFixture()] }] },
+    });
+    const user = userEvent.setup();
+    renderPage('?actorId=5');
+    await user.click(screen.getByRole('button', { name: 'Մանրամասներ' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Ամեն ինչ այս գրառման մասին' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useAdminAuditLogsQuery).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        targetType: 'user',
+        targetId: '42',
         actorId: '',
-        targetId: '',
-        dateFrom: '',
-        dateTo: '',
       }),
     );
   });

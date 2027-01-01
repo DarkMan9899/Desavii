@@ -75,9 +75,21 @@ describe('BecomePartnerPageContent (apps/web/src/modules/cms)', () => {
     ],
     [
       'a signed-in partner member',
-      { isAuthenticated: true, partnerships: [{ partner_id: 1 }] },
+      {
+        isAuthenticated: true,
+        partnerships: [{ partner_id: 1, role: 'OWNER' }],
+      },
       'en',
       '/en/partner',
+    ],
+    [
+      'an employee of a company',
+      {
+        isAuthenticated: true,
+        partnerships: [{ partner_id: 1, role: 'EMPLOYEE' }],
+      },
+      'en',
+      '/en/employee',
     ],
   ])(
     'Start takes %s straight into partner onboarding, in the same language',

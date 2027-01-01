@@ -18,6 +18,7 @@ export function toPostSummaryResponse(post) {
   return {
     id: post.id,
     slug: post.slug,
+    titles: post.titles,
     status: post.statusCode,
     category_slug: post.categorySlug,
     author: `${post.authorFirstName} ${post.authorLastName}`.trim(),

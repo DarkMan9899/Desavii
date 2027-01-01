@@ -1,0 +1,16 @@
+@use 'tokens' as tokens;
+
+$field-min-width: 14rem;
+$field-max-width: 24rem;
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-3;
+
+  > * {
+    flex: 1 1 $field-min-width;
+    min-width: 0;
+    max-width: $field-max-width;
+  }
+}

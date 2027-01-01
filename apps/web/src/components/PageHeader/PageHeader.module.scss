@@ -6,17 +6,38 @@
   display: flex;
   flex-direction: column;
   gap: tokens.$space-3;
-  margin-block-end: tokens.$space-8;
+  margin-block-end: var(--ds-page-header-gap, #{tokens.$space-8});
 }
 
 .title {
   font-family: tokens.$font-heading;
-  font-size: tokens.$font-size-h2;
-  line-height: tokens.$line-height-h2;
-  color: tokens.$color-gray-900;
+  font-size: var(--ds-page-title-size, #{tokens.$font-size-h2});
+  line-height: var(--ds-page-title-line, #{tokens.$line-height-h2});
+  color: tokens.color(text);
   margin: 0;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.summary {
+  max-width: 75ch;
+  margin: tokens.$space-1 0 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
 }
 
 .actions {
   flex-shrink: 0;
+}
+
+// An Admin page may have several actions; on a phone they wrap.
+:global([data-workspace-theme]) .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  max-width: 100%;
 }

@@ -2,7 +2,7 @@
 // COMPONENT_LIBRARY.md's catalog. Tokens only, mirroring Badge/Toast's
 // existing color-mapping approach.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../functions' as fn;
@@ -33,13 +33,13 @@
   font-weight: 600;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .message {
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 
   .title ~ & {
     margin-top: spacing.$space-1;
@@ -47,20 +47,14 @@
 }
 
 @each $name,
-  $color
-    in (
-      success: colors.$color-success,
-      warning: colors.$color-warning,
-      danger: colors.$color-danger,
-      info: colors.$color-royal-blue
-    )
+  $role in (success: success, warning: warning, danger: danger, info: accent)
 {
   .alert--#{$name} {
-    background-color: rgba($color, 0.08);
-    border-left-color: $color;
+    background-color: theme.color($role, 0.08);
+    border-left-color: theme.color($role);
 
     .icon {
-      color: $color;
+      color: theme.color($role);
     }
   }
 }

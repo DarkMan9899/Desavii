@@ -24,7 +24,9 @@
  * another company's listing under the active company. A lower role in the
  * listing's own company is still refused by the capability guard (and the
  * API); the company role is never raised — only the context is aligned. A
- * request that failed falls through to the page's own error state.
+ * request that failed falls through to the page's own error state, and the
+ * page stays: it reads the listing again as it appears, and taking it away
+ * while that runs would only make it appear, and read, once more.
  *
  * On the listing pages `useListingQuery` shares its cache entry with the
  * page content, so this adds no request; the analytics drill-down adds one
@@ -41,7 +43,11 @@ import { useListingQuery } from '../modules/listings/index.js';
 
 export default function AlignListingCompany({ children, idParam = 'id' }) {
   const params = useParams();
-  const { data: listing, isLoading } = useListingQuery(Number(params[idParam]));
+  const {
+    data: listing,
+    isLoading,
+    isFetched,
+  } = useListingQuery(Number(params[idParam]));
   const { partnerships, activePartnerId, setActivePartnerId } =
     usePartnerContext();
 
@@ -55,7 +61,7 @@ export default function AlignListingCompany({ children, idParam = 'id' }) {
   useAlignActiveCompany(targetCompanyId, activePartnerId, setActivePartnerId);
 
   if (
-    isLoading ||
+    (isLoading && !isFetched) ||
     (targetCompanyId !== null && targetCompanyId !== activePartnerId)
   ) {
     return <PageLoader />;

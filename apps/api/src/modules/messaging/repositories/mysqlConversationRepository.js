@@ -190,6 +190,31 @@ export class MySqlConversationRepository {
   }
 
   /**
+   * What each conversation is about, for display: the company of its booking
+   * or listing, and the booking's reference. A conversation without either is
+   * left out. Like the profiles above, never used for access control.
+   */
+  async listContextDetails(conversationIds, connection = this.#pool) {
+    if (conversationIds.length === 0) return [];
+    const [rows] = await connection.query(
+      `SELECT c.id, p.id AS partner_id, p.display_name, b.booking_reference
+       FROM conversations c
+       LEFT JOIN bookings b
+         ON c.context_type = 'booking' AND b.id = c.context_id
+       LEFT JOIN listings l
+         ON c.context_type = 'listing' AND l.id = c.context_id
+       JOIN partners p ON p.id = COALESCE(b.partner_id, l.partner_id)
+       WHERE c.id IN (?)`,
+      [conversationIds],
+    );
+    return rows.map((row) => ({
+      conversationId: row.id,
+      company: { id: row.partner_id, name: row.display_name },
+      bookingReference: row.booking_reference,
+    }));
+  }
+
+  /**
    * Phase 1.7 (TD-077): conversations the user still has a participant row
    * in, but joined through a standing they have since lost. `activeCompanyIds`
    * are the companies they are staff of NOW, resolved by the central

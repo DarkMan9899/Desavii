@@ -1,0 +1,95 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+// Two side by side on a phone; wider screens never leave one number alone
+// in a row.
+$metric-min-width: 9rem;
+$metric-width: 10rem;
+$metric-width-of-many: 13rem;
+$metric-width-of-many-desktop: 14rem;
+$metric-width-of-six: 18rem;
+
+.grid {
+  --metric-width: #{$metric-min-width};
+
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--metric-width)), 1fr)
+  );
+  gap: tokens.$space-3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @include respond.respond(tablet) {
+    --metric-width: #{$metric-width};
+  }
+}
+
+.grid--many {
+  @include respond.respond(tablet) {
+    --metric-width: #{$metric-width-of-many};
+  }
+
+  @include respond.respond(desktop) {
+    --metric-width: #{$metric-width-of-many-desktop};
+  }
+}
+
+.grid--full {
+  @include respond.respond(tablet) {
+    --metric-width: #{$metric-width-of-six};
+  }
+
+  @include respond.respond(desktop) {
+    --metric-width: #{$metric-width};
+  }
+}
+
+.item {
+  min-width: 0;
+}
+
+.metric {
+  display: grid;
+  align-content: start;
+  gap: tokens.$space-1;
+  height: 100%;
+  padding: tokens.$space-4 tokens.$space-3;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-lg;
+  background: tokens.color(surface);
+  color: tokens.color(text);
+  text-decoration: none;
+}
+
+.metric--link {
+  transition: border-color tokens.$motion-micro ease;
+
+  &:hover {
+    border-color: tokens.color(accent);
+  }
+
+  @include focus.focus-ring;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.label,
+.detail {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.value {
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h3;
+  font-weight: 700;
+  line-height: tokens.$line-height-h3;
+  overflow-wrap: anywhere;
+}

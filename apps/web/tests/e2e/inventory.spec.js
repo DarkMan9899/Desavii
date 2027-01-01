@@ -34,7 +34,9 @@ import {
   clickNextMonthUntil,
   monthsFromToday,
   login,
+  blockChosenDates,
   openPartnerCalendarDay,
+  recordExternalReservation,
 } from './calendarHelpers.js';
 import { aggregateAvailabilitySummaryByUnitType } from '../../src/modules/listings/utils/aggregateAvailabilitySummary.js';
 import { ADMIN } from './secondFactor.js';
@@ -186,14 +188,9 @@ test.describe
       iso,
     });
 
-    await page.getByRole('tab', { name: 'Block dates', exact: true }).click();
     // Every car of the fleet: capacity exhaustion is what makes the date
     // unavailable (one car blocked would leave the rest rentable).
-    await page.getByLabel('Quantity').fill(String(fleetUnit.capacity));
-    await page.getByRole('button', { name: 'Block', exact: true }).click();
-    await expect(page.getByText('Dates blocked.')).toBeVisible({
-      timeout: 10_000,
-    });
+    await blockChosenDates(page, fleetUnit.capacity);
     // Matched by this test's own exact date range, not the aggregate
     // "Active blocks (N)" tab count — repeated runs against the same
     // long-lived demo unit can leave other blocks active on other dates,
@@ -312,19 +309,8 @@ test.describe
       listingLabel: 'Yerevan Small-Group City Walk',
       iso,
     });
-    await page
-      .getByRole('tab', { name: 'External reservation', exact: true })
-      .click();
     // A phone booking for the whole group takes every place.
-    await page
-      .getByLabel('Quantity', { exact: true })
-      .fill(String(GUIDE_WALK_PLACES));
-    await page
-      .getByRole('button', { name: 'Record reservation', exact: true })
-      .click();
-    await expect(page.getByText('External reservation recorded.')).toBeVisible({
-      timeout: 10_000,
-    });
+    await recordExternalReservation(page, GUIDE_WALK_PLACES);
 
     const afterCtx = await playwrightRequest.newContext({ baseURL: API_BASE });
     const after = await afterCtx.get(
@@ -465,12 +451,7 @@ test.describe('Phase 17 — Inventory flow E: tour seat capacity', () => {
       unitLabel: '09:00 Departure',
       iso,
     });
-    await page.getByRole('tab', { name: 'Block dates', exact: true }).click();
-    await page.getByLabel('Quantity').fill(String(blockQuantity));
-    await page.getByRole('button', { name: 'Block', exact: true }).click();
-    await expect(page.getByText('Dates blocked.')).toBeVisible({
-      timeout: 10_000,
-    });
+    await blockChosenDates(page, blockQuantity);
 
     // The customer-facing badge is listing-wide, not per-unit —
     // `aggregateAvailabilitySummaryByUnitType` (Phase 18) merges every
@@ -566,32 +547,23 @@ test.describe('Phase 17 — Inventory flow F: car-rental conflict', () => {
     const fleetListingId = await resolveListingId(SLUGS.fleet);
     const fleetUnit = await resolveFleetUnit(fleetListingId);
 
-    async function recordExternalReservation(quantity) {
+    async function bookCarsElsewhere(quantity) {
       await openPartnerCalendarDay(page, {
         listingLabel: 'Ararat Valley Fleet',
         iso,
       });
-      await page
-        .getByRole('tab', { name: 'External reservation', exact: true })
-        .click();
-      await page.getByLabel('Quantity').fill(String(quantity));
-      await page
-        .getByRole('button', { name: 'Record reservation', exact: true })
-        .click();
-      await expect(
-        page.getByText('External reservation recorded.'),
-      ).toBeVisible({ timeout: 10_000 });
+      await recordExternalReservation(page, quantity);
     }
 
     await login(page, VENDOR, /\/en\/partner$/);
     // All but one car booked elsewhere: the fleet still has exactly one left.
-    await recordExternalReservation(fleetUnit.capacity - 1);
+    await bookCarsElsewhere(fleetUnit.capacity - 1);
     const partial = await remainingOn(fleetListingId, iso);
     expect(partial.availability_status).not.toBe('SOLD_OUT');
     expect(partial.remaining_count).toBe(1);
 
     // The last car booked elsewhere too: the fleet is exhausted.
-    await recordExternalReservation(1);
+    await bookCarsElsewhere(1);
     expect((await remainingOn(fleetListingId, iso)).availability_status).toBe(
       'SOLD_OUT',
     );
@@ -631,7 +603,14 @@ test.describe('Phase 17 — Inventory flow F: car-rental conflict', () => {
       iso,
     });
     await page.getByRole('tab', { name: /^External reservations/ }).click();
-    const externalRow = page.getByRole('row').filter({ hasText: iso });
+    const externalRow = page
+      .getByRole('list', { name: /^External reservations/ })
+      .getByRole('listitem')
+      .filter({ hasText: accessibleDayName(iso) });
+    // Both of this run's reservations are listed before any is cancelled.
+    await expect
+      .poll(() => externalRow.count(), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(2);
     // eslint-disable-next-line no-await-in-loop -- sequential by necessity: each iteration waits for the previous cancel's toast/refetch before re-checking the row count
     // Two reservations were recorded above (the partial one and the last
     // car); each cancel is confirmed in its dialog and waited out before
@@ -682,11 +661,11 @@ test.describe('Phase 17 — Inventory flow G: Connections / Sync Center', () => 
     await errorRow
       .getByRole('button', { name: 'Details', exact: true })
       .click();
+    const details = page.getByRole('dialog', { name: 'Airbnb iCal Sync' });
     await expect(
-      page.getByRole('tab', { name: 'Sync history', exact: true }),
+      details.getByRole('heading', { name: 'Sync history', exact: true }),
     ).toBeVisible();
-    await page.getByRole('tab', { name: 'Sync history', exact: true }).click();
-    await expect(page.getByText(/Failed|Partial/).first()).toBeVisible();
+    await expect(details.getByText(/Failed|Partial/).first()).toBeVisible();
   });
 });
 

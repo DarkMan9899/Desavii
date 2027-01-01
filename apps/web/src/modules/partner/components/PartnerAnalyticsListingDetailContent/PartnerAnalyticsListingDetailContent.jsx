@@ -1,258 +1,113 @@
 /**
  * PartnerAnalyticsListingDetailContent —
- * `/:locale/partner/analytics/listings/:listingId` (Step A6). Route-based
- * detail page, matching this codebase's established convention (item
- * detail is a route, not a modal/drawer — `PartnerBookingDetailContent`'s
- * own precedent). `getListingForAnalytics`'s ownership check (A5) means a
- * wrong-partner/soft-deleted listingId 404s server-side — masked here as
- * the same `ErrorState` any other failure shows, never a distinct
- * "doesn't belong to you" message (brief §5's anti-enumeration rule
- * applies here too).
- *
- * No contact-click metric — A5's `toPartnerListingDetailResponse` never
- * includes one (brief §28).
+ * `/:locale/partner/analytics/listings/:listingId`. How one listing of the
+ * company performed over the chosen days.
  */
 
-import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Section, Stack, Grid, Inline } from '@desavii/ui/components/layout';
-import { Card, Button } from '@desavii/ui/components/primitives';
-import { Select } from '@desavii/ui/components/form-controls';
-import { StatCard, Chart } from '@desavii/ui/components/dashboard';
-import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
+import DetailState from '../../../../components/workspace/DetailState.jsx';
+import MetricGrid from '../../../../components/workspace/MetricGrid.jsx';
+import Panel from '../../../../components/workspace/Panel.jsx';
+import RecordRows from '../../../../components/workspace/RecordRows.jsx';
+import TextLink from '../../../../components/workspace/TextLink.jsx';
 import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
+import useWorkspaceFormat from '../../../../hooks/useWorkspaceFormat.js';
 import {
-  usePartnerAnalyticsListingDetailQuery,
   useAnalyticsRangeParam,
-  ALLOWED_RANGE_DAYS,
-  formatCount,
-  formatPercent,
-  formatDay,
+  usePartnerAnalyticsListingDetailQuery,
 } from '../../../partnerAnalytics/index.js';
+import usePartnerHref from '../../hooks/usePartnerHref.js';
+import AnalyticsRange from '../analytics/AnalyticsRange.jsx';
+import TrendPanel from '../analytics/TrendPanel.jsx';
+import {
+  analyticsFigures,
+  listingSeries,
+} from '../analytics/analyticsFigures.js';
+import PartnerPage from '../shared/PartnerPage.jsx';
 
-const CHART_METRICS = [
-  'views',
-  'impressions',
-  'daily_unique_visitors',
-  'booking_requests',
+const PREFIX = 'partner.analytics';
+const HEADLINES = [
+  ['views', 'kpi.views'],
+  ['exact_unique_visitors', 'kpi.uniqueVisitors'],
+  ['impressions', 'kpi.impressions'],
+  ['net_saves', 'kpi.currentSaves'],
+  ['booking_starts', 'kpi.bookingStarts'],
+  ['booking_requests', 'kpi.bookingRequests'],
+  ['confirmed_bookings', 'kpi.confirmedBookings'],
+  ['view_to_request_conversion', 'kpi.viewToRequestConversion'],
 ];
-const DEFAULT_CHART_METRIC = 'views';
+const SEARCH_AND_PROMOTION = [
+  ['search_ctr', 'searchAndPromotion.searchCtr'],
+  ['promotion_ctr', 'searchAndPromotion.promotionCtr'],
+];
 
 export default function PartnerAnalyticsListingDetailContent() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { locale, listingId } = useParams();
+  const { formatDay } = useWorkspaceFormat();
+  const partnerHref = usePartnerHref();
   const { activePartnerId } = usePartnerContext();
   const [range, setRange] = useAnalyticsRangeParam();
-  const [chartMetric, setChartMetric] = useState(DEFAULT_CHART_METRIC);
-
-  const detailQuery = usePartnerAnalyticsListingDetailQuery({
+  const query = usePartnerAnalyticsListingDetailQuery({
     partnerId: activePartnerId,
     listingId: Number(listingId),
     rangeDays: range,
   });
-
-  const detail = detailQuery.data;
-  const chartData = useMemo(
-    () =>
-      (detail?.daily ?? []).map((point) => ({
-        day: formatDay(point.day, i18n.language),
-        value: point[chartMetric],
-      })),
-    [detail, chartMetric, i18n.language],
-  );
-
-  const breadcrumbs = [
-    { label: t('nav.home'), href: `/${locale}` },
-    { label: t('partner.nav.dashboard'), href: `/${locale}/partner` },
-    {
-      label: t('partner.analytics.heading'),
-      href: `/${locale}/partner/analytics`,
-    },
-    {
-      label: detail?.title ?? t('partner.analytics.listingDetail.heading'),
-      href: `/${locale}/partner/analytics/listings/${listingId}`,
-    },
-  ];
-
-  if (detailQuery.isError) {
-    return (
-      <Section spacing="default">
-        <PageHeader
-          title={t('partner.analytics.listingDetail.heading')}
-          breadcrumbs={breadcrumbs}
-        />
-        <ErrorState
-          title={t('partner.analytics.listingDetail.errorTitle')}
-          retryLabel={t('partner.analytics.error.retry')}
-          onRetry={detailQuery.refetch}
-        />
-      </Section>
-    );
-  }
-
-  const isLoading = detailQuery.isPending;
-  const chartOptions = CHART_METRICS.map((metric) => ({
-    value: metric,
-    label: t(`partner.analytics.chart.series.${metric}`),
-  }));
+  const detail = query.data;
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={detail?.title ?? t('partner.analytics.listingDetail.heading')}
-        breadcrumbs={breadcrumbs}
-        actions={
-          <Inline
-            gap="2"
-            role="group"
-            aria-label={t('partner.analytics.rangeSelectorLabel')}
-          >
-            {ALLOWED_RANGE_DAYS.map((value) => (
-              <Button
-                key={value}
-                variant={value === range ? 'primary' : 'secondary'}
-                aria-pressed={value === range}
-                onClick={() => setRange(value)}
-              >
-                {t('partner.analytics.rangeOption', { count: value })}
-              </Button>
-            ))}
-          </Inline>
-        }
-      />
-
-      <Stack gap="8">
-        <Grid columns={4} gap="4">
-          <StatCard
-            label={t('partner.analytics.kpi.views')}
-            value={
-              isLoading ? undefined : formatCount(detail.views, i18n.language)
-            }
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.uniqueVisitors')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.exact_unique_visitors, i18n.language)
-            }
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.impressions')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.impressions, i18n.language)
-            }
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.currentSaves')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.net_saves, i18n.language)
-            }
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.bookingStarts')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.booking_starts, i18n.language)
-            }
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.bookingRequests')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.booking_requests, i18n.language)
-            }
-            variant="info"
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.confirmedBookings')}
-            value={
-              isLoading
-                ? undefined
-                : formatCount(detail.confirmed_bookings, i18n.language)
-            }
-            variant="success"
-            isLoading={isLoading}
-          />
-          <StatCard
-            label={t('partner.analytics.kpi.viewToRequestConversion')}
-            value={
-              isLoading
-                ? undefined
-                : formatPercent(
-                    detail.view_to_request_conversion,
-                    i18n.language,
-                  )
-            }
-            isLoading={isLoading}
-          />
-        </Grid>
-        {!isLoading && <p>{t('partner.analytics.currentSavesNote')}</p>}
-
-        <Card as="div" padding="lg">
-          <Stack gap="3">
-            <Inline justify="space-between" align="center" wrap gap="3">
-              <h2>{t('partner.analytics.chart.heading')}</h2>
-              <Select
-                ariaLabel={t('partner.analytics.chart.metricLabel')}
-                options={chartOptions}
-                value={chartMetric}
-                onChange={setChartMetric}
-              />
-            </Inline>
-            <Chart
-              type="line"
-              data={chartData}
-              xKey="day"
-              yKey="value"
-              loading={isLoading}
-              emptyMessage={t('partner.analytics.chart.empty')}
-              ariaLabel={t(`partner.analytics.chart.series.${chartMetric}`)}
-              yAxisLabel={t(`partner.analytics.chart.series.${chartMetric}`)}
-            />
-          </Stack>
-        </Card>
-
-        <Card as="div" padding="lg">
-          <Stack gap="3">
-            <h2>{t('partner.analytics.searchAndPromotion.heading')}</h2>
-            {isLoading ? null : (
-              <Stack gap="2">
-                <Inline justify="space-between">
-                  <span>
-                    {t('partner.analytics.searchAndPromotion.searchCtr')}
-                  </span>
-                  <strong>
-                    {formatPercent(detail.search_ctr, i18n.language)}
-                  </strong>
-                </Inline>
-                <Inline justify="space-between">
-                  <span>
-                    {t('partner.analytics.searchAndPromotion.promotionCtr')}
-                  </span>
-                  <strong>
-                    {formatPercent(detail.promotion_ctr, i18n.language)}
-                  </strong>
-                </Inline>
-              </Stack>
+    <PartnerPage
+      title={detail?.title ?? t(`${PREFIX}.listingDetail.heading`)}
+      description={
+        detail &&
+        t(`${PREFIX}.rangeLabel`, {
+          from: formatDay(detail.from_day),
+          to: formatDay(detail.to_day),
+        })
+      }
+      trail={[{ label: t(`${PREFIX}.heading`), path: 'analytics' }]}
+      actions={<AnalyticsRange value={range} onChange={setRange} />}
+    >
+      {detail ? (
+        <>
+          <MetricGrid
+            metrics={analyticsFigures(t, locale, detail, HEADLINES).map(
+              (figure) =>
+                figure.id === 'net_saves'
+                  ? { ...figure, detail: t(`${PREFIX}.savesNow`) }
+                  : figure,
             )}
-          </Stack>
-        </Card>
-      </Stack>
-    </Section>
+          />
+          <TrendPanel daily={detail.daily} series={listingSeries(t)} />
+          <Panel
+            title={t(`${PREFIX}.searchAndPromotion.heading`)}
+            actions={
+              <TextLink href={partnerHref(`listings/${listingId}`)}>
+                {t(`${PREFIX}.openListing`)}
+              </TextLink>
+            }
+          >
+            <RecordRows
+              rows={analyticsFigures(
+                t,
+                locale,
+                detail,
+                SEARCH_AND_PROMOTION,
+              ).map(({ id, label, value }) => ({
+                key: id,
+                name: label,
+                detail: value,
+              }))}
+            />
+          </Panel>
+        </>
+      ) : (
+        <DetailState
+          query={query}
+          errorTitle={t(`${PREFIX}.listingDetail.errorTitle`)}
+        />
+      )}
+    </PartnerPage>
   );
 }

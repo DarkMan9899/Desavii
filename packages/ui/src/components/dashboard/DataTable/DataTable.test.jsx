@@ -138,3 +138,65 @@ describe('DataTable clickable rows — keyboard operability (Step A6.2)', () => 
     ).not.toBeInTheDocument();
   });
 });
+
+describe('DataTable — options for operational lists', () => {
+  const ROWS = [{ id: 'a', name: 'Alpha', count: 1 }];
+
+  /* eslint-disable react/jsx-props-no-spreading -- each test sets its own few */
+  const renderTable = (props) =>
+    render(
+      <DataTable
+        columns={COLUMNS}
+        rows={ROWS}
+        emptyTitle="No rows"
+        {...props}
+      />,
+    );
+  /* eslint-enable react/jsx-props-no-spreading */
+
+  test('without them a table keeps its plain markup', () => {
+    renderTable();
+    const cell = screen.getByRole('cell', { name: 'Alpha' });
+    expect(cell).not.toHaveAttribute('role');
+    expect(cell).not.toHaveAttribute('data-label');
+    expect(cell).not.toHaveAttribute('class');
+  });
+
+  test('a caption names it', () => {
+    renderTable({ caption: 'Letters' });
+    expect(screen.getByRole('table', { name: 'Letters' })).toBeInTheDocument();
+  });
+
+  test('stacked: every cell carries its label, and the roles CSS would drop are explicit', () => {
+    renderTable({
+      isStacked: true,
+      columns: [...COLUMNS, { key: 'actions', header: <i>Actions</i> }],
+    });
+    const [name, count, actions] = screen.getAllByRole('cell');
+    expect(name).toHaveAttribute('data-label', 'Name');
+    expect(count).toHaveAttribute('data-label', 'Count');
+    expect(actions).not.toHaveAttribute('data-label');
+    ['table', 'row', 'columnheader', 'cell'].forEach((role) =>
+      expect(screen.getAllByRole(role)[0]).toHaveAttribute('role', role),
+    );
+  });
+
+  test('a pinned column is pinned in its head and in every row', () => {
+    renderTable({
+      columns: [COLUMNS[0], { ...COLUMNS[1], isPinned: true, isNoWrap: true }],
+    });
+    expect(
+      screen.getByRole('columnheader', { name: 'Count' }).className,
+    ).toMatch(/pinned/);
+    const { className } = screen.getByRole('cell', { name: '1' });
+    expect(className).toMatch(/pinned/);
+    expect(className).toMatch(/noWrap/);
+  });
+
+  test('the empty message takes the heading level of its place', () => {
+    renderTable({ rows: [], emptyHeadingLevel: 2 });
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'No rows' }),
+    ).toBeInTheDocument();
+  });
+});

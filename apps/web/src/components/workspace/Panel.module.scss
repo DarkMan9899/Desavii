@@ -1,0 +1,60 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: tokens.$space-2 tokens.$space-4;
+  padding: tokens.$space-4;
+
+  @include respond.respond(tablet) {
+    padding: tokens.$space-4 tokens.$space-6;
+  }
+}
+
+.heading {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-body-large;
+  line-height: tokens.$line-height-body-large;
+  color: tokens.color(heading);
+}
+
+.description {
+  max-width: 75ch;
+  margin: tokens.$space-1 0 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.color(text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: tokens.$space-2 tokens.$space-4;
+}
+
+.body {
+  padding: 0 tokens.$space-4 tokens.$space-4;
+
+  @include respond.respond(tablet) {
+    padding: 0 tokens.$space-6 tokens.$space-6;
+  }
+}
+
+.flush {
+  border-top: 1px solid tokens.color(border);
+}
+
+.empty {
+  margin: 0;
+  color: tokens.color(text-muted);
+}

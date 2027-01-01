@@ -16,6 +16,8 @@ import {
 import { createNoOpEventBus } from '../../../core/events/domainEventBus.js';
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
+import { withTransaction } from '../../../infrastructure/database/transaction.js';
+import { assertUnchangedSince } from '../../../core/domain/decisionGuard.js';
 import { assertPartnerCapability } from '../../partners/authorization/partnerAuthorization.js';
 import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 
@@ -30,6 +32,9 @@ const REVIEW_MODERATION_STATUSES = [
   'REJECTED',
   'FLAGGED',
 ];
+
+// A final answer about the review is also the answer to its reports.
+const REPORT_CLOSING_STATUSES = ['APPROVED', 'REJECTED'];
 
 export class ReviewService {
   #reviewRepository;
@@ -142,6 +147,12 @@ export class ReviewService {
   }
 
   /** Public — reviews for a listing's detail page. */
+  /** The caller's own reviews, also those not published. */
+  async listOwnReviews(principal, options) {
+    if (!principal) throw new AuthenticationError();
+    return this.#reviewRepository.listByCustomerId(principal.userId, options);
+  }
+
   async listReviewsForListing(listingId, paginationOpts = {}) {
     return this.#reviewRepository.listByListingId(listingId, paginationOpts);
   }
@@ -149,6 +160,32 @@ export class ReviewService {
   /** Public — the rating badge shown on a single listing (detail page, company profile). */
   async getSummaryForListing(listingId) {
     return this.#reviewRepository.getSummaryForListingId(listingId);
+  }
+
+  /**
+   * `GET /reviews/company` — what travelers wrote about one company, with
+   * the totals over all of its reviews whatever the filters. For those who
+   * may answer reviews; nobody else in the company, and no other company.
+   */
+  async listCompanyReviews(
+    principal,
+    partnerId,
+    filters = {},
+    paginationOpts = {},
+  ) {
+    await assertPartnerCapability(
+      principal,
+      partnerId,
+      PARTNER_CAPABILITIES.RESPOND_TO_REVIEWS,
+    );
+    const [page, summary] = await Promise.all([
+      this.#reviewRepository.listByPartnerId(partnerId, {
+        ...filters,
+        ...paginationOpts,
+      }),
+      this.#reviewRepository.getSummaryForPartnerId(partnerId),
+    ]);
+    return { ...page, summary };
   }
 
   /** Public — bulk lookup for a grid of cards (search results, company listing grid). */
@@ -168,9 +205,11 @@ export class ReviewService {
   }
 
   /** `GET /reviews/admin/:id` — full detail plus every report filed against it. */
-  async getReviewAdminDetail(principal, id) {
+  async getReviewAdminDetail(principal, id, { languageCode } = {}) {
     await this.#assertPermission(principal, 'review.moderate');
-    const review = await this.#reviewRepository.findByIdAdmin(id);
+    const review = await this.#reviewRepository.findByIdAdmin(id, {
+      languageCode,
+    });
     if (!review) throw new NotFoundError('Review not found.');
     const reports = await this.#reviewRepository.listReportsForReview(id);
     return { ...review, reports };
@@ -181,33 +220,67 @@ export class ReviewService {
    * to `reviews.status_id` since auto-approval at submission time.
    * `notes` is optional free text (e.g. a removal reason), surfaced to
    * the review's author on REJECTED.
+   *
+   * Deciding on a review also answers the reports about it, so an approval
+   * or rejection closes them — including one that confirms the status the
+   * review already has ("the report is unfounded, the review stays"). The
+   * author hears about a rejection once, not each time it is confirmed.
+   *
+   * The row is locked first, so two decisions about one review happen one
+   * after the other; the change, the closed reports and the audit record
+   * are one transaction.
    */
-  async updateModerationStatus(principal, id, statusCode, notes = null) {
+  async updateModerationStatus(
+    principal,
+    id,
+    statusCode,
+    notes = null,
+    { seenUpdatedAt, languageCode } = {},
+  ) {
     if (!REVIEW_MODERATION_STATUSES.includes(statusCode)) {
       throw new ValidationError('Invalid moderation status.');
     }
     await this.#assertPermission(principal, 'review.moderate');
 
-    const before = await this.#reviewRepository.findByIdAdmin(id);
-    if (!before) throw new NotFoundError('Review not found.');
+    const before = await withTransaction(async (connection) => {
+      const locked = await this.#reviewRepository.lockById(id, connection);
+      if (!locked) throw new NotFoundError('Review not found.');
+      assertUnchangedSince(locked, seenUpdatedAt);
 
-    const updated = await this.#reviewRepository.updateModerationStatus(
-      id,
-      statusCode,
-      notes,
-      principal.userId,
-    );
+      await this.#reviewRepository.updateModerationStatus(
+        id,
+        statusCode,
+        notes,
+        principal.userId,
+        connection,
+      );
+      const closedReports = REPORT_CLOSING_STATUSES.includes(statusCode)
+        ? await this.#reviewRepository.closeOpenReports(
+            id,
+            principal.userId,
+            connection,
+          )
+        : 0;
 
-    await this.#auditLogger.record({
-      actorId: principal.userId,
-      action: 'review.moderation_status_changed',
-      targetType: 'review',
-      targetId: id,
-      beforeSnapshot: { statusCode: before.statusCode },
-      afterSnapshot: { statusCode, notes },
+      await this.#auditLogger.record(
+        {
+          actorId: principal.userId,
+          action: 'review.moderation_status_changed',
+          targetType: 'review',
+          targetId: id,
+          beforeSnapshot: { statusCode: locked.statusCode },
+          afterSnapshot: { statusCode, notes, closedReports },
+        },
+        connection,
+      );
+      return locked;
     });
 
-    if (statusCode === 'REJECTED') {
+    const updated = await this.#reviewRepository.findByIdAdmin(id, {
+      languageCode,
+    });
+
+    if (statusCode === 'REJECTED' && before.statusCode !== 'REJECTED') {
       await this.#eventBus.publish(
         createDomainEvent({
           eventType: EVENT_TYPES.REVIEW_REJECTED,

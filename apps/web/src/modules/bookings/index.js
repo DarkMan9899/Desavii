@@ -7,16 +7,24 @@
 export { default as BookingsPageContent } from './components/BookingsPageContent/BookingsPageContent.jsx';
 export { default as BookingDetailPageContent } from './components/BookingDetailPageContent/BookingDetailPageContent.jsx';
 export { default as BookingCheckoutPageContent } from './components/BookingCheckoutPageContent/BookingCheckoutPageContent.jsx';
-// Phase 8 (Auth / User Dashboard): exposed so `profile`'s
-// DashboardOverviewContent can genuinely reuse Phase 7's booking UI/data
-// layer (a single BookingCard row, its status badge, and the same
-// "My Trips" query already powering BookingsPageContent) instead of
-// rebuilding any of it.
-export { default as BookingCard } from './components/BookingCard/BookingCard.jsx';
+// The customer's own bookings, also on the account's Overview.
+export { default as BookingTicket } from './components/BookingTicket/BookingTicket.jsx';
+export { default as BookingCover } from './components/BookingCover/BookingCover.jsx';
+export { default as TripDates } from './components/TripDates/TripDates.jsx';
+export { BOOKING_SORTS } from './constants/customerBookings.js';
 export { default as BookingStatusBadge } from './components/BookingStatusBadge/BookingStatusBadge.jsx';
 // Step L6.2H2B: a booking's total, or free-reservation wording.
 export { default as BookingTotal } from './components/BookingTotal/BookingTotal.jsx';
-export { resolvePartySize } from './utils/restaurantReservation.js';
+export {
+  isFreeReservation,
+  resolvePartySize,
+} from './utils/restaurantReservation.js';
+export { bookingItemRows } from './utils/bookingItemRows.js';
+export { bookingTicketFacts } from './utils/bookingTicketFacts.js';
+export { default as BookingItems } from './components/BookingItems/BookingItems.jsx';
+export { computeNights } from './utils/computeNights.js';
+export { hourlyStayRows, isHourlyItem } from './utils/hourlyStayRows.js';
+export { resolveUnitNounKey } from './utils/resolveUnitNounKey.js';
 // Restaurant pre-order (docs/BOOKING_WIDGET_REBUILD.md §5): table only or
 // table + dishes, and the stored dish snapshot, on every booking detail.
 export { default as BookingItemMenuPreorder } from './components/BookingItemMenuPreorder/BookingItemMenuPreorder.jsx';
@@ -26,6 +34,7 @@ export { useMyBookingsQuery } from './queries/useMyBookingsQuery.js';
 // Phase 9 (Partner Dashboard).
 export { default as useBookingQuery } from './queries/useBookingQuery.js';
 export { default as usePartnerBookingsQuery } from './queries/usePartnerBookingsQuery.js';
+export { default as useBookingHistoryQuery } from './queries/useBookingHistoryQuery.js';
 // Sprint D-2 (Partner Calendar source-aware UX).
 export { default as useUnitBookingsQuery } from './queries/useUnitBookingsQuery.js';
 export { default as useConfirmBookingMutation } from './mutations/useConfirmBookingMutation.js';

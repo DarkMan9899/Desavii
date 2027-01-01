@@ -7,7 +7,7 @@
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .group {
@@ -22,13 +22,13 @@
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-h4;
   line-height: tokens.$line-height-h4;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .sectionTitle {
   margin: 0;
   font-size: tokens.$font-size-body-large;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 
@@ -44,12 +44,12 @@
   display: flex;
   gap: tokens.$space-3;
   padding-block: tokens.$space-3;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .itemEditor {
   padding: tokens.$space-3 0;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .thumb {
@@ -85,7 +85,7 @@
   min-width: 0;
   margin: 0;
   padding: tokens.$space-3;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
 }
 
@@ -93,5 +93,5 @@
   padding: 0 tokens.$space-1;
   font-size: tokens.$font-size-small;
   font-weight: 600;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }

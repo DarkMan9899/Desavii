@@ -2,7 +2,7 @@
 // language (border/focus/error treatment) but textarea has no wrapping
 // span since it does not support icon slots.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/typography' as typography;
@@ -12,13 +12,13 @@
 .textarea {
   width: 100%;
   padding: spacing.$space-3 spacing.$space-4;
-  background-color: colors.$color-white;
-  border: 1px solid colors.$color-gray-200;
+  background-color: theme.color(surface);
+  border: 1px solid theme.color(control-border);
   border-radius: radius.$radius-md;
   font-family: typography.$font-body;
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   resize: vertical;
   transition:
     border-color motion.$motion-micro motion.$ease-out,
@@ -29,18 +29,18 @@
     // gray-400 is "Disabled text" (2.47:1 on white) — an enabled textarea's
     // placeholder needs gray-600's 5.78:1 to meet WCAG AA's 4.5:1 minimum
     // (axe color-contrast, Phase 21).
-    color: colors.$color-gray-600;
+    color: theme.color(text-muted);
   }
 
   &:focus {
     outline: none;
-    border-color: colors.$color-royal-blue;
-    box-shadow: 0 0 0 3px rgba(29, 95, 214, 0.15);
+    border-color: theme.color(accent);
+    box-shadow: 0 0 0 3px theme.color(accent, 0.15);
   }
 
   &:disabled {
-    background-color: colors.$color-gray-100;
-    color: colors.$color-gray-400;
+    background-color: theme.color(surface-muted);
+    color: theme.color(text-subtle);
     cursor: not-allowed;
   }
 }
@@ -56,12 +56,12 @@
 }
 
 .textarea--error {
-  border-color: colors.$color-danger;
+  border-color: theme.color(danger);
   border-width: 1.5px;
 
   &:focus {
-    border-color: colors.$color-danger;
-    box-shadow: 0 0 0 3px rgba(193, 58, 58, 0.15);
+    border-color: theme.color(danger);
+    box-shadow: 0 0 0 3px theme.color(danger, 0.15);
   }
 }
 

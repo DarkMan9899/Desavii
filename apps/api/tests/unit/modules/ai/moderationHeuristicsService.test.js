@@ -91,6 +91,25 @@ describe('ModerationHeuristicsService', () => {
       expect(queue[0].score).toBeGreaterThan(0);
     });
 
+    test('the score never exceeds 100, whatever adds up', async () => {
+      const row = (id) => ({
+        id,
+        title: 'BEST DEAL EVER BOOK NOW!!!',
+        partnerId: 30,
+        partnerDisplayName: 'Partner C',
+      });
+      const { service } = buildService({
+        listingService: {
+          listListingsAdmin: jest
+            .fn()
+            .mockResolvedValue({ rows: [row(5), row(6)], meta: {} }),
+        },
+      });
+
+      const queue = await service.getModerationQueue(PRINCIPAL, { limit: 50 });
+      expect(queue.map((entry) => entry.score)).toEqual([100, 100]);
+    });
+
     test('a clean listing with no signals is excluded from the queue', async () => {
       const { service } = buildService({
         listingService: {

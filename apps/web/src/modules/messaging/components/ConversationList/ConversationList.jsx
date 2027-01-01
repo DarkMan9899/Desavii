@@ -25,6 +25,7 @@ export default function ConversationList({
   onSelectConversation,
   status = 'all',
   search = undefined,
+  describeSubject = undefined,
 }) {
   const { t } = useTranslation();
   const {
@@ -62,6 +63,7 @@ export default function ConversationList({
       {!isError && !isPending && conversations.length === 0 && (
         <EmptyState
           title={t('messaging.list.emptyTitle')}
+          headingLevel={2}
           description={t('messaging.list.emptyDescription')}
         />
       )}
@@ -71,6 +73,7 @@ export default function ConversationList({
             <ConversationListItem
               key={conversation.id}
               conversation={conversation}
+              subject={describeSubject?.(conversation)?.text}
               isActive={conversation.id === activeConversationId}
               onClick={() => onSelectConversation(conversation.id)}
             />
@@ -97,4 +100,6 @@ ConversationList.propTypes = {
   onSelectConversation: PropTypes.func.isRequired,
   status: PropTypes.oneOf(['all', 'archived']),
   search: PropTypes.string,
+  // Names what a conversation is about, see `MessagingPageContent`.
+  describeSubject: PropTypes.func,
 };

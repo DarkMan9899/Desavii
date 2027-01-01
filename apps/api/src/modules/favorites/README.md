@@ -8,9 +8,11 @@ Rules, Error Strategy, and Validation Strategy.
 **Endpoint contract:** see `API_SPECIFICATION.md` for this module's exact
 request/response shapes.
 
-**Sprint 1 status:** folder scaffold only. No controllers, services,
-repositories, or business logic exist yet — this module is implemented in
-a future sprint per the project roadmap.
+## Endpoints (signed-in user, own saved listings only)
+
+- `POST /favorites` and `DELETE /favorites/:listingId`: save and remove; repeating either is harmless.
+- `GET /favorites/ids`: ids of all saved listings, for the hearts on cards.
+- `GET /favorites?locale=&limit=&cursor=`: each saved listing once, newest first, titled in `locale` (then the default language, then whichever exists). `meta.total` counts all of them. A listing that is not public is left out but stays saved, so it returns when it is published again.
 
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 

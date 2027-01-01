@@ -11,6 +11,8 @@ const bookingKeys = {
   list: (filters) => [...bookingKeys.lists(), { filters }],
   details: () => [...bookingKeys.all, 'detail'],
   detail: (id) => [...bookingKeys.details(), id],
+  // Refreshed together with the booking itself.
+  history: (id) => [...bookingKeys.detail(id), 'history'],
 };
 
 export default bookingKeys;

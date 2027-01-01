@@ -25,7 +25,7 @@
     'actions';
   gap: tokens.$space-3;
   padding-block: tokens.$space-4;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
 
   &:first-child {
     padding-top: 0;
@@ -62,13 +62,13 @@
 
 .dates {
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   font-variant-numeric: tabular-nums;
 }
 
 .span {
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .details {
@@ -90,14 +90,14 @@
 .detailLabel {
   font-size: tokens.$font-size-micro;
   font-weight: 600;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .detailValue {
   margin: 0;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 

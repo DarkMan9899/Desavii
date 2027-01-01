@@ -15,9 +15,13 @@
  *
  * Role-aware workspace home (`resolveHomePath`, the account menu's
  * "workspace" link and the registration screens): the admin-area roles
- * land on `/admin`; a MANAGER on `/manager`; a MARKETING user on
- * `/marketing`; a member of a partner org on `/partner` (unless they last
- * chose the customer workspace); everyone else on `/account`.
+ * land on `/admin`; a MODERATOR on `/moderator` (Phase 2.4: until then
+ * moderators worked in `/admin`, see `moderatorAddresses.js` for links from
+ * that time); a MANAGER on `/manager`; a MARKETING user on
+ * `/marketing`; the Owner or a Manager of a company on `/partner`; its
+ * Employee on `/employee` (Phase 2.5: until then in `/partner`, see
+ * `employeeAddresses.js`), each unless they last chose another of their
+ * workspaces; everyone else on `/account`.
  *
  * Workspace switching (Phase 1.6 — `resolveAvailableWorkspaces`,
  * `resolveCurrentWorkspace`): the account menu lists every workspace the
@@ -31,17 +35,17 @@
 
 import { matchPath } from 'react-router-dom';
 import { SUPPORTED_LOCALES } from '../translations/supportedLocales.js';
+import { COMPANY_WORKSPACES } from '../hooks/useCompanyWorkspace.js';
+import { membershipsIn } from './companyMemberships.js';
+import { toEmployeeAddress } from './employeeAddresses.js';
+import { toModeratorAddress } from './moderatorAddresses.js';
 import { getLastWorkspace } from './workspacePreference.js';
 
-// The roles whose workspace is `/admin`, `/manager` and `/marketing` — also
-// what those route groups require (`routes/index.jsx`, `RequireManager`), so
+// The roles whose workspace is `/admin`, `/moderator`, `/manager` and
+// `/marketing` — also what those route groups require (`routes/index.jsx`, `RequireManager`), so
 // a return-target check and the guards can never drift apart.
-export const ADMIN_AREA_ROLES = [
-  'ADMIN',
-  'SUPER_ADMIN',
-  'MODERATOR',
-  'SUPPORT',
-];
+export const ADMIN_AREA_ROLES = ['ADMIN', 'SUPER_ADMIN', 'SUPPORT'];
+export const MODERATOR_AREA_ROLES = ['MODERATOR'];
 export const MANAGER_AREA_ROLES = ['MANAGER'];
 export const MARKETING_AREA_ROLES = ['MARKETING'];
 export const CUSTOMER_AREA_ROLES = ['CUSTOMER'];
@@ -62,6 +66,10 @@ function hasAnyRole(roles, required) {
   return roles.some((role) => required.includes(role));
 }
 
+function isMemberIn(workspace, partnerships) {
+  return membershipsIn(workspace, partnerships).length > 0;
+}
+
 // Mirrors the guarded route groups in `routes/index.jsx`; every other
 // in-app page needs nothing beyond being signed in. Listed in the order the
 // account menu offers them (Phase 1.6); the patterns never overlap.
@@ -69,12 +77,24 @@ const WORKSPACE_RULES = [
   {
     id: 'partner',
     pattern: '/:locale/partner/*',
-    allows: ({ partnerships }) => partnerships.length > 0,
+    allows: ({ partnerships }) =>
+      isMemberIn(COMPANY_WORKSPACES.PARTNER, partnerships),
+  },
+  {
+    id: 'employee',
+    pattern: '/:locale/employee/*',
+    allows: ({ partnerships }) =>
+      isMemberIn(COMPANY_WORKSPACES.EMPLOYEE, partnerships),
   },
   {
     id: 'manager',
     pattern: '/:locale/manager/*',
     allows: ({ roles }) => hasAnyRole(roles, MANAGER_AREA_ROLES),
+  },
+  {
+    id: 'moderator',
+    pattern: '/:locale/moderator/*',
+    allows: ({ roles }) => hasAnyRole(roles, MODERATOR_AREA_ROLES),
   },
   {
     id: 'admin',
@@ -118,14 +138,29 @@ export function getSafeRedirectPath(raw) {
   return SUPPORTED_LOCALES.includes(firstSegment) ? raw : null;
 }
 
+/**
+ * The start of the workspace a member of a company works in; with both, the
+ * one last chosen, or else the Partner Workspace. `null` without a company.
+ */
+function resolveCompanyHomePath({ partnerships, locale }) {
+  const own = [COMPANY_WORKSPACES.PARTNER, COMPANY_WORKSPACES.EMPLOYEE].filter(
+    (workspace) => isMemberIn(workspace, partnerships),
+  );
+  if (own.length === 0) return null;
+  const last = getLastWorkspace();
+  return `/${locale}/${own.includes(last) ? last : own[0]}`;
+}
+
 export function resolveHomePath({ roles = [], partnerships = [], locale }) {
   if (hasAnyRole(roles, ADMIN_AREA_ROLES)) return `/${locale}/admin`;
+  if (hasAnyRole(roles, MODERATOR_AREA_ROLES)) return `/${locale}/moderator`;
   if (hasAnyRole(roles, MANAGER_AREA_ROLES)) return `/${locale}/manager`;
   if (hasAnyRole(roles, MARKETING_AREA_ROLES)) return `/${locale}/marketing`;
-  if (partnerships.length > 0 && getLastWorkspace() !== 'customer') {
-    return `/${locale}/partner`;
-  }
-  return `/${locale}/account`;
+  return (
+    (getLastWorkspace() !== 'customer' &&
+      resolveCompanyHomePath({ partnerships, locale })) ||
+    `/${locale}/account`
+  );
 }
 
 // The pathname the router would match: no query or fragment, decoded
@@ -147,9 +182,10 @@ function matchesAny(patterns, pathname) {
 /**
  * Phase 1.6 — every workspace this signed-in user may open, in menu order,
  * each with its landing page: `{ id, path }` where `id` is one of
- * `customer`, `partner`, `manager`, `admin`, `marketing`. The same rules as
- * the route guards (read only, never granted), so the account menu can
- * never offer a workspace its guard would refuse.
+ * `customer`, `partner`, `employee`, `manager`, `moderator`, `admin`,
+ * `marketing`. The same rules as the route guards (read only, never
+ * granted), so the account menu can never offer a workspace its guard would
+ * refuse.
  */
 export function resolveAvailableWorkspaces({
   roles = [],
@@ -202,6 +238,38 @@ function withLocale(path, locale) {
 }
 
 /**
+ * Moderators worked in `/admin` until Phase 2.4, a company's employees in
+ * `/partner` until Phase 2.5: an address there is now the same page of
+ * their own workspace. Whoever may also open the old workspace keeps both,
+ * and every address means what it says.
+ */
+export function resolveMovedAddress(path, { roles = [], partnerships = [] }) {
+  const isModeratorOnly =
+    hasAnyRole(roles, MODERATOR_AREA_ROLES) &&
+    !hasAnyRole(roles, ADMIN_AREA_ROLES);
+  const isEmployeeOnly =
+    isMemberIn(COMPANY_WORKSPACES.EMPLOYEE, partnerships) &&
+    !isMemberIn(COMPANY_WORKSPACES.PARTNER, partnerships);
+  return (
+    (isModeratorOnly && toModeratorAddress(path)) ||
+    (isEmployeeOnly && toEmployeeAddress(path)) ||
+    path
+  );
+}
+
+// The page that asked for a session, when it is a safe in-app path this
+// user may open; otherwise `null`.
+function resolveReturnPath({ redirect, roles, partnerships, locale }) {
+  const safeRedirect = getSafeRedirectPath(redirect);
+  if (!safeRedirect) return null;
+  const target = resolveMovedAddress(withLocale(safeRedirect, locale), {
+    roles,
+    partnerships,
+  });
+  return canOpenAfterLogin(target, { roles, partnerships }) ? target : null;
+}
+
+/**
  * After a successful login (D07): back to the page that asked for it when
  * it is a safe in-app path this user may open, otherwise the public
  * homepage — never a workspace chosen by role.
@@ -212,12 +280,9 @@ export function resolvePostLoginPath({
   partnerships = [],
   locale,
 }) {
-  const safeRedirect = getSafeRedirectPath(redirect);
-  if (safeRedirect) {
-    const target = withLocale(safeRedirect, locale);
-    if (canOpenAfterLogin(target, { roles, partnerships })) return target;
-  }
-  return `/${locale}`;
+  return (
+    resolveReturnPath({ redirect, roles, partnerships, locale }) ?? `/${locale}`
+  );
 }
 
 /**
@@ -234,12 +299,10 @@ export function resolvePostAuthPath({
   partnerships = [],
   locale,
 }) {
-  const safeRedirect = getSafeRedirectPath(redirect);
-  if (safeRedirect) {
-    const target = withLocale(safeRedirect, locale);
-    if (canOpenAfterLogin(target, { roles, partnerships })) return target;
-  }
-  return resolveHomePath({ roles, partnerships, locale });
+  return (
+    resolveReturnPath({ redirect, roles, partnerships, locale }) ??
+    resolveHomePath({ roles, partnerships, locale })
+  );
 }
 
 export function partnerApplicationPath(locale) {
@@ -248,8 +311,8 @@ export function partnerApplicationPath(locale) {
 
 /**
  * The Partner "Start" CTA: a visitor creates their partner account first;
- * a signed-in member of a partner org goes to their workspace; any other
- * signed-in user applies with the account they already have (the
+ * a signed-in member of a company goes to the workspace they have there; any
+ * other signed-in user applies with the account they already have (the
  * application page itself resumes a draft or forwards an approved one).
  */
 export function resolvePartnerStartPath({
@@ -258,6 +321,8 @@ export function resolvePartnerStartPath({
   locale,
 }) {
   if (!isAuthenticated) return `/${locale}/partner/register`;
-  if (partnerships.length > 0) return `/${locale}/partner`;
-  return partnerApplicationPath(locale);
+  return (
+    resolveCompanyHomePath({ partnerships, locale }) ??
+    partnerApplicationPath(locale)
+  );
 }

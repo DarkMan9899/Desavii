@@ -1,6 +1,6 @@
 // FieldWrapper — shared label/helper/error chrome for Input and Textarea.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../functions' as fn;
 
@@ -27,7 +27,7 @@
   margin: 0;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .characterCount {
@@ -35,7 +35,7 @@
   margin: 0;
   font-size: fn.rem(13px);
   line-height: fn.rem(20px);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -47,7 +47,7 @@
   margin: 0;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-danger;
+  color: theme.color(danger);
 }
 
 .errorIcon {

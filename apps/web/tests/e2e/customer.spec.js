@@ -40,9 +40,7 @@ test.describe('Profile', () => {
 });
 
 test.describe('Settings', () => {
-  test('renders the change-password and danger-zone sections', async ({
-    page,
-  }) => {
+  test('opens from the menu', async ({ page }) => {
     await loginAsDemoCustomer(page);
     await page.getByRole('link', { name: 'Settings' }).click();
     await expect(page).toHaveURL(/\/en\/account\/settings$/);
@@ -67,13 +65,10 @@ test.describe('Bookings', () => {
     await firstBookingLink.click();
 
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+/);
-    // React Router keeps the list's old content visible for a moment
-    // while the detail page's lazily-loaded chunk resolves (React 18
-    // transition semantics) — waiting for the detail page's own unique
-    // heading, rather than a generic "BK-..." match the still-visible
-    // list also satisfies, avoids a strict-mode violation here.
-    await expect(
-      page.getByRole('heading', { level: 1, name: /^Booking BK-/ }),
-    ).toBeVisible({ timeout: 10_000 });
+    // Only the booking's own page says "Booking BK-…": the list, which stays
+    // visible until that page has loaded, has the bare reference.
+    await expect(page.getByText(/^Booking BK-/)).toBeVisible({
+      timeout: 10_000,
+    });
   });
 });

@@ -22,6 +22,10 @@
  * (`004_roles_and_permissions.js`'s deliberate SUPPORT-only view-access
  * scoping). View-only: no write routes exist for this resource.
  *
+ * Phase 2.4 (Moderation overview): `/moderation/*` answers any admin-area
+ * role with the subjects that role moderates; a role that moderates none is
+ * refused the decisions and gets `null` counts.
+ *
  * Stage 11.8 (System Health): `GET /system-health` has no extra
  * permission, same as `GET /dashboard` — every admin-area role can view
  * infra status, nothing here is ever written to.
@@ -49,6 +53,8 @@ import {
   cityBodySchema,
   updateCitySchema,
 } from './validators/marketplaceConfigValidators.js';
+import { dashboardQuerySchema } from './validators/adminDashboardValidators.js';
+import { listDecisionsQuerySchema } from './validators/moderationValidators.js';
 import { listAuditLogsQuerySchema } from './validators/auditLogValidators.js';
 import {
   idParamsSchema as settingsIdParamsSchema,
@@ -64,6 +70,7 @@ export default function createAdminRoutes({
   adminController,
   marketplaceConfigController: config,
   auditLogController,
+  moderationController,
   systemHealthController,
   settingsController,
   guards,
@@ -73,7 +80,11 @@ export default function createAdminRoutes({
 
   router.use(requireAuth, requireRole(...ADMIN_AREA_ROLES));
 
-  router.get('/dashboard', adminController.getDashboard);
+  router.get(
+    '/dashboard',
+    validate(dashboardQuerySchema),
+    adminController.getDashboard,
+  );
 
   const configure = requirePermission('marketplace.configure');
 
@@ -211,6 +222,20 @@ export default function createAdminRoutes({
     requirePermission('audit.view'),
     validate(listAuditLogsQuerySchema),
     auditLogController.list,
+  );
+
+  // No `requirePermission`: which subjects are read depends on several
+  // permissions, and ModerationService decides per subject.
+  router.get('/moderation/queues', moderationController.getQueues);
+  router.get(
+    '/moderation/decisions',
+    validate(listDecisionsQuerySchema),
+    moderationController.listDecisions,
+  );
+  router.get(
+    '/moderation/decisions/summary',
+    validate(dashboardQuerySchema),
+    moderationController.getDecisionSummary,
   );
 
   router.get('/system-health', systemHealthController.getSystemHealth);

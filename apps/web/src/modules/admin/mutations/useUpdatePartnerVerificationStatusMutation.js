@@ -1,27 +1,22 @@
 /**
- * `useUpdatePartnerVerificationStatusMutation` — wraps
- * `PATCH /partners/admin/:id/verification-status` (approve/reject/
- * request-changes). P1.2 (Master Roadmap): `reviewNote` is required by
- * the backend for NEEDS_CHANGES, optional for REJECTED, ignored for
- * APPROVED — see `updatePartnerVerificationStatus`'s own doc comment.
+ * `PATCH /partners/admin/:id/verification-status` — approve, reject or
+ * send back an application. The server requires `reviewNote` for
+ * `NEEDS_CHANGES`, takes it for `REJECTED` and ignores it for `APPROVED`.
+ * `seenUpdatedAt` is the record's `updated_at` as the person deciding saw
+ * it: the server refuses the decision when it has changed since.
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { updatePartnerVerificationStatus } from '../../../api/partners.js';
+import useDecisionRefresh from '../hooks/useDecisionRefresh.js';
 
 export function useUpdatePartnerVerificationStatusMutation() {
-  const queryClient = useQueryClient();
+  const refresh = useDecisionRefresh('partners');
 
   return useMutation({
-    mutationFn: ({ id, status, reviewNote }) =>
-      updatePartnerVerificationStatus(id, status, reviewNote),
-    onSuccess: (_response, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'partners', id] });
-      queryClient.invalidateQueries({
-        queryKey: ['admin', 'partners'],
-        exact: false,
-      });
-    },
+    mutationFn: ({ id, status, reviewNote, seenUpdatedAt }) =>
+      updatePartnerVerificationStatus(id, status, reviewNote, seenUpdatedAt),
+    onSettled: refresh,
   });
 }
 

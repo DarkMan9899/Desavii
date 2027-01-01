@@ -100,6 +100,8 @@
     "admin": "Admin",
     "customerAccount": "Customer Account",
     "managerDashboard": "Manager Dashboard",
+    "moderator": "Moderator",
+    "moderatorDashboard": "Moderator Dashboard",
     "adminDashboard": "Admin Dashboard",
     "marketingDashboard": "Marketing Dashboard",
     "login": "Log in",
@@ -107,7 +109,10 @@
     "logout": "Log out",
     "workspace": "Workspace",
     "manager": "Manager",
-    "marketing": "Marketing"
+    "marketing": "Marketing",
+    "employee": "Employee",
+    "employeeDashboard": "Employee Dashboard",
+    "breadcrumb": "Breadcrumb"
   },
   "status": {
     "loading": "Loading...",
@@ -346,7 +351,6 @@
     },
     "list": {
       "heading": "My bookings",
-      "loading": "Loading your bookings…",
       "empty": {
         "title": "No bookings yet",
         "description": "Once you request a booking, it will show up here."
@@ -355,28 +359,37 @@
         "title": "We couldn't load your bookings.",
         "retry": "Try again"
       },
-      "loadMore": "Load more",
-      "viewDetails": "View booking {{reference}}",
       "total": "Total",
-      "requestedOn": "Requested {{date}}",
       "groups": {
         "upcoming": "Upcoming",
-        "past": "Past trips",
-        "cancelled": "Cancelled"
+        "past": "Past",
+        "all": "All",
+        "requests": "Awaiting answer",
+        "closed": "Not confirmed or cancelled"
+      },
+      "description": "Requests waiting for an answer, confirmed reservations and past trips.",
+      "groupsLabel": "Which bookings to show",
+      "emptyGroup": {
+        "requests": "No request is waiting for an answer.",
+        "upcoming": "You have no confirmed trips ahead.",
+        "past": "No trips have taken place yet.",
+        "closed": "No booking was declined or cancelled."
+      },
+      "emptyFilter": "No booking has this status.",
+      "showAll": "Show all bookings",
+      "findPlace": "Find a place to go",
+      "statusLabel": "Status",
+      "anyStatus": "Any status",
+      "sort": {
+        "soonest": "Nearest trip first"
       }
     },
     "detail": {
       "heading": "Booking {{reference}}",
-      "loading": "Loading booking…",
       "error": {
-        "title": "We couldn't load this booking.",
-        "retry": "Try again"
+        "title": "We couldn't load this booking."
       },
-      "reference": "Reference",
-      "status": "Status",
       "roomType": "Room / unit type",
-      "tableLabel": "Table",
-      "dates": "Dates",
       "time": "Time",
       "pickupLocation": "Pickup location",
       "returnLocation": "Return location",
@@ -384,28 +397,63 @@
       "quantity": "Quantity",
       "guests": "Guests",
       "cancellationReason": "Cancellation reason",
-      "notes": "Notes to the host",
+      "notes": "Your note to the company",
       "contactName": "Contact name",
       "contactEmail": "Email",
       "contactPhone": "Phone",
       "total": "Total",
-      "messagePartnerAction": "Message host",
-      "messagePartnerError": "We couldn't open a conversation with the host. Please try again.",
+      "messagePartnerAction": "Message the company",
+      "messagePartnerError": "The conversation could not be opened. Try again.",
       "cancelAction": "Cancel booking",
       "cancelConfirmTitle": "Cancel this booking?",
-      "cancelConfirmDescription": "This can't be undone. The host will be notified.",
+      "cancelConfirmDescription": "{{title}}, {{dates}}. This cannot be undone, and the company will be told.",
       "cancelConfirmAction": "Yes, cancel",
       "cancelConfirmDismiss": "Keep booking",
       "cancelSuccess": "Your booking has been cancelled.",
       "cancelError": "We couldn't cancel this booking. Please try again.",
       "review": {
         "heading": "Your review",
-        "alreadySubmitted": "You've already reviewed this booking. Thank you!"
+        "sent": "Your review of this booking has been sent. Thank you!",
+        "invite": "Tell other travellers how it was.",
+        "seeAll": "See my reviews"
       },
-      "stepper": {
-        "requested": "Requested"
+      "partySize": "Party size",
+      "dateRangeLabel": {
+        "checkInOut": "Check-in / check-out",
+        "rentalDates": "Rental dates",
+        "departureDate": "Departure date",
+        "reservationDate": "Reservation date",
+        "dates": "Dates"
       },
-      "partySize": "Party size"
+      "explanation": {
+        "DRAFT": "This booking was started but not sent.",
+        "PENDING_VENDOR": "Your request has been sent. It becomes a reservation only once the company confirms it.",
+        "CONFIRMED": "The company confirmed your reservation.",
+        "REJECTED": "The company could not accept this request. Nothing is reserved.",
+        "CANCELLED_BY_CUSTOMER": "You cancelled this reservation.",
+        "CANCELLED_BY_VENDOR": "The company cancelled this reservation.",
+        "COMPLETED": "This booking has taken place.",
+        "NO_SHOW": "The company reported that nobody came. If this is wrong, write to the company or to support.",
+        "EXPIRED": "The company did not answer in time, so the request expired. Nothing is reserved."
+      },
+      "answerBy": "The company can answer until {{time}}. Without an answer the request expires by itself.",
+      "trip": "What you booked",
+      "tripRequested": "What you asked for",
+      "pickup": "Pickup",
+      "return": "Return",
+      "priceSnapshot": "The price recorded when you booked. It does not change with exchange rates or later prices.",
+      "contact": "Contact details for this booking",
+      "company": "Company",
+      "listing": "Where you're booked",
+      "openListing": "Open its page",
+      "listingUnavailable": "Its page is no longer public.",
+      "rules": "Good to know",
+      "history": "History",
+      "historyEmpty": "No changes yet.",
+      "copyReference": "Copy booking number",
+      "title": "Booking",
+      "rulesNote": "The company's rules as they are published today.",
+      "address": "Location"
     },
     "checkout": {
       "heading": "Confirm your request",
@@ -524,6 +572,17 @@
         "confirmed": "The partner confirmed this booking. Settle these extras at the venue.",
         "notProvided": "Not provided — this booking was not confirmed or was cancelled. Nothing to pay."
       }
+    },
+    "ticket": {
+      "requestedFor": "Requested for",
+      "until": "to {{date}}",
+      "nights_one": "{{count}} night",
+      "nights_other": "{{count}} nights",
+      "withMenu": "Dishes ordered in advance",
+      "withExtras": "With extras",
+      "moreItems_one": "and {{count}} more",
+      "moreItems_other": "and {{count}} more",
+      "listingFallback": "Booking {{reference}}"
     }
   },
   "payments": {
@@ -564,7 +623,7 @@
         "PROCESSING": "Processing (resolves shortly)"
       },
       "action": "Pay now",
-      "authorizedToast": "Payment authorized — you'll be charged once the host accepts your booking.",
+      "authorizedToast": "Payment authorized — you'll be charged once the company confirms your booking.",
       "successToast": "Payment successful.",
       "declinedToast": "The simulated payment was declined.",
       "processingToast": "Your payment is processing — this will resolve shortly.",
@@ -572,11 +631,11 @@
       "confirmAction": "Confirm payment",
       "disabled": {
         "title": "Online payments aren't available yet",
-        "description": "This marketplace hasn't switched on online payments. Please contact the host to arrange payment."
+        "description": "desavii doesn't take online payments yet. Please arrange the payment with the company."
       },
       "configError": {
         "title": "Payments are temporarily unavailable",
-        "description": "Something isn't configured correctly on our end. Please try again later or contact the host to arrange payment."
+        "description": "Something isn't configured correctly on our end. Please try again later or arrange the payment with the company."
       }
     },
     "list": {
@@ -589,7 +648,6 @@
         "title": "We couldn't load your payments.",
         "retry": "Try again"
       },
-      "loadMore": "Load more",
       "viewBooking": "View booking"
     },
     "partnerBalance": {
@@ -980,7 +1038,9 @@
       "EMAIL_DELIVERY_FAILED": "The email could not be sent. Try again later.",
       "VERIFICATION_LINK_INVALID": "This link has expired, was already used or was replaced by a newer one.",
       "REGISTRATION_OVER": "This registration has expired. Go back and sign up again.",
-      "REGISTRATION_PASSWORD_INCORRECT": "This is not the password you chose when you signed up."
+      "REGISTRATION_PASSWORD_INCORRECT": "This is not the password you chose when you signed up.",
+      "RECORD_CHANGED": "This record changed while you were looking at it. The latest version is shown now: check it and decide again.",
+      "INVALID_BOOKING_TRANSITION": "This booking has already been changed. Refresh the page to see its current status."
     }
   },
   "auth": {
@@ -1156,53 +1216,82 @@
     "nav": {
       "dashboard": "Overview",
       "bookings": "Bookings",
-      "payments": "Payments",
       "profile": "Profile",
       "settings": "Settings",
       "favorites": "Favorites",
       "tripPlanner": "Trip Planner",
       "messages": "Messages",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "reviews": "My reviews",
+      "security": "Security",
+      "support": "Support",
+      "quickAccess": "Quick access",
+      "unread_one": "{{count}} unread",
+      "unread_other": "{{count}} unread",
+      "groups": {
+        "trips": "Trips",
+        "inbox": "Inbox",
+        "account": "Account"
+      }
     },
     "identity": {
       "memberSince": "Joined {{year}}"
+    },
+    "tabs": {
+      "overview": "Home",
+      "bookings": "Bookings",
+      "favorites": "Saved",
+      "messages": "Messages",
+      "more": "More"
     }
   },
   "dashboard": {
     "greeting": "Welcome back, {{name}}",
-    "error": {
-      "title": "We couldn't load your dashboard.",
-      "retry": "Try again"
-    },
-    "stats": {
-      "upcoming": "Upcoming trips",
-      "pending": "Awaiting confirmation",
-      "recent": "Recent bookings"
-    },
     "upcoming": {
-      "heading": "Upcoming trips",
-      "emptyTitle": "No upcoming trips",
-      "emptyDescription": "Trips you've booked that haven't happened yet will show up here."
-    },
-    "recent": {
-      "heading": "Recent bookings",
-      "viewAll": "View all bookings",
-      "emptyTitle": "No bookings yet",
-      "emptyDescription": "When you book a stay or experience, it will show up here.",
-      "emptyAction": "Browse listings"
+      "heading": "Later trips"
     },
     "nextTrip": {
       "heading": "Your next trip",
-      "viewDetails": "View trip details"
+      "viewDetails": "Open the booking",
+      "current": "Your trip now"
     },
-    "favorites": {
-      "viewAll": "View all favorites"
+    "start": {
+      "title": "Where to next?",
+      "description": "You have no confirmed trips ahead. Find a place to stay, a table, a tour or a car.",
+      "search": "Find a place",
+      "plan": "Plan a trip"
+    },
+    "requests": {
+      "heading": "Awaiting an answer",
+      "description": "Nothing is reserved until the company confirms it."
+    },
+    "viewAll": "View all",
+    "changes": {
+      "heading": "Booking news",
+      "empty": "News about your bookings will appear here."
+    },
+    "messages": {
+      "heading": "Messages",
+      "empty": "Conversations with companies will appear here."
+    },
+    "saved": {
+      "heading": "Saved places",
+      "empty": "Tap the heart on a place to keep it here."
+    },
+    "actions": {
+      "heading": "What would you like to do?",
+      "search": "Find a place",
+      "searchHint": "Stays, food, tours, cars and more",
+      "plan": "Plan a trip",
+      "planHint": "Get a day-by-day plan",
+      "support": "Get help",
+      "supportHint": "Answers and our support team"
     }
   },
   "profile": {
     "sections": {
-      "photo": "Photo",
-      "personalInfo": "Personal information"
+      "personalInfo": "Personal information",
+      "contact": "Email"
     },
     "form": {
       "firstName": "First name",
@@ -1223,7 +1312,8 @@
         "AMD": "Armenian Dram (AMD)",
         "USD": "US Dollar (USD)",
         "EUR": "Euro (EUR)"
-      }
+      },
+      "phoneInvalid": "Enter {{min}} to {{max}} characters, or leave it empty."
     },
     "avatar": {
       "changeAction": "Change profile photo",
@@ -1250,28 +1340,56 @@
       "dangerZone": {
         "heading": "Danger zone",
         "deleteAccountUnavailable": "Self-service account deletion isn't available yet. Contact support if you'd like to delete your account."
+      },
+      "description": "Which news you get, and what you can do with your account.",
+      "account": {
+        "heading": "Your account and data",
+        "securityHint": "Password, two-factor sign-in and the devices where you're signed in.",
+        "openSecurity": "Open security",
+        "contactSupport": "Write to support"
       }
+    },
+    "page": {
+      "description": "How companies see you, and the language and currency you prefer."
+    },
+    "contact": {
+      "description": "You sign in with this address, and booking news is sent to it. It can't be changed here.",
+      "verified": "Verified",
+      "unverified": "Not verified"
+    },
+    "security": {
+      "description": "Your password, two-factor sign-in and the devices where you're signed in."
     }
   },
   "partner": {
     "companySwitcher": {
-      "label": "Active company"
+      "label": "Active company",
+      "openProfile": "Open the profile of {{company}}"
     },
     "nav": {
       "dashboard": "Overview",
       "listings": "Listings",
       "bookings": "Bookings",
-      "calendar": "Calendar",
+      "calendar": "Calendar and prices",
       "connections": "Connections",
       "profile": "Company profile",
       "staff": "Staff",
       "messages": "Messages",
       "notifications": "Notifications",
       "aiUsage": "AI Usage",
-      "analytics": "Analytics"
+      "analytics": "Analytics",
+      "groups": {
+        "daily": "Daily work",
+        "offer": "Listings and reviews",
+        "growth": "Growth",
+        "company": "Company"
+      },
+      "reviews": "Reviews",
+      "promotions": "Promotions"
     },
     "aiUsage": {
-      "heading": "AI Usage"
+      "heading": "AI Usage",
+      "description": "How often the company uses Desavii's AI tools, and how often they fail."
     },
     "analytics": {
       "heading": "Analytics",
@@ -1279,18 +1397,8 @@
       "rangeLabel": "{{from}} – {{to}}",
       "rangeSelectorLabel": "Date range",
       "rangeOption": "{{count}} days",
-      "currentSavesNote": "Current saves is a live total — it isn't limited to the selected date range.",
-      "restricted": {
-        "title": "You don't have access to Analytics",
-        "description": "Ask an owner or manager of this company for access."
-      },
       "error": {
-        "title": "We couldn't load your analytics.",
-        "retry": "Try again"
-      },
-      "noDataYet": {
-        "title": "No analytics data yet",
-        "description": "Activity will appear here after visitors interact with your listings."
+        "title": "We couldn't load your analytics."
       },
       "kpi": {
         "views": "Listing views",
@@ -1306,7 +1414,6 @@
       "chart": {
         "heading": "Trend",
         "metricLabel": "Metric",
-        "empty": "Not enough data yet",
         "series": {
           "views": "Views",
           "impressions": "Impressions",
@@ -1330,7 +1437,6 @@
       "listings": {
         "heading": "Listing performance",
         "sortLabel": "Sort by",
-        "loadMore": "Load more",
         "emptyTitle": "No listing activity yet",
         "emptyDescription": "Performance for your listings will show up here.",
         "errorTitle": "We couldn't load listing performance.",
@@ -1396,25 +1502,29 @@
           "impressions": "Impressions",
           "clicks": "Clicks"
         }
-      }
+      },
+      "savesNow": "Now, not for the period",
+      "openPromotions": "All promotions",
+      "openListing": "Open the listing"
     },
     "profile": {
       "heading": "Company profile",
       "error": {
-        "title": "We couldn't load your company profile.",
-        "retry": "Try again"
+        "title": "We couldn't load your company profile."
       },
       "viewPublicProfile": "View public company page",
-      "publicProfileNote": "This is your Partner Workspace profile editor. Changes you save here update your public company page, which customers can see.",
       "sections": {
         "media": "Logo & cover image",
-        "identity": "Company identity",
-        "social": "Social links"
+        "identity": "Company details",
+        "social": "Social links",
+        "identityHint": "The name and contacts customers use to reach you.",
+        "socialHint": "Full addresses of your pages. Leave empty what you do not use.",
+        "mediaHint": "A JPEG, PNG or WebP picture, up to 10 MB. It is published as soon as it is uploaded."
       },
       "fields": {
         "displayNameLabel": "Public business name",
         "descriptionLabel": "About your business",
-        "descriptionHelper": "Shown on your public company page in the language you're currently viewing this dashboard in.",
+        "descriptionHelper": "Shown to customers who read the site in this language: {{language}}.",
         "emailLabel": "Business email",
         "phoneLabel": "Business phone",
         "websiteLabel": "Website"
@@ -1440,7 +1550,18 @@
       "coverUploadSuccess": "Cover image updated.",
       "saveAction": "Save changes",
       "saveSuccess": "Company profile updated.",
-      "saveError": "Something went wrong. Please try again."
+      "saveError": "Something went wrong. Please try again.",
+      "description": "What customers see on your public company page.",
+      "readOnly": "Only the company's owner can change these details.",
+      "unsaved": "You have unsaved changes.",
+      "descriptionLanguages": "Language of the description",
+      "pictures": {
+        "logo": "Logo",
+        "logoHint": "A square picture works best.",
+        "cover": "Cover picture",
+        "coverHint": "The wide picture at the top of your company page.",
+        "noCover": "No cover picture yet"
+      }
     },
     "staff": {
       "heading": "Staff",
@@ -1452,7 +1573,7 @@
       "roleChangeError": "Something went wrong. Please try again.",
       "removeAction": "Remove",
       "removeConfirmTitle": "Remove {{name}}?",
-      "removeConfirmDescription": "They will immediately lose access to this company's dashboard. This can't be undone.",
+      "removeConfirmDescription": "They lose access to this company immediately. You can invite them again later.",
       "removeConfirmAction": "Yes, remove",
       "removeSuccess": "Staff member removed.",
       "removeError": "Something went wrong. Please try again.",
@@ -1470,7 +1591,9 @@
         "name": "Name",
         "email": "Email",
         "role": "Role",
-        "expires": "Expires"
+        "expires": "Expires",
+        "since": "Member since",
+        "invited": "Invited"
       },
       "roles": {
         "OWNER": "Owner",
@@ -1485,7 +1608,19 @@
         "emailRequired": "Email address is required.",
         "emailInvalid": "Enter a valid email address.",
         "roleLabel": "Role",
-        "submitAction": "Send invitation"
+        "submitAction": "Send invitation",
+        "emailHint": "They get a link to join, valid for a limited time. Inviting the same address again replaces the earlier invitation."
+      },
+      "description": "People who can work in {{company}}, and what each of them may do.",
+      "invitationsDescription": "People who were invited and have not joined yet.",
+      "changeRoleAction": "Change role",
+      "roleDialog": {
+        "title": "Role of {{name}}",
+        "save": "Save role"
+      },
+      "roleSummaries": {
+        "MANAGER": "Listings, prices, menus, bookings, the calendar, review answers and analytics. Cannot archive listings or change connections, the company profile or staff.",
+        "BOOKING_MANAGER": "Bookings, the calendar and availability. Sees listings but cannot change them, their prices or analytics."
       }
     },
     "acceptInvitation": {
@@ -1498,66 +1633,94 @@
       "notFoundTitle": "Invitation not found",
       "notFoundDescription": "This invitation link is invalid or has already been used.",
       "expiredTitle": "This invitation has expired",
-      "expiredDescription": "Ask the company to send you a new invitation."
+      "expiredDescription": "Ask the company to send you a new invitation.",
+      "panelTitle": "Your invitation",
+      "company": "Company",
+      "role": "Your role",
+      "access": "What you will work with",
+      "sentTo": "Sent to",
+      "signedInAs": "You are signed in as {{email}}. Sign out, then open the link again."
     },
     "dashboard": {
-      "greeting": "Welcome back, {{name}}",
-      "stats": {
-        "activeListings": "Active listings",
-        "draftListings": "Draft listings",
-        "upcomingBookings": "Upcoming bookings",
-        "pendingConfirmations": "Pending confirmations"
-      },
       "listings": {
-        "heading": "Your listings",
-        "viewAll": "Manage all listings",
-        "emptyTitle": "No listings yet",
+        "heading": "Listings",
+        "viewAll": "All listings",
         "emptyDescription": "Create your first listing to start accepting bookings.",
-        "emptyAction": "Create a listing",
-        "listedOn": "Listed {{date}}"
-      },
-      "bookings": {
-        "heading": "Recent bookings",
-        "viewAll": "View all bookings",
-        "emptyTitle": "No bookings yet",
-        "emptyDescription": "Bookings for your listings will show up here."
+        "attention": "Need attention",
+        "reasons": {
+          "NEEDS_CHANGES": "Needs changes",
+          "EXPIRED": "Expired",
+          "EXPIRING_SOON": "Expires soon",
+          "NO_UNITS": "Nothing to book"
+        }
       },
       "error": {
-        "title": "Something went wrong loading your dashboard.",
-        "retry": "Try again"
-      }
+        "title": "Something went wrong loading your dashboard."
+      },
+      "heading": "Today",
+      "description": "{{date}}. What needs your answer, who comes today and what is next.",
+      "showAll": "Show all {{value}}",
+      "openInBookings": "Open in bookings",
+      "figures": {
+        "pending": "Waiting for your answer",
+        "pendingNote": "New booking requests",
+        "today": "Bookings today",
+        "todayNote": "Confirmed, today included",
+        "upcoming": "Upcoming bookings",
+        "upcomingNote": "Confirmed, from tomorrow",
+        "messages": "Unread conversations",
+        "messagesNote": "In your account",
+        "unavailable": "Fully booked or closed today",
+        "outOf": "Out of {{value}} units on sale"
+      },
+      "requests": {
+        "heading": "Waiting for your answer",
+        "description": "A request without an answer expires by itself.",
+        "empty": "Every request has been answered."
+      },
+      "today": {
+        "heading": "Today",
+        "empty": "No confirmed bookings for today."
+      },
+      "upcoming": {
+        "heading": "Next",
+        "empty": "No confirmed bookings ahead yet."
+      },
+      "reviews": {
+        "heading": "Reviews",
+        "viewAll": "All reviews",
+        "empty": "No reviews yet.",
+        "rating": "{{rating}} out of 5 · reviews: {{value}}",
+        "awaiting": "Without your reply: {{value}}",
+        "allAnswered": "Every review has your reply."
+      },
+      "activity": {
+        "heading": "Bookings in a period",
+        "received": "Received",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled",
+        "byDay": "Bookings received by day",
+        "byStatus": "Bookings by status",
+        "byStatusNote": "Received in this period, as they stand now."
+      },
+      "askAi": "Ask AI for advice"
     },
     "bookings": {
       "heading": "Bookings",
       "filters": {
         "statusLabel": "Status",
-        "statusAll": "All statuses"
+        "statusAll": "All statuses",
+        "keywordLabel": "Find a booking",
+        "keywordPlaceholder": "Guest or booking number",
+        "stayLabel": "Dates of the visit",
+        "createdLabel": "Received"
       },
-      "empty": {
-        "title": "No bookings match your filters",
-        "description": "Bookings for your listings will show up here."
-      },
-      "error": {
-        "title": "Something went wrong loading your bookings.",
-        "retry": "Try again"
-      },
-      "loadMore": "Load more",
       "detail": {
         "heading": "Booking {{reference}}",
-        "loading": "Loading booking…",
         "error": {
-          "title": "We couldn't load this booking.",
-          "retry": "Try again"
+          "title": "We couldn't load this booking."
         },
         "notes": "Customer notes",
-        "timeline": {
-          "heading": "Timeline",
-          "requested": "Requested",
-          "confirmed": "Confirmed",
-          "rejected": "Rejected",
-          "cancelled": "Cancelled",
-          "completed": "Completed"
-        },
         "messageCustomerAction": "Message customer",
         "messageCustomerError": "We couldn't open a conversation with the customer. Please try again.",
         "confirmAction": "Confirm booking",
@@ -1591,12 +1754,60 @@
         "noShowConfirmDismiss": "Keep booking",
         "noShowSuccess": "Booking marked as no-show.",
         "noShowError": "Something went wrong. Please try again."
+      },
+      "unnamedGuest": "Guest",
+      "deadline": {
+        "hoursLeft": "{{value}} h left to answer",
+        "minutesLeft": "{{value}} min left to answer",
+        "expiring": "Time to answer is up"
+      },
+      "description": "Answer requests, see who is coming, and find any booking.",
+      "views": {
+        "label": "Quick views",
+        "all": "All",
+        "requests": "Waiting for your answer",
+        "today": "Today",
+        "nextDays": "Next 7 days"
+      },
+      "table": {
+        "reference": "Booking and guest",
+        "dates": "Dates",
+        "status": "Status",
+        "received": "Received",
+        "total": "Total"
+      },
+      "filtered": {
+        "title": "No bookings match your filters",
+        "description": "Change or clear the filters."
+      },
+      "record": {
+        "title": "Booking",
+        "summary": "Overview",
+        "answerBy": "Answer by",
+        "reason": "Reason given",
+        "items": "What was booked",
+        "guest": "Guest"
+      },
+      "history": {
+        "heading": "Status history",
+        "empty": "No status changes recorded yet.",
+        "automatic": "Automatically",
+        "you": "You",
+        "guest": "Guest",
+        "colleague": "Company or Desavii team"
+      },
+      "reason": {
+        "label": "Reason (optional)",
+        "helper": "The guest will see it in the booking."
+      },
+      "none": {
+        "title": "No bookings yet",
+        "description": "When a guest books one of your listings, the request appears here."
       }
     },
     "calendar": {
       "heading": "Calendar",
       "listingLabel": "Listing",
-      "unitLabel": "Bookable unit",
       "views": {
         "ariaLabel": "Calendar view",
         "month": "Month",
@@ -1611,13 +1822,13 @@
         "previousDay": "Previous day",
         "nextDay": "Next day",
         "today": "Today",
-        "noData": "No availability data for this day yet.",
-        "noEvents": "No events on this day",
-        "noEventsDescription": "No bookings, holds, blocks, or external reservations touch this date.",
+        "noEvents": "Nothing takes these dates.",
         "activeHoldBadge": "Active hold",
         "holdExpires": "Expires {{time}}",
-        "readOnlyBadge": "Read-only",
-        "viaConnection": "Via {{name}}"
+        "viaConnection": "Via {{name}}",
+        "free": "{{available}} of {{total}} free",
+        "quantity": "Units: {{count}}",
+        "events": "Bookings and blocks"
       },
       "timeline": {
         "noSlots": "This resource has no time-based departures.",
@@ -1628,7 +1839,8 @@
           "full": "Fully booked",
           "blocked": "Blocked",
           "loading": "Loading"
-        }
+        },
+        "label": "Departures by the hour"
       },
       "noListings": {
         "title": "No listings yet",
@@ -1636,11 +1848,8 @@
       },
       "noUnits": {
         "title": "This listing has no bookable units",
-        "description": "Add a bookable unit from the listing wizard to manage its calendar."
-      },
-      "legend": {
-        "available": "Available",
-        "blocked": "Blocked"
+        "description": "Add what guests can book, and its calendar appears here.",
+        "action": "Add a bookable unit"
       },
       "sources": {
         "booking": "Desavii booking",
@@ -1648,39 +1857,21 @@
         "block": "Manual block",
         "external": "External reservation"
       },
-      "selection": "Selected: {{start}} – {{end}}",
-      "form": {
-        "statusLabel": "Set status for the selected dates",
-        "statusOptions": {
-          "AVAILABLE": "Available",
-          "BLOCKED": "Blocked"
-        },
-        "apply": "Apply"
-      },
-      "applySuccess": "Availability updated.",
       "applyError": "Something went wrong. Please try again.",
-      "resourceLabel": "Resource",
       "quantityTooLarge": "Maximum is 4,294,967,295.",
-      "actionsLabel": "Actions for selected dates",
-      "listsLabel": "Inventory lists",
+      "actionsLabel": "Change these dates",
+      "listsLabel": "Taken out of the calendar",
       "breakdown": {
-        "total": "{{count}} total",
-        "available": "{{count}} available",
-        "confirmed": "{{count}} confirmed",
-        "held": "{{count}} held",
-        "external": "{{count}} external",
-        "manual": "{{count}} blocked"
+        "available": "{{count}} available"
       },
       "blocks": {
-        "tabLabel": "Block dates",
         "quantityLabel": "Quantity to block",
         "quantityInvalid": "Enter a whole number, at least 1.",
         "reasonLabel": "Reason",
         "notesLabel": "Notes (optional)",
         "blockAction": "Block",
         "unblockAction": "Unblock",
-        "createSuccess": "Dates blocked.",
-        "createError": "Could not block these dates. Please try again.",
+        "createSuccess": "The units are blocked.",
         "releaseSuccess": "Block released.",
         "releaseError": "Could not release this block. Please try again.",
         "listTitle": "Active blocks ({{count}})",
@@ -1707,26 +1898,22 @@
         "editSuccess": "Block updated.",
         "datesLabel": "Dates",
         "datesRequired": "Choose the first and last date.",
-        "editSpanHint": "Takes {{span}} out of availability."
+        "editSpanHint": "Takes {{span}} out of availability.",
+        "createTitle": "Block units"
       },
       "external": {
-        "tabLabel": "External reservation",
         "sourceLabel": "Source",
         "quantityLabel": "Quantity",
-        "quantityInvalid": "Enter a whole number, at least 1, or leave blank.",
         "guestNameLabel": "Guest name (optional)",
         "guestPhoneLabel": "Guest phone (optional)",
         "referenceLabel": "Reference (optional)",
         "recordAction": "Record reservation",
         "cancelAction": "Cancel",
         "createSuccess": "External reservation recorded.",
-        "createError": "Could not record this reservation. Please try again.",
         "cancelSuccess": "Reservation cancelled.",
         "cancelError": "Could not cancel this reservation. Please try again.",
         "cancelConfirmTitle": "Cancel this external reservation?",
         "cancelConfirmDescription": "This only removes Desavii's own local record. It does NOT cancel the reservation at the original source (e.g. Airbnb, Booking.com) — cancel it there yourself if needed.",
-        "cancelConfirmDismiss": "Keep it",
-        "mirrorWarning": "Mirrored from an external source. Desavii cannot cancel it at the source — cancelling here only removes this local record.",
         "listTitle": "External reservations ({{count}})",
         "emptyTitle": "No external reservations recorded.",
         "sourceCodes": {
@@ -1737,7 +1924,8 @@
           "EXPEDIA": "Expedia",
           "AIRBNB": "Airbnb",
           "TRAVEL_AGENCY": "Travel agency",
-          "OTHER": "Other"
+          "OTHER": "Other",
+          "CONNECTOR": "Another site's calendar"
         },
         "columns": {
           "range": "Dates",
@@ -1745,7 +1933,9 @@
           "guest": "Guest",
           "quantity": "Quantity",
           "reference": "Reference"
-        }
+        },
+        "createTitle": "Reservation from elsewhere",
+        "keepAction": "Keep it"
       },
       "csvImport": {
         "openAction": "Import from CSV",
@@ -1786,50 +1976,97 @@
         "nights_other": "{{count}} nights",
         "days_one": "{{count}} day",
         "days_other": "{{count}} days"
-      }
+      },
+      "description": "What is free, what is taken and what each day costs.",
+      "listsDescription": "What you blocked, reservations made elsewhere and closed dates.",
+      "choose": {
+        "title": "Choose dates",
+        "description": "Choose a day in the calendar, or the first and last day of a period, to see what takes it and to change its price or availability.",
+        "descriptionWithoutPrices": "Choose a day in the calendar, or the first and last day of a period, to see what takes it and to change its availability."
+      },
+      "facts": {
+        "price": "Price for a day",
+        "noPrice": "Not set for every day",
+        "available": "Free",
+        "ofTotal": "{{available}} of {{total}}",
+        "closed": "Closed for booking",
+        "confirmed": "Booked on Desavii",
+        "held": "Held for a request",
+        "external": "Reserved elsewhere",
+        "manual": "Blocked by you"
+      },
+      "actions": {
+        "close": "Close for booking",
+        "open": "Open for booking",
+        "closeListing": "Close the whole listing",
+        "price": "Set a price",
+        "usualPrice": "Back to the usual price",
+        "block": "Block units",
+        "external": "Add a reservation from elsewhere"
+      },
+      "closeSuccess": "The dates are closed for booking.",
+      "openSuccess": "The dates are open for booking.",
+      "closures": {
+        "listTitle": "Closed for the whole listing ({{count}})",
+        "emptyTitle": "No dates are closed for the whole listing.",
+        "note": "The whole listing is closed on {{dates}}. Reopen it in the list below to take bookings again.",
+        "confirmTitle": "Close the whole listing on these dates?",
+        "confirmDescription": "Guests will not be able to book any of its units. Bookings you already have stay as they are.",
+        "createSuccess": "The whole listing is closed on these dates.",
+        "reopen": "Reopen",
+        "reopenSuccess": "The listing is open on these dates again."
+      },
+      "price": {
+        "title": "Set a price for dates",
+        "amountLabel": "Price for a day, {{currency}}",
+        "usual": "The usual price is {{price}}.",
+        "datesHint_one": "{{count}} day gets this price. Bookings you already have keep theirs.",
+        "datesHint_other": "{{count}} days get this price. Bookings you already have keep theirs.",
+        "save": "Save the price",
+        "saveSuccess": "The price is saved.",
+        "clearSuccess": "The usual price applies again."
+      },
+      "resourceLabel": "Resource",
+      "otherListing": {
+        "title": "This listing is not in {{company}}",
+        "description": "Choose one of this company's listings above, or switch to the company it belongs to."
+      },
+      "descriptionWithoutPrices": "What is free, what is taken and by whom."
     },
     "connections": {
       "heading": "Connections",
-      "description": "Configure how this listing's availability stays in sync with external calendars and channels.",
+      "description": "Keep your Desavii calendar and other booking sites in step, so the same dates aren't sold twice.",
       "addAction": "Add connection",
       "detailsAction": "Details",
       "testAction": "Test",
       "syncAction": "Sync now",
       "disconnectAction": "Disconnect",
-      "closeDetailsAction": "Close",
-      "cancelAction": "Cancel",
       "resolveAction": "Resolve",
-      "createSuccess": "Connection created.",
-      "createError": "Could not create this connection. Please try again.",
+      "createSuccess": "Connection added.",
+      "createError": "Could not add this connection. Please try again.",
       "testSuccess": "Connection test succeeded: {{message}}",
       "testFailure": "Connection test failed: {{message}}",
       "testError": "Could not test this connection. Please try again.",
       "syncSuccess": "Sync finished: {{status}}.",
       "syncError": "Could not sync this connection. Please try again.",
       "disconnectConfirmTitle": "Disconnect \"{{name}}\"?",
-      "disconnectConfirmDescription": "This connection will stop syncing. This can't be undone.",
+      "disconnectConfirmDescription": "Reading and sharing stop at once and can't be restored. Reservations already read stay in the calendar until they are cancelled there.",
       "disconnectConfirmAction": "Yes, disconnect",
       "disconnectSuccess": "Connection disconnected.",
       "disconnectError": "Could not disconnect this connection. Please try again.",
-      "mappingSuccess": "Mapping saved.",
-      "mappingError": "Could not save this mapping. Please try again.",
       "resolveConfirmTitle": "Resolve this conflict?",
       "resolveConfirmDescription": "This marks the conflict as reviewed. It won't undo any sync action.",
       "resolveConfirmAction": "Yes, resolve",
       "resolveSuccess": "Conflict resolved.",
       "resolveError": "Could not resolve this conflict. Please try again.",
-      "errorTitle": "Something went wrong loading your connections.",
-      "errorRetry": "Try again",
-      "emptyTitle": "No connections configured yet.",
-      "emptyDescription": "Add a connection to sync availability with an external calendar or channel.",
-      "neverSynced": "Never synced",
-      "detailTabsLabel": "Connection details",
+      "emptyTitle": "No connections yet",
+      "emptyDescription": "Read the calendar of another booking site, or share yours with it.",
+      "neverSynced": "Not read yet",
       "columns": {
         "name": "Name",
-        "type": "Type",
-        "direction": "Direction",
         "status": "Status",
-        "lastSync": "Last successful sync"
+        "lastSync": "Last read",
+        "purpose": "What it does"
       },
       "connectorTypes": {
         "MANUAL": "Manual entry",
@@ -1837,17 +2074,6 @@
         "CSV": "CSV import",
         "GENERIC_API": "API",
         "GENERIC_WEBHOOK": "Webhook"
-      },
-      "directions": {
-        "IMPORT": "Import",
-        "EXPORT": "Export",
-        "BOTH": "Import & export"
-      },
-      "statuses": {
-        "ACTIVE": "Active",
-        "ERROR": "Error",
-        "PAUSED": "Paused",
-        "DISCONNECTED": "Disconnected"
       },
       "syncStatuses": {
         "SUCCESS": "Success",
@@ -1862,45 +2088,79 @@
         "AMBIGUOUS_MAPPING": "No unit mapped",
         "CAPACITY_CONFLICT": "Already booked on Desavii"
       },
-      "exportFeed": {
-        "label": "iCal export feed URL"
-      },
-      "syncRuns": {
-        "tabLabel": "Sync history",
-        "emptyTitle": "No sync runs yet.",
-        "recordsSummary": "{{created}} created, {{skipped}} skipped",
-        "columns": {
-          "startedAt": "Started",
-          "trigger": "Trigger",
-          "status": "Status",
-          "records": "Records",
-          "error": "Error"
-        }
-      },
-      "conflicts": {
-        "tabLabel": "Conflicts ({{count}})",
-        "emptyTitle": "No unresolved conflicts.",
-        "columns": {
-          "event": "Event",
-          "type": "Type",
-          "createdAt": "Detected"
-        }
-      },
-      "mapping": {
-        "tabLabel": "Mapping",
-        "noListingTitle": "This connection has no listing to map units from.",
-        "externalResourceIdLabel": "External resource id",
-        "unitLabel": "Bookable unit",
-        "saveAction": "Save mapping"
-      },
       "form": {
         "title": "Add connection",
         "nameLabel": "Name",
-        "connectorTypeLabel": "Connector type",
-        "directionLabel": "Direction",
         "listingLabel": "Listing",
-        "feedUrlLabel": "iCal feed URL",
-        "saveAction": "Create connection"
+        "feedUrlLabel": "Address of the other calendar",
+        "saveAction": "Add connection",
+        "editTitle": "Edit connection",
+        "saveChangesAction": "Save changes",
+        "purposeLabel": "What should it do?",
+        "unitLabel": "Room or unit",
+        "noUnits": "This listing has nothing to book yet. Add its rooms or other units first.",
+        "feedUrlHint": "Copy the calendar (iCal) address from the other site. It starts with https://.",
+        "feedUrlKeepHint": "Leave empty to keep the current address.",
+        "nameHint": "Only you see it, for example “Booking.com, double room”.",
+        "mistakes": {
+          "listingRequired": "Choose a listing.",
+          "unitRequired": "Choose a room or unit.",
+          "addressRequired": "Enter the calendar's address.",
+          "addressInvalid": "Enter the full address. It starts with https://.",
+          "nameRequired": "Enter a name.",
+          "nameTooLong": "Use at most {{max}} characters."
+        }
+      },
+      "purposes": {
+        "IMPORT": "Reads another calendar",
+        "EXPORT": "Shares your calendar",
+        "BOTH": "Reads and shares"
+      },
+      "purposeSummaries": {
+        "IMPORT": "Dates booked on the other site are closed on Desavii too.",
+        "EXPORT": "The other site sees which dates are taken on Desavii.",
+        "BOTH": "Each site sees the dates taken on the other."
+      },
+      "wholeListing": "The whole listing",
+      "noUnit": "Not chosen: nothing can be closed",
+      "updateSuccess": "Connection saved.",
+      "updateError": "Could not save this connection. Please try again.",
+      "editAction": "Edit",
+      "pauseAction": "Pause",
+      "resumeAction": "Resume",
+      "pauseSuccess": "Paused. The other calendar isn't read until you resume.",
+      "resumeSuccess": "Resumed. The other calendar is read every 15 minutes.",
+      "testPassed": "The calendar can be read. Reservations in it: {{count}}.",
+      "syncOutcome": {
+        "SUCCESS": "Calendar read. New: {{created}}, changed: {{updated}}.",
+        "PARTIAL": "Calendar read, but some dates need your attention."
+      },
+      "share": {
+        "title": "Address for the other site",
+        "description": "Paste it where the other site asks for a calendar (iCal) address. It shows which dates of the coming year are taken, never who booked them.",
+        "copyAction": "Copy address"
+      },
+      "feedErrors": {
+        "FEED_URL_MISSING": "This connection has no calendar address yet. Edit it to add one.",
+        "INVALID_FEED_URL": "The calendar's address isn't valid. It has to start with https://.",
+        "FEED_URL_UNRESOLVABLE": "The site in the calendar's address wasn't found. Check the address.",
+        "FEED_URL_BLOCKED": "This address isn't on the public internet, so it can't be read.",
+        "FEED_REDIRECTED": "The address leads to another one. Copy the direct calendar address from the other site.",
+        "FEED_RESPONSE_TOO_LARGE": "The calendar is too large to read.",
+        "FEED_HTTP_ERROR": "The other site refused to give the calendar. Check that the address is still current.",
+        "FEED_UNREACHABLE": "The other site didn't answer. It will be tried again.",
+        "FEED_NOT_A_CALENDAR": "There is no calendar at this address. Copy the calendar (iCal) address from the other site.",
+        "UNKNOWN": "The calendar couldn't be read. Please try again."
+      },
+      "conflicts": {
+        "title": "Dates to check",
+        "description": "Booked on the other site, but not free on Desavii. Contact one of the guests, then mark the conflict as resolved.",
+        "emptyTitle": "Nothing to check."
+      },
+      "syncRuns": {
+        "title": "Sync history",
+        "emptyTitle": "The other calendar hasn't been read yet.",
+        "changes": "New: {{created}}, changed: {{updated}}, unchanged: {{skipped}}"
       }
     },
     "listings": {
@@ -1917,11 +2177,6 @@
         "title": "No listings match your filters",
         "description": "Try a different search or status filter, or create a new listing."
       },
-      "error": {
-        "title": "Something went wrong loading your listings.",
-        "retry": "Try again"
-      },
-      "loadMore": "Load more",
       "actions": {
         "view": "View",
         "edit": "Edit",
@@ -1943,13 +2198,11 @@
       "archiveConfirmTitle": "Archive this listing?",
       "archiveConfirmDescription": "Archived listings are hidden from customers and can't be republished. This can't be undone.",
       "archiveConfirmAction": "Yes, archive",
-      "archiveConfirmDismiss": "Cancel",
       "archiveSuccess": "Listing archived.",
       "archiveError": "Something went wrong. Please try again.",
       "deleteConfirmTitle": "Delete this listing?",
       "deleteConfirmDescription": "This permanently removes the listing from your account. This can't be undone.",
       "deleteConfirmAction": "Yes, delete",
-      "deleteConfirmDismiss": "Cancel",
       "deleteSuccess": "Listing deleted.",
       "deleteError": "Something went wrong. Please try again.",
       "renew": {
@@ -1974,7 +2227,16 @@
         "retainedUntil": "Retained until {{date}}"
       },
       "submitSuccess": "Your listing was submitted for review.",
-      "submitError": "This listing isn't ready to submit yet. Open it to see what's missing."
+      "submitError": "This listing isn't ready to submit yet. Open it to see what's missing.",
+      "description": "Everything your company offers on Desavii.",
+      "none": {
+        "title": "No listings yet",
+        "description": "Create the first one: guests will be able to find and book it after a review."
+      },
+      "table": {
+        "price": "Price",
+        "created": "Created"
+      }
     },
     "listingWizard": {
       "back": "Back",
@@ -2365,6 +2627,7 @@
         "errorTitle": "We couldn't load this section.",
         "editUnit": "Edit",
         "capacitySummary": "{{count}} available",
+        "capacityTotal": "{{count}} in total",
         "maxGuestsSummary": "Sleeps {{count}}",
         "saveUnit": "Save changes",
         "roomBasicsHeading": "Room basics",
@@ -2880,19 +3143,12 @@
         },
         "published": {
           "title": "This listing is live",
-          "description": "To change it, unpublish it from your listings first, then edit it and submit it for review again."
+          "description": "To change it, unpublish it from your listings first, then edit it and submit it for review again.",
+          "askOwner": "To change it, ask the company's owner to unpublish it. Then edit it and submit it for review again."
         }
       }
     },
-    "listingRooms": {
-      "heading": "{{units}} — {{title}}",
-      "loading": "Loading listing…",
-      "errorTitle": "Couldn't load this listing"
-    },
     "listingMenu": {
-      "heading": "Menu — {{title}}",
-      "loading": "Loading listing…",
-      "errorTitle": "Couldn't load this listing",
       "menusLoading": "Loading menu…",
       "menusErrorTitle": "Couldn't load this menu.",
       "noMenus": "No menus yet. Add one to get started.",
@@ -2944,9 +3200,6 @@
       "deleteItemConfirmDismiss": "Cancel"
     },
     "listingOpeningHours": {
-      "heading": "Opening hours — {{title}}",
-      "loading": "Loading listing…",
-      "errorTitle": "Couldn't load this listing",
       "hoursLoading": "Loading opening hours…",
       "hoursErrorTitle": "Couldn't load opening hours.",
       "mode": {
@@ -2974,7 +3227,6 @@
     "catalog": {
       "loading": "Loading the catalog…",
       "errorTitle": "The catalog couldn’t be loaded",
-      "heading": "Menu & services — {{title}}",
       "intro": "Everything here is optional. Guests can browse it on your listing; items you offer for pre-order can be requested with a booking, are paid at your venue and are always confirmed by you.",
       "notApplicable": "This kind of listing keeps its offerings elsewhere — a restaurant uses its menu.",
       "noSections": "No sections yet.",
@@ -3022,6 +3274,96 @@
         "SERVICE_VEHICLE": "Extras & equipment",
         "PACKAGE": "Packages"
       }
+    },
+    "reviews": {
+      "stars": "{{value}} out of 5",
+      "heading": "Reviews",
+      "description": "What guests say about your listings. Your answers are public.",
+      "figures": {
+        "rating": "Average rating",
+        "count": "Reviews",
+        "awaiting": "Waiting for an answer"
+      },
+      "filters": {
+        "reply": "Your answer",
+        "replyAll": "Answered or not",
+        "awaiting": "Waiting for an answer",
+        "replied": "Answered",
+        "rating": "Rating",
+        "ratingAll": "Any rating"
+      },
+      "none": {
+        "title": "No reviews yet",
+        "description": "Guests can leave a review after their booking is completed."
+      },
+      "filtered": {
+        "title": "No reviews match your filters",
+        "description": "Change or clear the filters."
+      },
+      "openBooking": "Booking",
+      "answered": "Your answer, {{date}}",
+      "notPublic": "This listing is not on the site now, so its reviews cannot be answered.",
+      "replyHelper": "Everyone who opens the listing will see it.",
+      "replyRequired": "Write an answer first."
+    },
+    "common": {
+      "listing": "Listing",
+      "allListings": "All listings"
+    },
+    "promotions": {
+      "heading": "Promotions",
+      "description": "Your promoted listings and how often they were seen and clicked. Promotions are arranged with the Desavii team.",
+      "dates": "Dates"
+    },
+    "listingPages": {
+      "loadError": "This listing could not be loaded",
+      "nav": {
+        "label": "Pages of this listing",
+        "overview": "Overview",
+        "edit": "Edit",
+        "units": "Units",
+        "menu": "Menu",
+        "catalog": "Menu and services",
+        "openingHours": "Opening hours",
+        "calendar": "Calendar and prices",
+        "analytics": "Analytics"
+      },
+      "new": {
+        "heading": "New listing",
+        "description": "Every step is saved, so you can stop and come back at any time."
+      },
+      "status": {
+        "heading": "On the site",
+        "DRAFT": "A draft: guests do not see it.",
+        "UNPUBLISHED": "Taken off the site: guests do not see it.",
+        "ARCHIVED": "Archived: it can no longer be published.",
+        "openPublic": "Open on the site",
+        "preview": "Preview"
+      },
+      "facts": {
+        "heading": "Main facts",
+        "category": "Category",
+        "place": "Place",
+        "price": "Default price",
+        "reviews": "Guest rating",
+        "rating": "{{rating}} · reviews: {{value}}",
+        "photos": "Photos and videos",
+        "published": "Published",
+        "updated": "Last change"
+      },
+      "bookings": {
+        "heading": "Newest bookings",
+        "viewAll": "All bookings of this listing",
+        "empty": "Nobody has booked this listing yet."
+      }
+    },
+    "messages": {
+      "description": "Your conversations with guests and colleagues, from every company you work in.",
+      "booking": "Booking {{reference}}"
+    },
+    "notifications": {
+      "description": "What happened in every company you work in, addressed to you.",
+      "searchPlaceholder": "Booking number or connection"
     }
   },
   "admin": {
@@ -3044,55 +3386,90 @@
       "aiUsage": "AI Usage",
       "inventory": "Inventory",
       "promotions": "Promotions",
-      "groups": {
-        "marketplace": "Marketplace",
-        "users": "Users",
-        "partners": "Partners",
-        "listings": "Listings",
-        "bookings": "Bookings",
-        "reviews": "Reviews",
-        "operations": "Operations",
-        "content": "Content",
-        "ai": "AI",
-        "system": "System"
-      },
       "managers": "Managers",
       "contactInquiries": "Contact Inquiries",
-      "blog": "Blog"
+      "blog": "Blog",
+      "groups": {
+        "people": "People and companies",
+        "catalog": "Catalog",
+        "bookings": "Bookings and payments",
+        "moderation": "Moderation",
+        "marketing": "Marketing and content",
+        "support": "Support and messages",
+        "system": "System"
+      }
     },
     "dashboard": {
       "heading": "Marketplace overview",
       "stats": {
         "users": "Users",
-        "partners": "Partners",
-        "listings": "Listings",
         "publishedListings": "Published listings",
         "bookings": "Bookings",
-        "completedBookings": "Completed bookings"
+        "completedBookings": "Completed bookings",
+        "heading": "In total",
+        "activePartners": "Active companies",
+        "reviews": "Reviews",
+        "outOf": "Out of {{value}}"
       },
       "pendingActions": {
         "heading": "Needs your attention",
         "partners": "Partners awaiting verification",
         "listings": "Listings awaiting moderation",
         "bookings": "Bookings awaiting vendor response",
-        "allClear": "Nothing pending — you're all caught up."
+        "allClear": "Nothing pending — you're all caught up.",
+        "reviews": "Reviews awaiting moderation",
+        "refunds": "Refunds to decide by hand",
+        "inquiries": "New contact requests",
+        "promotionRequests": "New promotion requests",
+        "paidPromotions": "Paid promotions to approve",
+        "connections": "Calendar connections that fail",
+        "conflicts": "Calendar conflicts to review"
       },
       "bookingValue": {
         "heading": "Booking value",
-        "note": "Listed value of confirmed and completed bookings — not the same as total payments received, since not every booking has been paid online yet."
-      },
-      "chart": {
-        "heading": "Bookings, last 14 days"
+        "note": "The price of confirmed and completed bookings made in this period. This is not money received: not every booking is paid online."
       },
       "recentActivity": {
         "heading": "Recent activity",
         "empty": "No activity yet.",
         "systemActor": "System",
-        "entry": "{{actor}} — {{action}} ({{target}} #{{id}})"
+        "all": "Full history"
       },
       "error": {
-        "title": "Something went wrong loading the dashboard.",
-        "retry": "Try again"
+        "title": "Something went wrong loading the dashboard."
+      },
+      "description": "What needs someone now, and how the marketplace is doing.",
+      "period": {
+        "heading": "In a period",
+        "new": {
+          "users": "New users",
+          "partners": "New companies",
+          "listings": "New listings",
+          "bookings": "New bookings",
+          "reviews": "New reviews",
+          "review_reports": "Reports about reviews",
+          "inquiries": "Contact requests"
+        },
+        "bookingsByDay": "New bookings by day",
+        "usersByDay": "New users by day",
+        "bookingsByStatus": "Bookings by status",
+        "bookingsByStatusNote": "Bookings made in this period, as they stand now."
+      },
+      "quickActions": {
+        "heading": "Quick actions",
+        "findUser": "Find a user",
+        "findBooking": "Find a booking",
+        "findListing": "Find a listing",
+        "checkFlagged": "Check suspicious listings",
+        "answerMessages": "Open messages",
+        "createPromotion": "Create a promotion",
+        "writePost": "Write a blog post",
+        "editPages": "Edit the site's pages"
+      },
+      "serviceAlert": {
+        "title": "Part of the system does not answer",
+        "failing": "Not answering: {{names}}.",
+        "open": "Open System health"
       }
     },
     "users": {
@@ -3102,13 +3479,16 @@
         "keywordLabel": "Search users",
         "keywordPlaceholder": "Search by name or email",
         "statusLabel": "Status",
-        "statusAll": "All statuses"
+        "statusAll": "All statuses",
+        "roleLabel": "Role",
+        "roleAll": "All roles"
       },
       "table": {
         "name": "Name",
         "email": "Email",
         "status": "Status",
-        "roles": "Roles"
+        "roles": "Roles",
+        "joined": "Registered"
       },
       "status": {
         "ACTIVE": "Active",
@@ -3132,16 +3512,13 @@
       "activateConfirmAction": "Activate",
       "suspendSuccess": "User suspended.",
       "activateSuccess": "User reactivated.",
-      "statusError": "Something went wrong. Please try again."
+      "statusError": "Something went wrong. Please try again.",
+      "description": "Everyone with an account on Desavii, their roles and access."
     },
     "userDetail": {
-      "loading": "Loading…",
       "roles": "Roles",
-      "joined": "Joined {{date}}",
-      "lastLogin": "Last login {{date}}",
       "error": {
-        "title": "We couldn't load this user.",
-        "retry": "Try again"
+        "title": "We couldn't load this user."
       },
       "bookings": {
         "heading": "Booking history",
@@ -3150,7 +3527,10 @@
       "partnerships": {
         "heading": "Partner memberships",
         "empty": "Not a member of any partner organization."
-      }
+      },
+      "profile": "Profile",
+      "lastSignIn": "Last sign-in",
+      "neverSignedIn": "Never signed in"
     },
     "partners": {
       "heading": "Partners",
@@ -3168,7 +3548,8 @@
         "email": "Email",
         "verification": "Verification",
         "moderation": "Visibility",
-        "listings": "Listings"
+        "listings": "Listings",
+        "registered": "Registered"
       },
       "verificationStatus": {
         "DRAFT": "Draft",
@@ -3199,15 +3580,14 @@
       "restoreConfirmAction": "Restore",
       "suspendSuccess": "Partner suspended.",
       "restoreSuccess": "Partner restored.",
-      "statusError": "Something went wrong. Please try again."
+      "statusError": "Something went wrong. Please try again.",
+      "description": "Companies that sell on Desavii: their applications, visibility and listings."
     },
     "partnerDetail": {
-      "loading": "Loading…",
       "owner": "Owner",
       "noOwner": "No owner on record",
       "error": {
-        "title": "We couldn't load this partner.",
-        "retry": "Try again"
+        "title": "We couldn't load this partner."
       },
       "stats": {
         "totalListings": "Total listings",
@@ -3217,7 +3597,8 @@
         "heading": "Company details",
         "legalName": "Legal name",
         "phone": "Phone",
-        "website": "Website"
+        "website": "Website",
+        "description": "Description"
       },
       "verification": {
         "heading": "Verification",
@@ -3240,18 +3621,16 @@
         "reviewNoteOptionalHint": "Optional — left blank, no reason is recorded."
       },
       "moderation": {
-        "heading": "Visibility",
-        "suspendAction": "Suspend",
-        "restoreAction": "Restore"
+        "heading": "Visibility"
       },
       "bookings": {
         "heading": "Recent bookings",
         "empty": "No bookings yet."
-      }
+      },
+      "viewListings": "View listings"
     },
     "listingModeration": {
       "heading": "Listing Moderation",
-      "loadMore": "Load more",
       "filters": {
         "keywordLabel": "Search listings",
         "keywordPlaceholder": "Search by title or partner",
@@ -3272,8 +3651,8 @@
         "partner": "Partner",
         "status": "Status",
         "moderation": "Moderation",
-        "submitted": "Submitted",
-        "lifecycle": "Lifecycle"
+        "lifecycle": "Lifecycle",
+        "created": "Created"
       },
       "moderationStatus": {
         "PENDING": "Pending",
@@ -3294,7 +3673,6 @@
       },
       "error": {
         "title": "Something went wrong loading listings.",
-        "retry": "Try again",
         "permission": "You don't have permission to moderate this listing.",
         "notFound": "This listing is no longer available.",
         "conflict": "This listing's status changed elsewhere — showing the latest information.",
@@ -3320,26 +3698,28 @@
       "reasonLabel": "Reason",
       "reasonPlaceholder": "e.g. Missing required photos.",
       "reasonRequiredHint": "A reason is required.",
-      "statusError": "Something went wrong. Please try again."
+      "statusError": "Something went wrong. Please try again.",
+      "description": "Decide on submitted listings and look up any other.",
+      "untitled": "Untitled listing"
     },
     "listingDetail": {
-      "loading": "Loading…",
       "typeLabel": "Type",
       "slugLabel": "Slug",
       "moderationNotesLabel": "Moderation notes",
       "partner": {
-        "heading": "Company",
-        "error": "We couldn't load this listing's company."
+        "heading": "Company"
       },
       "pricing": {
         "heading": "Pricing",
-        "empty": "No pricing configured yet."
+        "empty": "No pricing configured yet.",
+        "model": "Charged"
       },
       "sections": {
         "localizedContent": "Localized content",
         "details": "Details",
         "commercial": "Commercial & operations",
-        "lifecycle": "Lifecycle"
+        "lifecycle": "Lifecycle",
+        "state": "Status and decision"
       },
       "lifecycle": {
         "publicationPeriodLabel": "Publication period",
@@ -3360,12 +3740,13 @@
       "commercial": {
         "bookableUnitsHeading": "Bookable units",
         "bookableUnitsEmpty": "No bookable units configured yet.",
-        "departureWindowLabel": "Departs {{start}}–{{end}}"
+        "departureWindowLabel": "Departs {{start}}–{{end}}",
+        "unitName": "Unit",
+        "unitPrice": "Base price"
       },
       "history": {
         "heading": "Moderation history",
         "empty": "No moderation history yet.",
-        "notesPrefix": "Note:",
         "submittedForReview": "Submitted for review"
       },
       "viewInventoryAction": "View inventory",
@@ -3377,22 +3758,21 @@
           "PUBLISHED": "Published listings can’t be edited. Unpublish it first, then edit and submit it for review again.",
           "PENDING_REVIEW": "This listing is under review and can’t be edited until it is approved or returned for changes."
         }
-      }
+      },
+      "detailsEmpty": "No details filled in yet."
     },
     "promotions": {
       "heading": "Promotions",
       "description": "Activate, extend, or end a listing's Home or Category promotion.",
-      "errorTitle": "Could not load promotions",
-      "errorRetry": "Retry",
       "emptyTitle": "No promotions yet",
       "emptyDescription": "Create one to feature a listing on the Home page or at the top of its category.",
       "filters": {
-        "listingIdLabel": "Listing ID",
-        "listingIdPlaceholder": "e.g. 42",
         "placementLabel": "Placement",
         "allPlacements": "All placements",
         "statusLabel": "Status",
-        "allStatuses": "All statuses"
+        "allStatuses": "All statuses",
+        "keywordLabel": "Search promotions",
+        "keywordPlaceholder": "Search by listing or partner"
       },
       "columns": {
         "listing": "Listing",
@@ -3400,7 +3780,7 @@
         "status": "Status",
         "dates": "Dates",
         "priority": "Priority",
-        "payment": "Payment"
+        "partner": "Partner"
       },
       "payment": {
         "confirmed": "Payment confirmed",
@@ -3409,15 +3789,14 @@
       "create": {
         "openAction": "Promote a listing",
         "title": "Create promotion",
-        "listingIdLabel": "Listing ID",
         "placementLabel": "Placement",
         "bothPlacementsLabel": "Both (Home + Category)",
         "categoryLabel": "Category",
         "productLabel": "Duration / price",
         "homeProductLabel": "Home duration / price",
         "categoryProductLabel": "Category duration / price",
-        "productDurationLabel": "{{days}} days — {{amount}} {{currency}}",
-        "productCustomLabel": "Custom period — {{amount}} {{currency}} per day",
+        "productDurationLabel": "{{days}} days — {{price}}",
+        "productCustomLabel": "Custom period — {{price}} per day",
         "startDateLabel": "Start date",
         "endDateLabel": "End date",
         "priorityLabel": "Priority (higher shows first)",
@@ -3425,7 +3804,7 @@
         "noteLabel": "Note (optional)",
         "submitAction": "Create promotion",
         "success": "Promotion created.",
-        "error": "Could not create this promotion. Please try again."
+        "homeCreated": "The Home promotion was created. The Category one was not: correct it and try again."
       },
       "actions": {
         "markPaidAction": "Mark paid",
@@ -3449,13 +3828,17 @@
         "extendCurrentEnd": "Currently ends {{date}}.",
         "extendNewEndDateLabel": "New end date",
         "extendSuccess": "Promotion extended.",
-        "extendError": "Could not extend this promotion. Please try again.",
-        "actionError": "Something went wrong. Please try again."
-      }
+        "actionError": "Something went wrong. Please try again.",
+        "markPaidConfirmTitle": "Mark this promotion as paid?",
+        "markPaidConfirmDescription": "Confirm only after the money has been received. The promotion then waits for approval.",
+        "approveConfirmTitle": "Approve this promotion?",
+        "approveConfirmDescription": "Visitors see it from its first day, or right away if that day has come."
+      },
+      "onlyListing": "Promotions of one listing: {{title}}",
+      "overlapError": "This listing already has a promotion in this place on some of these days."
     },
     "reviewModeration": {
       "heading": "Review Moderation",
-      "loadMore": "Load more",
       "filters": {
         "moderationLabel": "Moderation",
         "moderationAll": "All moderation statuses",
@@ -3469,7 +3852,8 @@
         "rating": "Rating",
         "content": "Review",
         "status": "Status",
-        "reports": "Reports"
+        "reports": "Reports",
+        "written": "Written"
       },
       "moderationStatus": {
         "PENDING": "Pending",
@@ -3482,8 +3866,7 @@
         "description": "Try a different filter."
       },
       "error": {
-        "title": "Something went wrong loading reviews.",
-        "retry": "Try again"
+        "title": "Something went wrong loading reviews."
       },
       "approveAction": "Approve",
       "rejectAction": "Reject",
@@ -3495,8 +3878,16 @@
       "notesLabel": "Notes (optional)",
       "notesPlaceholder": "e.g. Violates our content guidelines.",
       "rejectSuccess": "Review rejected.",
+      "keepAction": "Keep the review",
+      "keepDialogTitle": "Keep this review published?",
+      "keepDialogDescription": "The review stays visible to guests, and its open reports are closed as answered.",
+      "keepSuccess": "The review stays published. Its reports are closed.",
+      "keepHiddenAction": "Keep hidden",
+      "keepHiddenDialogTitle": "Keep this review hidden?",
+      "keepHiddenDialogDescription": "The review stays hidden from guests, and its open reports are closed as answered.",
+      "keepHiddenSuccess": "The review stays hidden. Its reports are closed.",
       "statusError": "Something went wrong. Please try again.",
-      "reportCount": "{{count}} reports",
+      "reportCount": "Reports: {{count}}",
       "noContent": "No written text",
       "reportReason": {
         "SPAM": "Spam",
@@ -3504,23 +3895,19 @@
         "OFF_TOPIC": "Off-topic",
         "FAKE": "Fake",
         "OTHER": "Other"
-      }
+      },
+      "description": "What guests write, and the reviews somebody reported."
     },
     "bookings": {
       "heading": "Bookings",
-      "loadMore": "Load more",
       "filters": {
         "statusLabel": "Status",
         "statusAll": "All statuses",
         "refundStatusLabel": "Refund review",
         "refundStatusAll": "All refund statuses",
-        "refundStatusValue": {
-          "REQUIRES_MANUAL_REVIEW": "Awaiting manual review",
-          "AUTO_REFUNDED": "Auto-refunded",
-          "MANUALLY_REFUNDED": "Manually refunded",
-          "RESOLVED_NO_REFUND": "Resolved — no refund",
-          "REFUND_FAILED": "Refund failed"
-        }
+        "keywordLabel": "Search bookings",
+        "keywordPlaceholder": "Reference, customer or company",
+        "createdLabel": "Made between"
       },
       "table": {
         "reference": "Reference",
@@ -3530,19 +3917,16 @@
         "partnerLink": "Partner #{{id}}",
         "status": "Status",
         "total": "Total",
-        "submitted": "Submitted"
+        "submitted": "Submitted",
+        "startsOn": "Starts"
       },
       "empty": {
         "title": "No bookings found",
         "description": "Try a different status filter."
       },
-      "error": {
-        "title": "Something went wrong loading bookings.",
-        "retry": "Try again"
-      }
+      "description": "Find any booking and see where it stands."
     },
     "bookingDetail": {
-      "loading": "Loading…",
       "heading": "Booking {{reference}}",
       "customer": "Customer",
       "partner": "Partner",
@@ -3571,7 +3955,7 @@
       "confirmSuccess": "Booking confirmed.",
       "rejectAction": "Reject",
       "rejectSuccess": "Booking rejected.",
-      "cancelAction": "Cancel",
+      "cancelAction": "Cancel booking",
       "cancelSuccess": "Booking cancelled.",
       "completeAction": "Mark completed",
       "completeConfirmTitle": "Mark this booking as completed?",
@@ -3591,7 +3975,7 @@
         "cancel": {
           "title": "Cancel this booking?",
           "description": "This cancels the booking on the vendor's behalf. This cannot be undone.",
-          "confirmAction": "Cancel"
+          "confirmAction": "Yes, cancel it"
         },
         "resolveRefundReview": {
           "title": "Resolve this refund review?",
@@ -3599,21 +3983,19 @@
           "confirmAction": "Resolve — no refund"
         },
         "reasonLabelOptional": "Reason (optional)",
-        "reasonLabelRequired": "Reason"
+        "reasonLabelRequired": "Reason",
+        "reasonRequired": "Write the reason."
       },
       "resolveRefundReviewAction": "Resolve — no refund",
       "resolveRefundReviewSuccess": "Marked as resolved — no refund.",
-      "dateRangeLabel": {
-        "checkInOut": "Check-in / check-out",
-        "rentalDates": "Rental dates",
-        "departureDate": "Departure date",
-        "reservationDate": "Reservation date",
-        "dates": "Dates"
-      }
+      "summary": "Booking",
+      "items": "What was booked",
+      "confirmConfirmTitle": "Confirm this booking?",
+      "confirmConfirmDescription": "The customer will be told that the booking is confirmed.",
+      "contacts": "Contacts"
     },
     "payments": {
       "heading": "Payments",
-      "loadMore": "Load more",
       "filters": {
         "statusLabel": "Status",
         "statusAll": "All statuses"
@@ -3624,15 +4006,12 @@
         "bookingLink": "Booking #{{id}}",
         "status": "Status",
         "provider": "Provider",
-        "total": "Total"
+        "total": "Total",
+        "created": "Created"
       },
       "empty": {
         "title": "No payments found",
         "description": "Try a different status filter."
-      },
-      "error": {
-        "title": "Something went wrong loading payments.",
-        "retry": "Try again"
       },
       "detail": {
         "heading": "Payment {{reference}}",
@@ -3652,33 +4031,41 @@
         "refundPaused": {
           "title": "Refunds are unavailable",
           "description": "This payment is eligible for a refund, but refund issuance is disabled while payments are paused platform-wide."
-        }
+        },
+        "record": "Record",
+        "updated": "Last change",
+        "refundAmountHelp": "Up to {{amount}}",
+        "refundAmountInvalid": "Enter an amount above zero and up to {{amount}}.",
+        "refundRealDescription": "The money goes back to the customer the way it was paid.",
+        "payment": "Payment",
+        "failure": "Why it failed",
+        "refundReason": "Reason",
+        "noRefunds": "No refunds"
       },
       "pausedBanner": {
         "title": "Payments are paused",
         "description": "Online payment processing is switched off for the whole marketplace. The records below are historical and read-only."
-      }
+      },
+      "description": "Payments made for bookings, and their refunds."
     },
     "auditLogs": {
       "heading": "Audit Logs",
-      "loadMore": "Load more",
       "filters": {
-        "actionLabel": "Search actions",
-        "actionPlaceholder": "e.g. booking.created",
-        "targetTypeLabel": "Target type",
-        "targetTypeAll": "All target types",
-        "actorIdLabel": "Actor ID",
+        "actionLabel": "Action",
+        "targetTypeLabel": "Record type",
+        "targetTypeAll": "All record types",
+        "actorIdLabel": "User number",
         "actorIdPlaceholder": "e.g. 12",
-        "targetIdLabel": "Target ID",
+        "targetIdLabel": "Record number",
         "targetIdPlaceholder": "e.g. 42",
         "dateRangeLabel": "Date range",
-        "dateRangePlaceholder": "Any date"
+        "actionAll": "All actions"
       },
       "table": {
         "timestamp": "Time",
-        "actor": "Actor",
+        "actor": "Who",
         "action": "Action",
-        "target": "Target"
+        "target": "Record"
       },
       "targetType": {
         "user": "User",
@@ -3694,16 +4081,26 @@
         "pricing_model": "Pricing model",
         "country": "Country",
         "region": "Region",
-        "city": "City"
+        "city": "City",
+        "advertisement": "Promotion",
+        "blog_post": "Blog post",
+        "contact_inquiry": "Contact inquiry",
+        "conversation": "Conversation",
+        "external_reservation": "External reservation",
+        "feature_flag": "Feature flag",
+        "inventory_block": "Inventory block",
+        "inventory_connection": "Inventory connection",
+        "inventory_sync_conflict": "Sync conflict",
+        "manager_companies": "Manager's companies",
+        "notification": "Announcement",
+        "payment": "Payment",
+        "review": "Review",
+        "system_setting": "Setting"
       },
       "systemActor": "System",
       "empty": {
         "title": "No audit log entries found",
         "description": "Try a different search or filter."
-      },
-      "error": {
-        "title": "Something went wrong loading the audit log.",
-        "retry": "Try again"
       },
       "action": {
         "auth.password_reset_completed": "Password reset completed",
@@ -3794,22 +4191,61 @@
         "cms.page_created": "Content page created",
         "cms.page_updated": "Content page updated",
         "cms.page_deleted": "Content page deleted",
-        "cms.page_translation_updated": "Content page translation updated"
+        "cms.page_translation_updated": "Content page translation updated",
+        "auth.email_verification_requested": "Email verification requested",
+        "auth.recovery_codes_regenerated": "Recovery codes replaced",
+        "auth.session_ended": "Session ended",
+        "auth.two_factor_disabled": "Two-factor sign-in turned off",
+        "auth.two_factor_enabled": "Two-factor sign-in turned on",
+        "auth.two_factor_failed": "Wrong two-factor code",
+        "auth.two_factor_replaced": "Authenticator app replaced",
+        "auth.two_factor_reset_by_operator": "Two-factor sign-in reset by an operator",
+        "auth.two_factor_setup_code_issued": "Two-factor setup code issued",
+        "user.email_verified": "Email verified",
+        "advertisement.created": "Promotion created",
+        "advertisement.extended": "Promotion extended",
+        "advertisement.status_changed": "Promotion status changed",
+        "blog.post_cover_removed": "Blog post cover removed",
+        "blog.post_cover_updated": "Blog post cover updated",
+        "blog.post_created": "Blog post created",
+        "blog.post_published": "Blog post published",
+        "blog.post_scheduled": "Blog post scheduled",
+        "blog.post_settings_updated": "Blog post settings updated",
+        "blog.post_translation_updated": "Blog post text updated",
+        "blog.post_unpublished": "Blog post unpublished",
+        "blog.post_unscheduled": "Blog post schedule cancelled",
+        "bookable_unit.amenities_replaced": "Bookable unit amenities changed",
+        "bookable_unit.description_updated": "Bookable unit description updated",
+        "bookable_unit.media_attached": "Media added to a bookable unit",
+        "bookable_unit.media_removed": "Media removed from a bookable unit",
+        "contact.inquiry_submitted": "Contact inquiry received",
+        "contact.inquiry_resolved": "Contact inquiry resolved",
+        "conversation.support_joined": "Support joined a conversation",
+        "inventory_block.updated": "Inventory block updated",
+        "listing.renewed": "Listing renewed",
+        "listing.submitted_for_review": "Listing submitted for review",
+        "manager.company_assigned": "Company assigned to a manager",
+        "manager.company_unassigned": "Company removed from a manager",
+        "manager.role_granted": "Manager role granted",
+        "marketing.role_granted": "Marketing role granted",
+        "marketing.role_revoked": "Marketing role removed"
       },
-      "description": "A forensic record of every state-changing action across the marketplace — who did what, to which record, and when. View-only: nothing here can be edited or reversed.",
+      "description": "Who did what, to which record, and when. Nothing here can be changed or undone.",
       "detailsAction": "Details",
       "detail": {
-        "title": "{{action}}",
-        "actorLabel": "Actor",
-        "targetLabel": "Target",
+        "actorLabel": "Who",
+        "targetLabel": "Record",
         "timestampLabel": "Time",
         "ipLabel": "IP address",
         "actionCodeLabel": "Action code",
         "beforeLabel": "Before",
         "afterLabel": "After",
         "noSnapshot": "No data recorded.",
-        "actorWithId": "{{name}} (#{{id}})",
-        "targetValue": "{{type}} #{{id}}"
+        "targetValue": "{{type}} #{{id}}",
+        "hidden": "hidden",
+        "changesHeading": "What was recorded",
+        "sameActorAction": "Everything by this person",
+        "sameTargetAction": "Everything about this record"
       }
     },
     "systemHealth": {
@@ -3839,22 +4275,24 @@
           "booking-holds.expiry-sweep": "Hold expiry sweep",
           "bookings.pending-vendor-sla-sweep": "Pending-vendor SLA sweep",
           "notifications.delivery": "Notification delivery",
-          "availability.inventory-reconciliation-sweep": "Inventory reconciliation"
+          "availability.inventory-reconciliation-sweep": "Inventory reconciliation",
+          "notifications.email-outbox-sweep": "Email queue sweep"
         }
       },
       "error": {
-        "title": "Something went wrong loading system health.",
-        "retry": "Try again"
-      }
+        "title": "Something went wrong loading system health."
+      },
+      "latency": "{{value}} ms",
+      "checkedAt": "Checked {{time}}",
+      "refresh": "Check again"
     },
     "aiModeration": {
       "heading": "AI Moderation",
-      "scoreAction": "Score",
-      "scoring": "Scoring…",
+      "scoreAction": "Check",
       "table": {
         "title": "Listing",
         "partner": "Partner",
-        "score": "Score",
+        "score": "Suspicion",
         "signals": "Signals"
       },
       "signals": {
@@ -3864,40 +4302,34 @@
         "POSSIBLE_DUPLICATE_TITLE": "Possible duplicate title"
       },
       "result": {
-        "heading": "Listing score",
-        "heuristicScoreLabel": "Heuristic score:",
-        "signalsLabel": "Signals:",
-        "aiNoteLabel": "AI note:"
+        "heading": "Listing check",
+        "heuristicScoreLabel": "Suspicion",
+        "signalsLabel": "What was noticed",
+        "aiNoteLabel": "AI note"
       },
       "empty": {
         "title": "No listings currently need review",
         "description": "The moderation queue is clear."
       },
       "error": {
-        "title": "Something went wrong loading the moderation queue.",
-        "retry": "Try again",
-        "score": "Something went wrong scoring this listing."
+        "score": "This listing could not be checked"
       },
-      "description": "A heuristic scan for likely spam or duplicate listings — computed fresh on every visit, nothing here is stored. Scoring is advisory only: approving or rejecting a listing still happens on its own Listing Moderation page.",
-      "reviewListingAction": "Review listing"
+      "description": "Recent listings that look like spam or a duplicate, checked anew on every visit. The score runs from 0 to 100: the higher, the more suspicious. It is only a hint; a listing is approved or returned on its own page.",
+      "scoreValue": "{{score}} of 100",
+      "similarTitle": "Title resembles another listing"
     },
     "aiUsage": {
-      "heading": "AI Usage"
+      "heading": "AI Usage",
+      "description": "How often each AI feature is used and how often it fails."
     },
     "settings": {
       "heading": "Settings",
-      "editAction": "Edit",
-      "deleteAction": "Delete",
-      "errorRetry": "Try again",
-      "saveError": "Something went wrong. Please try again.",
-      "deleteError": "Something went wrong. Please try again.",
       "tabs": {
         "systemSettings": "System Settings",
         "featureFlags": "Feature Flags"
       },
       "systemSettings": {
         "heading": "System Settings",
-        "addLabel": "Add setting",
         "table": {
           "key": "Key",
           "value": "Value",
@@ -3912,23 +4344,21 @@
         "valueHelperText": "Enter a valid JSON value, e.g. \"text\", 123, true, or {\"a\":1}.",
         "invalidValueError": "This isn't valid JSON.",
         "formCreateTitle": "Add setting",
-        "formEditTitle": "Edit setting",
-        "deleteConfirmTitle": "Delete \"{{key}}\"?",
+        "formEditTitle": "Edit \"{{name}}\"",
+        "deleteConfirmTitle": "Delete \"{{name}}\"?",
         "deleteConfirmDescription": "This setting will be permanently removed.",
         "emptyTitle": "No settings found",
-        "emptyDescription": "Add a setting to get started.",
-        "errorTitle": "Something went wrong loading settings.",
         "createSuccess": "Setting created.",
         "updateSuccess": "Setting updated.",
         "deleteSuccess": "Setting deleted.",
         "notice": {
           "title": "Not yet wired to product behavior",
           "description": "These key/value entries persist, but no part of the product currently reads them. Changing or deleting one has no effect outside this table."
-        }
+        },
+        "addAction": "Add setting"
       },
       "featureFlags": {
         "heading": "Feature Flags",
-        "addLabel": "Add flag",
         "table": {
           "code": "Code",
           "name": "Name",
@@ -3945,26 +4375,21 @@
         "deleteConfirmTitle": "Delete \"{{name}}\"?",
         "deleteConfirmDescription": "This feature flag will be permanently removed.",
         "emptyTitle": "No feature flags found",
-        "emptyDescription": "Add a flag to get started.",
-        "errorTitle": "Something went wrong loading feature flags.",
         "createSuccess": "Feature flag created.",
         "deleteSuccess": "Feature flag deleted.",
         "notice": {
           "title": "Not yet wired to product behavior",
           "description": "These flags persist and toggle here, but no part of the product currently checks them — including \"Maintenance mode\". Flipping a flag has no effect outside this table."
-        }
-      }
+        },
+        "addAction": "Add flag",
+        "formEditTitle": "Edit \"{{name}}\"",
+        "updateSuccess": "Feature flag updated."
+      },
+      "keyHint": "Lowercase Latin letters, digits and underscores, for example site_name."
     },
     "marketplaceConfig": {
       "heading": "Marketplace Configuration",
       "none": "None",
-      "editAction": "Edit",
-      "deleteAction": "Delete",
-      "emptyDescription": "Nothing here yet — add the first one.",
-      "errorTitle": "Something went wrong loading this data.",
-      "errorRetry": "Try again",
-      "saveError": "Something went wrong saving. Please try again.",
-      "deleteError": "Something went wrong deleting. Please try again.",
       "tabs": {
         "categories": "Categories",
         "amenities": "Amenities",
@@ -4056,6 +4481,12 @@
         "createSuccess": "City created.",
         "updateSuccess": "City updated.",
         "deleteSuccess": "City deleted."
+      },
+      "description": "The lists every listing chooses from.",
+      "hints": {
+        "slug": "Lowercase Latin letters, digits and single hyphens, for example city-tours.",
+        "code": "Capital Latin letters, digits and underscores, for example PER_NIGHT.",
+        "isoCode": "Two capital Latin letters, for example AM."
       }
     },
     "cms": {
@@ -4064,42 +4495,56 @@
       "deleteAction": "Delete",
       "published": "Published",
       "unpublished": "Unpublished",
-      "loading": "Loading…",
       "errorTitle": "Something went wrong loading this data.",
-      "errorRetry": "Try again",
       "saveError": "Something went wrong saving. Please try again.",
       "deleteError": "Something went wrong deleting. Please try again.",
       "emptyTitle": "No pages yet",
       "emptyDescription": "Add the first content page.",
       "table": {
         "slug": "Slug",
-        "status": "Status"
+        "status": "Status",
+        "name": "Page",
+        "shownAt": "On the site",
+        "updated": "Updated"
       },
       "formCreateTitle": "Add page",
       "createSuccess": "Page created.",
       "deleteConfirmTitle": "Delete \"{{slug}}\"?",
-      "deleteConfirmDescription": "This cannot be undone, including all of its locale content.",
+      "deleteConfirmDescription": "Its text in every language is deleted too. This cannot be undone.",
       "deleteSuccess": "Page deleted.",
-      "detailHeading": "Page: {{slug}}",
       "settingsHeading": "Settings",
       "settingsSaveSuccess": "Page settings saved.",
       "translationsHeading": "Content by language",
       "translationSaveSuccess": "Content saved.",
       "titleLabel": "Title",
       "contentLabel": "Content",
-      "description": "Edit the pages the public site reads for About, Contact, FAQ, Help, Become a Partner, and the Blog. A published page's title and content replace the site's built-in copy for that locale; an unpublished or empty locale silently falls back to the built-in copy instead.",
+      "description": "The text of the public About, Contact, FAQ, Help and Become a partner pages. Where a page is unpublished or not written in a language, the site shows its built-in text.",
       "localeMissing": {
-        "title": "No content authored for this locale",
-        "description": "This locale has no saved title or content yet. Until you save one, the public site falls back to its built-in copy for this locale."
+        "title": "Not written in this language yet",
+        "description": "Until you save a title and text, the site shows its built-in text in this language."
       },
-      "localeTabMissingLabel": "{{code}} (missing)",
-      "localeStatusBadge": "{{code}}: {{status}}",
-      "localeAuthored": "Authored",
-      "localeMissingShort": "Missing"
+      "localeTabMissingLabel": "{{language}} (not written)",
+      "pageNames": {
+        "about": "About us",
+        "contact": "Contact",
+        "faq": "FAQ",
+        "help": "Help",
+        "become-a-partner": "Become a partner"
+      },
+      "pageHeading": "Content page",
+      "notShown": "Not used by the site",
+      "notShownDescription": "The public site has no place for this page, so visitors do not see it even when it is published.",
+      "viewOnSite": "View on the site",
+      "slugHint": "The last part of the page's web address: lowercase Latin letters, digits and hyphens.",
+      "slugInvalid": "Use only lowercase Latin letters, digits and single hyphens.",
+      "slugTaken": "Another page already has this slug.",
+      "slugWarning": "The site finds this page by its current slug. With another one it shows its built-in text instead.",
+      "deleteShownConfirmDescription": "Visitors will see the site's built-in text instead. The page's text in every language is deleted and cannot be restored.",
+      "localeTabUnsavedLabel": "{{language}} (not saved)"
     },
     "notifications": {
       "announcement": {
-        "heading": "Broadcast an announcement",
+        "heading": "Write an announcement",
         "description": "Sends an in-app (and, where enabled, email) notification to every user, or to everyone holding a specific role.",
         "audienceLabel": "Audience",
         "audienceAll": "Everyone",
@@ -4109,7 +4554,9 @@
           "MODERATOR": "Moderator",
           "ADMIN": "Admin",
           "SUPER_ADMIN": "Super Admin",
-          "SUPPORT": "Support"
+          "SUPPORT": "Support",
+          "MANAGER": "Manager",
+          "MARKETING": "Marketing"
         },
         "priorityLabel": "Priority",
         "priority": {
@@ -4120,29 +4567,29 @@
         },
         "titleLabel": "Title",
         "bodyLabel": "Message (optional)",
-        "submitAction": "Send announcement",
-        "success": "Announcement sent.",
-        "error": "Couldn't send the announcement. Please try again."
+        "submitAction": "Send",
+        "success": "Announcement sent. Recipients: {{value}}.",
+        "error": "The announcement could not be sent. Please try again.",
+        "confirmTitle": "Send this announcement?",
+        "confirmAll": "Everyone with an account gets it, by email too where they allow it. It cannot be taken back.",
+        "confirmRoles": "Everyone with these roles gets it, by email too where they allow it: {{roles}}. It cannot be taken back."
       }
     },
     "inventory": {
       "heading": "Inventory Oversight",
-      "description": "Look up any partner's listing to see why a date is unavailable — the same breakdown, ledger, and lists a partner sees on their own Calendar page — and intervene when a sync connection or booking needs it.",
+      "description": "See why a listing's date is unavailable, and step in when a calendar connection needs it.",
       "lookup": {
         "label": "Listing ID",
         "placeholder": "e.g. 42",
-        "action": "Look up"
-      },
-      "noLookup": {
-        "title": "Enter a listing ID to begin",
-        "description": "Look up any listing by its numeric id, published or not."
+        "action": "Look up",
+        "close": "Back to all companies"
       },
       "notFound": {
         "title": "Listing not found",
-        "description": "No published listing exists with that id."
+        "description": "Check the number and try again.",
+        "publishedOnly": "Check the number. Your role can look up published listings only."
       },
       "noUnits": {
-        "title": "No bookable units",
         "description": "This listing has no bookable resources registered yet."
       },
       "detailTabsLabel": "Inventory detail",
@@ -4180,7 +4627,7 @@
         }
       },
       "blocks": {
-        "tabLabel": "Blocks ({{count}})",
+        "tabLabel": "Blocks",
         "emptyTitle": "No active manual blocks.",
         "columns": {
           "range": "Dates",
@@ -4193,17 +4640,18 @@
         "releaseSuccess": "Block released."
       },
       "external": {
-        "tabLabel": "External ({{count}})",
+        "tabLabel": "External",
         "emptyTitle": "No external reservations recorded.",
         "columns": {
           "range": "Dates",
           "source": "Source",
           "guest": "Guest"
         },
-        "cancelAction": "Cancel",
+        "cancelAction": "Cancel reservation",
         "cancelConfirmTitle": "Cancel this external reservation?",
         "cancelConfirmDescription": "The reserved dates become available again immediately.",
-        "cancelSuccess": "External reservation cancelled."
+        "cancelSuccess": "External reservation cancelled.",
+        "cancelConfirmAction": "Yes, cancel it"
       },
       "connections": {
         "tabLabel": "Connections",
@@ -4225,33 +4673,22 @@
         "notImplemented": "Not yet supported"
       },
       "holds": {
-        "tabLabel": "Holds ({{count}})",
+        "tabLabel": "Holds",
         "emptyTitle": "No active holds for this window.",
         "columns": {
           "range": "Dates",
-          "user": "User ID",
+          "user": "Customer",
           "expiresAt": "Expires"
         }
       },
       "syncRuns": {
         "tabLabel": "Sync History",
         "emptyTitle": "No sync runs recorded yet.",
-        "noSelectionTitle": "Select a connection",
-        "noSelectionDescription": "Choose a connection from the Connections tab to see its sync history.",
-        "columns": {
-          "startedAt": "Started",
-          "trigger": "Trigger",
-          "status": "Status",
-          "records": "Records",
-          "error": "Error"
-        },
         "recordsSummary": "{{created}} created, {{skipped}} skipped"
       },
       "conflicts": {
         "tabLabel": "Conflicts",
         "emptyTitle": "No unresolved conflicts.",
-        "noSelectionTitle": "Select a connection",
-        "noSelectionDescription": "Choose a connection from the Connections tab to see its sync conflicts.",
         "columns": {
           "event": "Event",
           "type": "Type",
@@ -4267,22 +4704,20 @@
         "statusAll": "All statuses",
         "columns": {
           "partner": "Partner",
-          "lastError": "Last error"
+          "lastError": "Last error",
+          "listing": "Listing"
         },
-        "inspectAction": "Inspect",
-        "connectionsEmptyTitle": "No active connections.",
+        "connectionsEmptyTitle": "No connections to show.",
         "conflictsEmptyTitle": "No unresolved conflicts.",
-        "conflictsEmptyDescription": "Every sync conflict across every partner has been resolved.",
-        "errorTitle": "Something went wrong loading the overview.",
-        "errorRetry": "Try again"
+        "conflictsEmptyDescription": "Every sync conflict across every partner has been resolved."
       },
       "unitContext": {
         "timeSlot": "Time-slot unit — departs {{start}}–{{end}}",
         "dateOnly": "Date-only unit — no fixed time"
-      }
+      },
+      "fromLabel": "Show {{days}} days from"
     },
     "reviewDetail": {
-      "loading": "Loading…",
       "headingFallback": "Review",
       "author": "Author",
       "listing": "Listing",
@@ -4293,37 +4728,32 @@
       "reports": {
         "heading": "Reports",
         "empty": "No reports on this review."
-      }
+      },
+      "text": "Text",
+      "moderatedAt": "Decided on"
     },
     "managers": {
       "heading": "Managers",
       "description": "Grant the Manager role and assign companies for onboarding and day-to-day management.",
       "promoteHeading": "Promote a user to Manager",
-      "promoteUserIdLabel": "User ID",
-      "promoteUserIdPlaceholder": "e.g. 42",
       "promoteAction": "Promote",
       "promoteSuccess": "User promoted to Manager.",
-      "promoteError": "Could not promote this user.",
-      "error": {
-        "title": "Something went wrong",
-        "retry": "Try again"
-      },
       "empty": {
         "title": "No managers yet",
-        "description": "Promote a user above to grant the Manager role."
+        "description": "Add a manager from the existing users."
       },
       "columns": {
         "name": "Name",
         "email": "Email",
         "assignedCompanies": "Assigned companies"
       },
-      "viewAction": "View"
+      "addAction": "Add a manager",
+      "promoteDescription": "Choose an existing user. They keep their other roles.",
+      "alreadyManager": "Already a manager"
     },
     "managerDetail": {
-      "loading": "Loading…",
       "error": {
-        "title": "Something went wrong",
-        "retry": "Try again"
+        "title": "We couldn't load this manager."
       },
       "stats": {
         "companies": "Assigned companies",
@@ -4331,11 +4761,8 @@
         "listingsCreated": "Listings created"
       },
       "assignHeading": "Assign a company",
-      "assignPartnerIdLabel": "Company ID",
-      "assignPartnerIdPlaceholder": "e.g. 7",
       "assignAction": "Assign",
       "assignSuccess": "Company assigned.",
-      "assignError": "Could not assign this company.",
       "assignmentsHeading": "Assigned companies",
       "assignments": {
         "empty": "No companies assigned yet."
@@ -4344,7 +4771,10 @@
       "unassignConfirmDescription": "They will immediately lose access to this company’s listings and bookings.",
       "unassignAction": "Unassign",
       "unassignSuccess": "Company unassigned.",
-      "unassignError": "Could not unassign this company."
+      "unassignError": "Could not unassign this company.",
+      "assignDescription": "The manager gets access to this company's listings and bookings right away.",
+      "alreadyAssigned": "Already assigned",
+      "assignedAt": "Assigned"
     },
     "contactInquiries": {
       "heading": "Contact Inquiries",
@@ -4369,28 +4799,46 @@
         "title": "No inquiries yet",
         "description": "Messages submitted through the public Contact page will appear here."
       },
-      "error": {
-        "title": "Something went wrong",
-        "retry": "Try again"
-      },
       "detail": {
         "messageLabel": "Message",
-        "receivedLabel": "Received",
-        "closeAction": "Close"
+        "receivedLabel": "Received"
       }
     },
     "blog": {
       "heading": "Blog",
-      "description": "Manage every blog post, or grant the Marketing role to a user.",
+      "description": "Every post in any state, and who may write them.",
       "marketingRoleHeading": "Marketing role",
-      "marketingRoleDescription": "Grant or revoke Marketing/SMM access for an existing user.",
-      "grantUserIdLabel": "User ID",
-      "grantUserIdPlaceholder": "e.g. 42",
-      "grantAction": "Grant Marketing role",
-      "revokeAction": "Revoke Marketing role",
+      "marketingRoleDescription": "People with this role write and publish posts in the Marketing workspace.",
+      "grantAction": "Give the Marketing role",
+      "revokeAction": "Take away the role",
       "grantSuccess": "Marketing role granted.",
       "revokeSuccess": "Marketing role revoked.",
-      "roleError": "Could not update this user’s role."
+      "roleError": "Could not update this user’s role.",
+      "languagesColumn": "Languages",
+      "noMatches": "No posts match these filters",
+      "marketingRoleEmpty": "Nobody has the Marketing role yet",
+      "grantDescription": "Choose someone who already has an account.",
+      "grantConfirmAction": "Give the role",
+      "alreadyMarketing": "Already has it",
+      "revokeConfirmTitle": "Take the Marketing role from {{name}}?",
+      "revokeConfirmDescription": "They will no longer be able to write or publish posts. The posts they wrote stay."
+    },
+    "listingPicker": {
+      "title": "Choose a listing",
+      "openAction": "Find by name",
+      "confirm": "Choose",
+      "empty": "No listings match your search.",
+      "chosen": "Listing",
+      "change": "Change"
+    },
+    "records": {
+      "searchLabel": "Search by name",
+      "noMatches": "Nothing matches your search.",
+      "editAction": "Edit",
+      "deleteAction": "Delete",
+      "inUse": "It is still in use, so it cannot be deleted.",
+      "duplicate": "A record with the same name or code already exists.",
+      "saveError": "The change could not be saved. Please try again."
     }
   },
   "pages": {
@@ -4952,7 +5400,8 @@
       "phoneLabel": "Business phone",
       "websiteLabel": "Website",
       "websiteInvalid": "Enter a valid URL, starting with https://.",
-      "descriptionLabel": "About your business"
+      "descriptionLabel": "About your business",
+      "requiredToSubmit": "Needed to send the application."
     },
     "actions": {
       "saveDraft": "Save draft",
@@ -4967,12 +5416,37 @@
       "pendingNotice": "Your application is under review. We'll notify you as soon as a decision is made.",
       "reviewNoteLabel": "Feedback from our team",
       "rejectedNotice": "Your previous application was not approved. You can start a new one below.",
-      "submitRequiredFieldsHint": "Public business name, legal business name, email, and phone are required before you can submit for review."
+      "draftNotice": "Not sent yet. You can finish it whenever you like."
     },
     "toast": {
       "createSuccess": "Application started. You can continue filling it in anytime.",
       "draftSaved": "Draft saved.",
       "submitSuccess": "Application submitted for review."
+    },
+    "sections": {
+      "company": "The company",
+      "companyHint": "A draft needs only the public name. To send the application, fill in every field marked *.",
+      "contact": "Contact details",
+      "aboutHint": "This becomes the Armenian text of your company page. You can add the other languages after approval."
+    },
+    "steps": {
+      "title": "What happens next",
+      "apply": {
+        "title": "You apply",
+        "text": "Fill in the company's details and send them."
+      },
+      "review": {
+        "title": "We check the details",
+        "text": "You are notified of the decision. If something is missing, we ask you to correct it."
+      },
+      "start": {
+        "title": "You add your listings",
+        "text": "After approval the Partner Workspace opens for your company."
+      }
+    },
+    "approved": {
+      "title": "Your approved companies",
+      "open": "Open the Partner Workspace"
     }
   },
   "cms": {
@@ -5184,6 +5658,25 @@
       "deleteConfirmTitle": "Delete this reply?",
       "deleteConfirmDescription": "This removes your reply from this review. You can add a new one later.",
       "deleteSuccess": "Reply deleted."
+    },
+    "mine": {
+      "description": "What you wrote about the places you visited, and what the companies answered.",
+      "emptyTitle": "You have not written any reviews",
+      "emptyDescription": "After a trip has taken place, you can review it on the booking's page.",
+      "openPast": "Completed bookings",
+      "booking": "Booking {{reference}}",
+      "untitled": "No text, only a rating",
+      "status": {
+        "PENDING": "Being checked",
+        "APPROVED": "Published",
+        "REJECTED": "Not published",
+        "FLAGGED": "Being checked"
+      },
+      "statusHint": {
+        "PENDING": "Only you can see it until our team has checked it.",
+        "REJECTED": "It breaks the review rules, so other travellers can't see it.",
+        "FLAGGED": "Our team is checking it."
+      }
     }
   },
   "ai": {
@@ -5257,7 +5750,6 @@
       "askAboutListing": "Ask AI about this listing",
       "askAboutBooking": "Ask AI about this booking",
       "improveListing": "Ask AI to improve this listing",
-      "optimizeDashboard": "Ask AI for optimization suggestions",
       "listingInitialMessage": "What's the cancellation policy for this listing, and what amenities are included?",
       "bookingInitialMessage": "What's the total price of this booking?",
       "improveListingInitialMessage": "Look at this listing's current title, description, and policies, and suggest concrete improvements.",
@@ -5331,8 +5823,10 @@
       "emptyAction": "Browse listings",
       "errorTitle": "We couldn't load your favorites.",
       "errorRetry": "Try again",
-      "loadMore": "Load more",
-      "otherPlaces": "Other places"
+      "otherPlaces": "Other places",
+      "description": "Places you saved, newest first in each city.",
+      "saved_one": "{{count}} saved place",
+      "saved_other": "{{count}} saved places"
     }
   },
   "notifications": {
@@ -5355,7 +5849,8 @@
       "markAsRead": "Mark as read",
       "markAllAsRead": "Mark all as read",
       "archive": "Archive",
-      "delete": "Delete"
+      "delete": "Delete",
+      "error": "That didn't work. Please try again."
     },
     "page": {
       "heading": "Notifications",
@@ -5382,7 +5877,8 @@
       "LISTING": "Listings",
       "MESSAGE": "Messages",
       "PAYMENT": "Payments",
-      "ADMIN": "Announcements"
+      "ADMIN": "Announcements",
+      "PROMOTION": "Promotions"
     },
     "preferences": {
       "heading": "Notification preferences",
@@ -5390,7 +5886,9 @@
       "errorTitle": "Couldn't load your preferences",
       "errorRetry": "Retry",
       "inApp": "In-app",
-      "email": "Email"
+      "email": "Email",
+      "saved": "Saved.",
+      "saveError": "The setting was not saved. Try again."
     },
     "copy": {
       "bookingCreated": "New booking {{reference}} received",
@@ -5400,6 +5898,11 @@
       "bookingRejected": "Your booking {{reference}} was rejected",
       "bookingCancelled": "Booking {{reference}} was cancelled",
       "bookingCompleted": "Your trip ({{reference}}) is complete — leave a review?",
+      "managerBookingCreated": "{{companyName}}: new booking request {{reference}} is awaiting an answer",
+      "managerBookingConfirmed": "{{companyName}}: booking {{reference}} was confirmed",
+      "managerBookingRejected": "{{companyName}}: booking request {{reference}} was rejected",
+      "managerBookingCancelled": "{{companyName}}: booking {{reference}} was cancelled",
+      "managerBookingExpired": "{{companyName}}: booking request {{reference}} expired without an answer",
       "reviewSubmitted": "You received a new {{rating}}-star review",
       "reviewRejected": "Your review was removed",
       "messageReceived": "You have a new message",
@@ -5430,6 +5933,19 @@
       "advertisementRejectedHome": "Your listing's Home promotion request was not approved.",
       "advertisementRejectedCategory": "Your listing's Category Top promotion request was not approved.",
       "generic": "You have a new notification"
+    },
+    "panel": {
+      "heading": "New notifications",
+      "viewAll": "All notifications",
+      "empty": "You have read everything."
+    },
+    "center": {
+      "description": "News about your bookings, messages, reviews and account.",
+      "searchPlaceholder": "Booking number",
+      "settings": "Notification settings",
+      "searchLabel": "Find by number or name",
+      "categoryLabel": "About",
+      "categoryAll": "Everything"
     }
   },
   "messaging": {
@@ -5483,13 +5999,15 @@
       "typingOne": "{{name}} is typing…",
       "typingMany": "Several people are typing…",
       "edited": "edited",
-      "you": "You"
+      "you": "You",
+      "backToList": "All conversations"
     },
     "actions": {
       "archive": "Archive",
       "unarchive": "Unarchive",
       "delete": "Delete message",
-      "react": "React"
+      "react": "React",
+      "error": "That didn't work. Please try again."
     },
     "reactions": {
       "👍": "Thumbs up",
@@ -5500,93 +6018,300 @@
       "👏": "Clapping"
     },
     "page": {
-      "heading": "Messages"
+      "heading": "Messages",
+      "customerDescription": "Your conversations with companies about bookings and places."
+    },
+    "subject": {
+      "booking": "Booking {{reference}}"
     }
   },
   "manager": {
     "nav": {
-      "dashboard": "Dashboard",
-      "companies": "Companies",
-      "listings": "Listings",
+      "dashboard": "Overview",
+      "companies": "Assigned companies",
+      "bookingsByCompany": "Bookings by company",
       "bookings": "Bookings",
+      "calendar": "Calendar and prices",
+      "listings": "Listings",
+      "reviews": "Reviews",
       "analytics": "Analytics",
-      "messages": "Messages"
+      "promotions": "Promotions",
+      "messages": "Messages",
+      "notifications": "Notifications",
+      "groups": {
+        "portfolio": "All my companies",
+        "company": "Selected company",
+        "personal": "Communication"
+      }
     },
-    "companySwitcher": {
-      "label": "Company"
+    "context": {
+      "assigned": "Assigned to you",
+      "openCompanies": "All companies assigned to you"
     },
     "dashboard": {
-      "heading": "Dashboard",
-      "description": "A summary of your assigned companies’ listings and bookings.",
-      "error": {
-        "title": "Something went wrong",
-        "retry": "Try again"
+      "heading": "Overview",
+      "description": "{{date}}. What needs an answer in the companies assigned to you.",
+      "selected": {
+        "heading": "Selected company: {{company}}",
+        "description": "Only this company. Choose another one at the top of the page.",
+        "allCompanies": "All assigned companies"
       },
-      "noCompanies": {
-        "title": "No companies assigned yet",
-        "description": "An admin hasn’t assigned you to any company yet. Check back soon."
-      },
-      "stats": {
-        "companies": "Assigned companies",
-        "listings": "Listings",
-        "publishedListings": "Active listings",
-        "bookings": "Bookings",
-        "cancelledBookings": "Cancellations",
-        "listingsCreated": "Listings you created"
-      },
-      "chart": {
-        "heading": "Bookings, last 14 days"
-      },
-      "bookingValue": {
-        "heading": "Booking value",
-        "empty": "No booking value yet.",
-        "note": "Shown per currency — amounts are never combined across currencies."
-      },
-      "byCompany": {
-        "heading": "By company",
-        "empty": "No companies to show yet.",
-        "bookingCount": "{{count}} booking",
-        "bookingCount_other": "{{count}} bookings"
+      "portfolio": {
+        "heading": "All assigned companies",
+        "description": "Totals for all your companies together: {{value}}.",
+        "figures": {
+          "pending": "Waiting for an answer",
+          "pendingNote": "New booking requests",
+          "today": "Bookings today",
+          "todayNote": "Confirmed, today included",
+          "upcoming": "Upcoming bookings",
+          "upcomingNote": "Confirmed, from tomorrow",
+          "attention": "Listings that need attention",
+          "attentionNote": "Sent back, expiring or with nothing to book",
+          "unavailable": "Fully booked or closed today",
+          "messages": "Unread conversations",
+          "messagesNote": "In your account"
+        },
+        "table": {
+          "heading": "Company by company",
+          "company": "Company",
+          "pending": "Waiting for an answer",
+          "today": "Today",
+          "upcoming": "Upcoming",
+          "attention": "Listings to check",
+          "unavailable": "Not free today",
+          "openCompany": "Open bookings: {{company}}"
+        },
+        "requests": {
+          "heading": "Longest waiting requests",
+          "some": "Shown: {{shown}} of {{value}}. A request without an answer expires by itself."
+        }
       }
     },
     "companies": {
-      "heading": "Companies",
-      "description": "The companies an admin has assigned to you.",
-      "empty": {
+      "heading": "Assigned companies",
+      "description": "The companies an administrator assigned to you. Opening a page selects its company.",
+      "selected": "Selected",
+      "error": "Your companies could not be loaded",
+      "none": {
         "title": "No companies assigned yet",
-        "description": "An admin hasn’t assigned you to any company yet."
+        "description": "An administrator assigns companies to you. They will appear here."
       },
-      "openAction": "Open"
+      "figures": {
+        "assigned": "Assigned companies",
+        "published": "Published listings",
+        "created": "Listings you created"
+      },
+      "search": {
+        "label": "Find a company",
+        "placeholder": "Company name",
+        "empty": "No assigned company has this name"
+      },
+      "card": {
+        "assignedOn": "Assigned on {{date}}",
+        "pending": "Waiting for an answer",
+        "today": "Bookings today",
+        "upcoming": "Upcoming bookings",
+        "listings": "Published listings",
+        "attention": "Listings that need attention",
+        "unavailable": "Not free today",
+        "ofTotal": "{{value}} of {{total}}",
+        "pages": "Pages of {{company}}",
+        "publicPage": "Public page"
+      }
     },
     "listings": {
-      "heading": "Listings"
+      "heading": "Listings",
+      "description": "Everything this company offers on Desavii."
     },
-    "bookings": {
-      "heading": "Bookings"
-    },
-    "analytics": {
-      "heading": "Analytics",
-      "description": "A filtered breakdown of your assigned companies’ bookings.",
-      "error": {
-        "title": "Something went wrong",
-        "retry": "Try again"
-      },
-      "noData": "No data for this filter yet.",
+    "bookingsByCompany": {
+      "heading": "Bookings by company",
+      "description": "The bookings all your companies received, side by side.",
+      "error": "The bookings could not be loaded",
+      "empty": "No bookings match these filters.",
+      "total": "Bookings received: {{value}}",
       "filters": {
-        "dateFrom": "From date",
-        "dateTo": "To date"
+        "company": "Company",
+        "allCompanies": "All assigned companies"
       },
-      "byStatus": {
-        "heading": "Bookings by status"
+      "byCompany": {
+        "heading": "By company",
+        "description": "Received, and how many of them were accepted.",
+        "accepted": "accepted: {{value}}"
       },
-      "averageValue": {
-        "heading": "Average booking value"
-      },
+      "byStatus": "By status",
       "byListing": {
-        "heading": "By listing",
-        "bookingCount": "{{count}} booking",
-        "bookingCount_other": "{{count}} bookings"
+        "heading": "Most booked listings",
+        "description": "Up to 20 listings with the most bookings.",
+        "listing": "Listing",
+        "company": "Company",
+        "bookings": "Bookings"
+      },
+      "value": {
+        "heading": "Value of accepted bookings",
+        "description": "Confirmed and completed bookings at their full price. Currencies are never added together.",
+        "empty": "No accepted bookings match these filters.",
+        "currency": "Currency",
+        "total": "Total",
+        "average": "Average",
+        "bookings": "Bookings"
       }
+    }
+  },
+  "moderator": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "listings": "Listings",
+      "companies": "Companies",
+      "reviews": "Reviews",
+      "reports": "Reports",
+      "history": "Decision history",
+      "notifications": "Notifications",
+      "account": "Account and security",
+      "waiting": "waiting: {{value}}",
+      "groups": {
+        "queues": "Waiting for a decision",
+        "records": "Records",
+        "personal": "My account"
+      }
+    },
+    "common": {
+      "lastChange": "Last change",
+      "decision": "Decision",
+      "allDecisions": "All decisions",
+      "emptyNote": "Choose another status to see the other records."
+    },
+    "record": {
+      "toDecision": "Go to the decision",
+      "next": "Next in the queue",
+      "noNext": "Nothing else waits in this queue.",
+      "history": "Earlier decisions",
+      "noHistory": "No decisions yet."
+    },
+    "dashboard": {
+      "heading": "Moderation",
+      "description": "What waits for a decision, and what has been decided.",
+      "queues": {
+        "heading": "Waiting now",
+        "description": "The current queues, the longest waiting first.",
+        "listings": "waiting for a decision",
+        "companies": "waiting for a decision",
+        "reviews": "waiting for a decision",
+        "reports": "with open reports",
+        "clear": "Nothing waits here.",
+        "openList": "Open the list",
+        "openQueue": "Open the queue",
+        "error": "The queues could not be loaded."
+      },
+      "decisions": {
+        "heading": "Decided in the period",
+        "description": "{{from}} – {{to}}: decisions already made, not what waits.",
+        "result": "{{status}}: {{value}}",
+        "all": "All decisions",
+        "allNote": "By every moderator and administrator",
+        "own": "My decisions",
+        "ownNote": "Made by you",
+        "error": "The decisions could not be loaded."
+      },
+      "recent": {
+        "heading": "Latest decisions",
+        "all": "All decisions"
+      }
+    },
+    "listings": {
+      "description": "Listings sent for review. Open one to read it in full and decide.",
+      "searchPlaceholder": "Listing or company name",
+      "category": "Category",
+      "allCategories": "All categories",
+      "empty": "No listings wait for a decision.",
+      "company": {
+        "all": "All companies",
+        "choose": "Choose a company",
+        "apply": "Show its listings",
+        "chosen": "Company: {{name}}",
+        "clear": "Show all companies"
+      }
+    },
+    "listing": {
+      "error": "The listing could not be loaded.",
+      "noPhotos": "This listing has no photos.",
+      "partMissing": "Part of this listing could not be loaded. Refresh the page before you decide.",
+      "noMenu": "There is no menu in this language."
+    },
+    "companies": {
+      "description": "Companies that applied to work on Desavii. Open one to check its details and decide.",
+      "search": "Search companies",
+      "application": "Application",
+      "allApplications": "All applications",
+      "anyVisibility": "Any",
+      "empty": "No companies wait for a decision.",
+      "none": "No companies found."
+    },
+    "company": {
+      "error": "The company could not be loaded.",
+      "allListings": "All its listings",
+      "noListings": "This company has no listings."
+    },
+    "reviews": {
+      "description": "What guests wrote about their visits. Open a review to read it in full and decide.",
+      "search": "Search reviews",
+      "searchPlaceholder": "Review text, listing or guest",
+      "allStatuses": "All statuses",
+      "allRatings": "All ratings",
+      "empty": "No reviews wait for a decision."
+    },
+    "reports": {
+      "description": "Reviews that somebody reported. A decision about the review closes its reports.",
+      "open": "Open reports",
+      "any": "All reports",
+      "empty": "No open reports."
+    },
+    "review": {
+      "error": "The review could not be loaded.",
+      "panel": "Chosen review",
+      "openPage": "Open its page",
+      "closePanel": "Close",
+      "openReports": "Open reports: {{count}}",
+      "openReportsNote": "Your decision about this review closes them.",
+      "reportOpen": "Open",
+      "reportAnswered": "Closed"
+    },
+    "history": {
+      "heading": "Decision history",
+      "description": "What was decided, by whom and when.",
+      "subject": {
+        "LISTING": "Listings",
+        "COMPANY": "Companies",
+        "REVIEW": "Reviews"
+      },
+      "subjectOne": {
+        "LISTING": "Listing",
+        "COMPANY": "Company",
+        "REVIEW": "Review"
+      },
+      "result": {
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "NEEDS_CHANGES": "Changes requested",
+        "FLAGGED": "Flagged"
+      },
+      "table": {
+        "time": "When",
+        "subject": "About",
+        "record": "Record",
+        "notes": "Note",
+        "actor": "Decided by"
+      },
+      "allSubjects": "Everything",
+      "everyone": "Everyone",
+      "onlyMine": "Only me",
+      "emptyNote": "Try other filters.",
+      "closedReports": "Reports closed: {{count}}",
+      "reviewOf": "Review of “{{listing}}”"
+    },
+    "account": {
+      "description": "Password, sign-in, devices and notifications.",
+      "profile": "Edit my profile"
     }
   },
   "contact": {
@@ -5599,6 +6324,16 @@
     "statuses": {
       "NEW": "New",
       "RESOLVED": "Resolved"
+    },
+    "support": {
+      "description": "Find an answer, or write to our team.",
+      "answers": "Quick answers",
+      "bookingTitle": "A question about a booking?",
+      "bookingHint": "Open the booking and write to the company. It answers fastest.",
+      "formTitle": "Write to support",
+      "formDescription": "We answer by email to {{email}}. Requests are not listed here, so keep our reply.",
+      "contacts": "Our contacts",
+      "hours": "Working hours"
     }
   },
   "header": {
@@ -5809,5 +6544,180 @@
     "label": "Rated {{rating}} out of 5",
     "labelWithCount_one": "Rated {{rating}} out of 5 from {{count}} review",
     "labelWithCount_other": "Rated {{rating}} out of 5 from {{count}} reviews"
+  },
+  "workspace": {
+    "shell": {
+      "names": {
+        "admin": "Admin",
+        "partner": "Partner",
+        "manager": "Manager",
+        "moderator": "Moderator",
+        "employee": "Employee"
+      },
+      "collapseMenu": "Collapse menu",
+      "expandMenu": "Expand menu",
+      "darkTheme": "Dark theme"
+    },
+    "search": {
+      "label": "Go to page or record",
+      "placeholders": {
+        "admin": "Page name, person, company, booking…",
+        "partner": "Page name, listing, booking…",
+        "manager": "Page name, company, listing, booking…",
+        "moderator": "Page name, listing, company, review…",
+        "employee": "Page name, booking, listing…"
+      },
+      "results": "Results",
+      "findIn": "{{section}}: find “{{query}}”",
+      "empty": "No page matches. Check the spelling."
+    },
+    "common": {
+      "loadError": "This could not be loaded",
+      "retry": "Try again",
+      "loadMoreError": "The next records could not be loaded. Try again.",
+      "loadMore": "Load more",
+      "shown": "Shown: {{value}}",
+      "filters": "Filters",
+      "filtersActive": "Filters: {{value}}",
+      "clearFilters": "Clear filters",
+      "sort": {
+        "label": "Order",
+        "newest": "Newest first",
+        "oldest": "Oldest first"
+      },
+      "actions": "Actions",
+      "notFound": {
+        "title": "This record was not found",
+        "description": "It may have been removed, or the link is wrong."
+      },
+      "anyDate": "Any date",
+      "chooseDate": "Choose a date",
+      "loading": "Loading…",
+      "recordNumber": "Record #{{id}}"
+    },
+    "period": {
+      "choose": "Period",
+      "shown": "{{from}} – {{to}}, compared with the same number of days before",
+      "dates": "Dates",
+      "tooLong": "Choose at most {{value}} days.",
+      "range": {
+        "today": "Today",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "90 days",
+        "custom": "Other dates"
+      },
+      "before": "Before: {{value}} ({{change}})",
+      "nothing": "Nothing in this period.",
+      "day": "Day",
+      "asTable": "Show as table"
+    }
+  },
+  "employee": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "schedule": "Daily schedule",
+      "bookings": "Bookings",
+      "calendar": "Calendar and availability",
+      "messages": "Messages",
+      "notifications": "Notifications",
+      "listings": "Listings",
+      "company": "Company and colleagues",
+      "account": "Account and security",
+      "groups": {
+        "work": "Daily work",
+        "communication": "Communication",
+        "reference": "Good to know",
+        "personal": "My account"
+      }
+    },
+    "listings": {
+      "heading": "Listings",
+      "description": "What your company offers. Only its owner and managers can change it."
+    },
+    "dashboard": {
+      "heading": "Dashboard",
+      "openCalendar": "Open the calendar",
+      "openSchedule": "Open the schedule",
+      "figures": {
+        "pending": "Waiting for an answer",
+        "pendingNote": "New booking requests",
+        "today": "On today's schedule",
+        "todayNote": "Starting, ending or in progress",
+        "messages": "Unread conversations",
+        "messagesNote": "In your account",
+        "unavailable": "Fully booked or closed today"
+      },
+      "today": {
+        "heading": "Today's schedule",
+        "open": "Open the schedule",
+        "empty": "Nothing is booked for today."
+      },
+      "changes": {
+        "heading": "Latest booking changes",
+        "empty": "No booking has changed in the last 7 days."
+      }
+    },
+    "schedule": {
+      "heading": "Daily schedule",
+      "description": "Who arrives, who leaves and who stays on the chosen day.",
+      "previousDay": "Previous day",
+      "nextDay": "Next day",
+      "today": "Today",
+      "chooseDay": "Choose a day",
+      "error": "The schedule could not be loaded",
+      "empty": {
+        "title": "Nothing on the schedule",
+        "description": "No bookings for this day: {{date}}."
+      },
+      "groups": {
+        "STARTS": "Starting this day",
+        "ENDS": "Ending this day",
+        "CONTINUES": "In progress"
+      },
+      "count": "Bookings: {{value}}",
+      "cut": "Shown: {{shown}} of {{total}}. Find the others on the Bookings page.",
+      "several": "{{name}} × {{value}}",
+      "people": "{{who}}: {{value}}",
+      "phases": {
+        "stay": {
+          "STARTS": "Check-in",
+          "ENDS": "Check-out",
+          "CONTINUES": "Staying"
+        },
+        "rental": {
+          "STARTS": "Car pick-up",
+          "ENDS": "Car return",
+          "CONTINUES": "Rented out"
+        },
+        "table": {
+          "STARTS": "Table",
+          "ENDS": "Table",
+          "CONTINUES": "Table"
+        },
+        "visit": {
+          "STARTS": "Start",
+          "ENDS": "End",
+          "CONTINUES": "In progress"
+        }
+      }
+    },
+    "listing": {
+      "title": "Listing",
+      "error": "The listing could not be loaded",
+      "state": "Listing status",
+      "readOnly": "Only the company's owner and managers can change it.",
+      "publicPage": "See it as guests do",
+      "partMissing": "Part of this listing could not be loaded. Refresh the page to see all of it."
+    },
+    "company": {
+      "description": "How guests reach {{company}}, and who works there with you.",
+      "colleagues": "Colleagues",
+      "noColleagues": "Nobody else yet"
+    },
+    "account": {
+      "description": "Password, sign-in, devices and notifications.",
+      "profile": "Edit my profile"
+    }
   }
 }

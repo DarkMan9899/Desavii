@@ -26,12 +26,22 @@ function buildService(overrides = {}) {
     publish: jest.fn().mockResolvedValue(undefined),
     ...overrides.eventBus,
   };
+  const resolveLocaleIds = jest
+    .fn()
+    .mockResolvedValue({ localeId: 3, defaultLocaleId: 1 });
   const service = new FavoriteService({
     favoriteRepository,
     listingService,
     eventBus,
+    resolveLocaleIds,
   });
-  return { service, favoriteRepository, listingService, eventBus };
+  return {
+    service,
+    favoriteRepository,
+    listingService,
+    eventBus,
+    resolveLocaleIds,
+  };
 }
 
 describe('FavoriteService', () => {
@@ -128,12 +138,28 @@ describe('FavoriteService', () => {
     expect(result).toEqual([5, 6]);
   });
 
-  test('listFavorites delegates to the repository with pagination options', async () => {
-    const { service, favoriteRepository } = buildService();
-    await service.listFavorites(PRINCIPAL, { cursor: 'abc', limit: 10 });
+  // TD-152: the list is read in one requested language plus the default.
+  test('listFavorites resolves the language and passes the paging on', async () => {
+    const { service, favoriteRepository, resolveLocaleIds } = buildService();
+    await service.listFavorites(PRINCIPAL, {
+      cursor: 'abc',
+      limit: 10,
+      locale: 'ru',
+    });
+    expect(resolveLocaleIds).toHaveBeenCalledWith('ru');
     expect(favoriteRepository.listForCustomer).toHaveBeenCalledWith(1, {
       cursor: 'abc',
       limit: 10,
+      localeId: 3,
+      defaultLocaleId: 1,
     });
+  });
+
+  test('listFavorites refuses a request without a signed-in user', async () => {
+    const { service, favoriteRepository } = buildService();
+    await expect(service.listFavorites(null, {})).rejects.toBeInstanceOf(
+      AuthenticationError,
+    );
+    expect(favoriteRepository.listForCustomer).not.toHaveBeenCalled();
   });
 });

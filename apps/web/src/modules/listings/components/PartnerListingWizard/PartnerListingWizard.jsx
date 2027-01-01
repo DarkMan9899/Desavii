@@ -91,6 +91,7 @@ export default function PartnerListingWizard({
   partnerships,
   defaultPartnerId = null,
   exitPath = undefined,
+  canUnpublish = true,
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -272,7 +273,7 @@ export default function PartnerListingWizard({
         }
       />
 
-      <ListingSubmissionStatus listing={listing} />
+      <ListingSubmissionStatus listing={listing} canUnpublish={canUnpublish} />
 
       {
         // Step L2 (brief §5) — a single, persistent legend explaining the
@@ -484,4 +485,6 @@ PartnerListingWizard.propTypes = {
   // listing (ignored unless it is one of `partnerships`).
   defaultPartnerId: PropTypes.number,
   exitPath: PropTypes.string,
+  // Whether this person may take a published listing off the site.
+  canUnpublish: PropTypes.bool,
 };

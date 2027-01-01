@@ -1,13 +1,70 @@
 // Chart — COMPONENT_LIBRARY.md Part II §5. Tokens only.
+@use '../../../mixins/focus-ring' as focus;
 @use '../../../mixins/visually-hidden' as visually-hidden;
+@use '../../../tokens/spacing';
+@use '../../../tokens/typography';
+@use '../../../tokens/theme';
+
+// Where no theme is set, the axis, the tooltip's border and the cursor keep
+// recharts' own greys.
+$library-axis: #666;
+$library-border: #ccc;
 
 .chart {
+  --chart-series: #{theme.color(chart)};
+  --chart-series-second: #{theme.color(premium)};
+  --chart-grid: #{theme.color(border)};
+  --chart-axis: rgb(var(--ds-text-muted, #{theme.channels($library-axis)}));
+  --chart-tooltip: #{theme.color(surface-raised)};
+  --chart-tooltip-border: rgb(
+    var(--ds-border-strong, #{theme.channels($library-border)})
+  );
+  --chart-cursor: rgb(
+    var(--ds-surface-strong, #{theme.channels($library-border)})
+  );
+
   width: 100%;
 }
 
 // Standard visually-hidden pattern: present to screen readers, removed
 // from visual layout — the accessible data-table counterpart to the
-// SVG chart above (COMPONENT_LIBRARY.md's Chart accessibility clause).
+// SVG chart above (COMPONENT_LIBRARY.md's Chart accessibility clause). It
+// stands around the table: a table ignores a height of 1px and would
+// lengthen the page by all of its rows.
 .visuallyHiddenTable {
   @include visually-hidden.visually-hidden;
+}
+
+.tableArea {
+  overflow-y: auto;
+  @include focus.focus-ring;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: theme.color(text);
+  font-size: typography.$font-size-small;
+  line-height: typography.$line-height-small;
+
+  th,
+  td {
+    padding: spacing.$space-2;
+    border-bottom: 1px solid theme.color(border);
+    text-align: start;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    background-color: theme.color(surface);
+    color: theme.color(text-muted);
+    font-weight: 600;
+  }
+
+  th:last-child,
+  td:last-child {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
 }

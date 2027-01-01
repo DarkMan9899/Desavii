@@ -9,7 +9,6 @@ export default function AdminMessagesPage() {
   return (
     <MessagingPageContent
       breadcrumbs={[
-        { label: t('nav.home'), href: `/${locale}` },
         { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
         {
           label: t('messaging.page.heading'),

@@ -69,5 +69,12 @@ export default function NotificationBell({ audience = 'customer' }) {
 }
 
 NotificationBell.propTypes = {
-  audience: PropTypes.oneOf(['customer', 'partner', 'admin']),
+  audience: PropTypes.oneOf([
+    'customer',
+    'partner',
+    'employee',
+    'manager',
+    'moderator',
+    'admin',
+  ]),
 };

@@ -1,4 +1,7 @@
 import { describe, test, expect } from 'vitest';
+import en from '../../../../public/locales/en/common.json';
+import hy from '../../../../public/locales/hy/common.json';
+import ru from '../../../../public/locales/ru/common.json';
 import { getNotificationCopy } from './notificationCopy.js';
 
 // Every event type the backend actually publishes a notification row for
@@ -71,6 +74,34 @@ describe('getNotificationCopy (apps/web/src/modules/notifications)', () => {
     expect(copy.title).toBe('Scheduled maintenance');
     expect(copy.body).toBe('Tonight at 2am.');
   });
+
+  // What `managerBookingListener.js` of the API sends to platform managers.
+  test.each([
+    'booking.created',
+    'booking.confirmed',
+    'booking.rejected',
+    'booking.cancelled',
+    'booking.expired',
+  ])(
+    '%s names the company to its platform manager, in every language',
+    (type) => {
+      const payload = { bookingReference: 'BK-7', companyName: 'Sevan & Sons' };
+      const copy = getNotificationCopy(type, {
+        ...payload,
+        audience: 'manager',
+      });
+      expect(copy.key).not.toBe(getNotificationCopy(type, payload).key);
+      expect(copy.params).toEqual({
+        companyName: 'Sevan & Sons',
+        reference: 'BK-7',
+      });
+      const [name] = copy.key.split('.').slice(-1);
+      [en, hy, ru].forEach((texts) => {
+        expect(texts.notifications.copy[name]).toContain('{{companyName}}');
+        expect(texts.notifications.copy[name]).toContain('{{reference}}');
+      });
+    },
+  );
 
   test('a payload-less unknown event still resolves without throwing', () => {
     expect(() => getNotificationCopy('totally.unknown')).not.toThrow();

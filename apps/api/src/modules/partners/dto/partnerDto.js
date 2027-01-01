@@ -101,6 +101,7 @@ export function toAdminPartnerSummaryResponse(partner) {
     moderation_status: partner.moderationStatusCode,
     listing_count: partner.listingCount,
     created_at: partner.createdAt,
+    updated_at: partner.updatedAt,
   };
 }
 

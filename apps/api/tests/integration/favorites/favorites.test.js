@@ -40,6 +40,52 @@ const ONE_PX_PNG = Buffer.from(
   'base64',
 );
 
+/**
+ * A published hotel of the demo company, titled as given per language.
+ * @param {Record<string, string>} titles - language code to title
+ * @param {number} periodDays - length of its publication period
+ * @returns {Promise<number>} the listing id
+ */
+async function createPublishedHotel(titles, periodDays) {
+  const pool = getMysqlPool();
+  const [[partnerRow]] = await pool.query(
+    "SELECT id FROM partners WHERE slug = 'yerevan-boutique-hospitality'",
+  );
+  const [languages] = await pool.query('SELECT id, code FROM languages');
+  const listingRes = await request(app)
+    .post('/api/v1/listings')
+    .set('Authorization', `Bearer ${vendor.accessToken}`)
+    .send({
+      partnerId: partnerRow.id,
+      listingType: 'HOTEL',
+      translations: languages
+        .filter(({ code }) => titles[code])
+        .map(({ id, code }) => ({ languageId: id, title: titles[code] })),
+    });
+  const { id } = listingRes.body.data;
+  await request(app)
+    .patch(`/api/v1/listings/${id}`)
+    .set('Authorization', `Bearer ${vendor.accessToken}`)
+    .send({
+      location: {
+        cityId: YEREVAN_CITY_ID,
+        latitude: 40.1772,
+        longitude: 44.5035,
+      },
+    });
+  await request(app)
+    .post(`/api/v1/listings/${id}/media`)
+    .set('Authorization', `Bearer ${vendor.accessToken}`)
+    .set('Content-Type', 'image/png')
+    .send(ONE_PX_PNG);
+  await request(app)
+    .post('/api/v1/availability/units')
+    .set('Authorization', `Bearer ${vendor.accessToken}`)
+    .send({ listingId: id, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
+  await publishFixtureListing(id, { periodDays });
+  return id;
+}
+
 beforeAll(async () => {
   await up();
   await seedAll();
@@ -54,45 +100,10 @@ beforeAll(async () => {
     DEV_CREDENTIALS.customer.password,
   );
 
-  const pool = getMysqlPool();
-  const [[partnerRow]] = await pool.query(
-    "SELECT id FROM partners WHERE slug = 'yerevan-boutique-hospitality'",
+  listingId = await createPublishedHotel(
+    { en: `Favoritable Listing ${Date.now()}` },
+    90,
   );
-  const [[language]] = await pool.query(
-    "SELECT id FROM languages WHERE code = 'en'",
-  );
-
-  const listingRes = await request(app)
-    .post('/api/v1/listings')
-    .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({
-      partnerId: partnerRow.id,
-      listingType: 'HOTEL',
-      translations: [
-        { languageId: language.id, title: `Favoritable Listing ${Date.now()}` },
-      ],
-    });
-  listingId = listingRes.body.data.id;
-  await request(app)
-    .patch(`/api/v1/listings/${listingId}`)
-    .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({
-      location: {
-        cityId: YEREVAN_CITY_ID,
-        latitude: 40.1772,
-        longitude: 44.5035,
-      },
-    });
-  await request(app)
-    .post(`/api/v1/listings/${listingId}/media`)
-    .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .set('Content-Type', 'image/png')
-    .send(ONE_PX_PNG);
-  await request(app)
-    .post('/api/v1/availability/units')
-    .set('Authorization', `Bearer ${vendor.accessToken}`)
-    .send({ listingId, bookableUnitType: 'HOTEL_ROOM', capacity: 1 });
-  await publishFixtureListing(listingId, { periodDays: 90 });
 }, 60_000);
 
 afterAll(async () => {
@@ -180,6 +191,93 @@ describe('Favorites', () => {
   });
 });
 
+// TD-152: the list used to join every translation of a listing, so one saved
+// place came back once per language and pages and counts were wrong.
+describe('Favorites — one entry per saved listing (TD-152)', () => {
+  const TITLES = { hy: 'Հյուրատուն', en: 'Guest house', ru: 'Гостевой дом' };
+  let savedId;
+  let otherCustomer;
+
+  const list = (query, who = customer) =>
+    request(app)
+      .get('/api/v1/favorites')
+      .query(query)
+      .set('Authorization', `Bearer ${who.accessToken}`);
+
+  beforeAll(async () => {
+    const pool = getMysqlPool();
+    otherCustomer = vendor;
+    await pool.query(
+      'DELETE FROM favorites WHERE customer_user_id = (SELECT id FROM users WHERE email = ?)',
+      [DEV_CREDENTIALS.customer.email],
+    );
+    savedId = await createPublishedHotel(TITLES, 90);
+    await request(app)
+      .post('/api/v1/favorites')
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .send({ listingId: savedId });
+  }, 60_000);
+
+  test.each(Object.entries(TITLES))(
+    'a listing with three translations comes once, titled in %s',
+    async (locale, title) => {
+      const res = await list({ locale });
+      expect(res.status).toBe(200);
+      expect(
+        res.body.data.map((item) => [item.listing_id, item.title]),
+      ).toEqual([[savedId, title]]);
+      expect(res.body.meta).toMatchObject({ total: 1, has_more: false });
+    },
+  );
+
+  test('the entry keeps its identity when the language changes', async () => {
+    const [hy, ru] = await Promise.all([
+      list({ locale: 'hy' }),
+      list({ locale: 'ru' }),
+    ]);
+    expect(ru.body.data[0].favorite_id).toBe(hy.body.data[0].favorite_id);
+    expect(ru.body.data[0].slug).toBe(hy.body.data[0].slug);
+  });
+
+  test('pages neither repeat nor lose a saved listing, and the total stays', async () => {
+    await request(app)
+      .post('/api/v1/favorites')
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .send({ listingId });
+    const first = await list({ limit: 1, locale: 'ru' });
+    const second = await list({
+      limit: 1,
+      locale: 'ru',
+      cursor: first.body.meta.next_cursor,
+    });
+    expect([
+      first.body.data.map((item) => item.listing_id),
+      second.body.data.map((item) => item.listing_id),
+    ]).toEqual([[listingId], [savedId]]);
+    expect(first.body.meta).toMatchObject({ total: 2, has_more: true });
+    expect(second.body.meta).toMatchObject({
+      total: 2,
+      has_more: false,
+      next_cursor: null,
+    });
+  });
+
+  test('a listing written in one language only still has its title', async () => {
+    const res = await list({ locale: 'ru' });
+    const englishOnly = res.body.data.find(
+      (item) => item.listing_id === listingId,
+    );
+    expect(englishOnly.title).toMatch(/^Favoritable Listing/);
+  });
+
+  test("another account never sees this customer's saved listings", async () => {
+    const res = await list({ locale: 'en' }, otherCustomer);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.meta.total).toBe(0);
+  });
+});
+
 // Listing Lifetime / Renewal, Step B4 (brief §16/§25): the locked product
 // decision is FILTER, never DELETE — a listing that expires/freezes must
 // disappear from the customer's public Favorites list, but the underlying
@@ -191,52 +289,10 @@ describe('Favorites — Step B4 expiry filtering', () => {
   let expiringListingId;
 
   beforeAll(async () => {
-    const pool = getMysqlPool();
-    const [[partnerRow]] = await pool.query(
-      "SELECT id FROM partners WHERE slug = 'yerevan-boutique-hospitality'",
+    expiringListingId = await createPublishedHotel(
+      { en: `B4 Expiring Favorite ${Date.now()}` },
+      30,
     );
-    const [[language]] = await pool.query(
-      "SELECT id FROM languages WHERE code = 'en'",
-    );
-
-    const listingRes = await request(app)
-      .post('/api/v1/listings')
-      .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({
-        partnerId: partnerRow.id,
-        listingType: 'HOTEL',
-        translations: [
-          {
-            languageId: language.id,
-            title: `B4 Expiring Favorite ${Date.now()}`,
-          },
-        ],
-      });
-    expiringListingId = listingRes.body.data.id;
-    await request(app)
-      .patch(`/api/v1/listings/${expiringListingId}`)
-      .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({
-        location: {
-          cityId: YEREVAN_CITY_ID,
-          latitude: 40.1772,
-          longitude: 44.5035,
-        },
-      });
-    await request(app)
-      .post(`/api/v1/listings/${expiringListingId}/media`)
-      .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .set('Content-Type', 'image/png')
-      .send(ONE_PX_PNG);
-    await request(app)
-      .post('/api/v1/availability/units')
-      .set('Authorization', `Bearer ${vendor.accessToken}`)
-      .send({
-        listingId: expiringListingId,
-        bookableUnitType: 'HOTEL_ROOM',
-        capacity: 1,
-      });
-    await publishFixtureListing(expiringListingId, { periodDays: 30 });
   }, 60_000);
 
   test('an expired/frozen listing disappears from Favorites, but the favorite relation itself is preserved', async () => {

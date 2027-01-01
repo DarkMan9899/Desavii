@@ -1,36 +1,54 @@
 /**
- * AdminNotificationsPageContent — composes the announcement composer with
- * the shared `NotificationsPageContent` (role-agnostic, `notifications`
- * module's own export) for the Admin notifications page. Lives here
- * rather than being composed directly in `pages/admin/AdminNotificationsPage.jsx`
- * so the page stays a thin one-line wrapper, matching every other admin
- * page's convention.
+ * AdminNotificationsPageContent — `/:locale/admin/notifications`. The
+ * person's own notifications, the same list every workspace has, and for
+ * administrators a way to write one to everyone.
  */
 
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Stack } from '@desavii/ui/components/layout';
+import { Megaphone } from 'lucide-react';
+import { Button } from '@desavii/ui/components/primitives';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { NotificationsPageContent } from '../../../notifications/index.js';
-import AdminAnnouncementComposer from '../AdminAnnouncementComposer/AdminAnnouncementComposer.jsx';
+import AnnouncementDialog from './AnnouncementDialog.jsx';
+
+const ICON_SIZE = 18;
+// The API asks for the role itself here, not for a permission.
+const ANNOUNCING_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
 export default function AdminNotificationsPageContent() {
   const { t } = useTranslation();
   const { locale } = useParams();
+  const { roles } = useAuth();
+  const canAnnounce = roles.some((role) => ANNOUNCING_ROLES.includes(role));
+  const [isAnnouncing, setIsAnnouncing] = useState(false);
 
   return (
-    <Stack gap="4">
-      <AdminAnnouncementComposer />
+    <>
       <NotificationsPageContent
         audience="admin"
         breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
           { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
           {
             label: t('notifications.page.heading'),
             href: `/${locale}/admin/notifications`,
           },
         ]}
+        actions={
+          canAnnounce && (
+            <Button
+              onClick={() => setIsAnnouncing(true)}
+              iconLeft={<Megaphone size={ICON_SIZE} aria-hidden="true" />}
+            >
+              {t('admin.notifications.announcement.heading')}
+            </Button>
+          )
+        }
       />
-    </Stack>
+      {isAnnouncing && (
+        <AnnouncementDialog onClose={() => setIsAnnouncing(false)} />
+      )}
+    </>
   );
 }

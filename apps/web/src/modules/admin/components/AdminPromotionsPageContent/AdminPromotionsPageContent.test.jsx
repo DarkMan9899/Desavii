@@ -1,17 +1,16 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-  fireEvent,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createDateFormatter } from '@desavii/ui/utils/dateFormat';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import AdminPromotionsPageContent from './AdminPromotionsPageContent.jsx';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
+import ru from '../../../../../public/locales/ru/common.json';
 import { useCategoriesQuery } from '../../../search/index.js';
+import { useAdminListingDetailQuery } from '../../queries/useAdminListingDetailQuery.js';
+import { useAdminListingsQuery } from '../../queries/useAdminListingsQuery.js';
 import {
   usePlacementCatalogQuery,
   useAdvertisementsQuery,
@@ -24,6 +23,14 @@ import {
   useResumeAdvertisementMutation,
   useExtendAdvertisementMutation,
 } from '../../../advertising/index.js';
+
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
+vi.mock('../../queries/useAdminListingDetailQuery.js', () => ({
+  useAdminListingDetailQuery: vi.fn(),
+}));
+vi.mock('../../queries/useAdminListingsQuery.js', () => ({
+  useAdminListingsQuery: vi.fn(),
+}));
 
 vi.mock('../../../search/index.js', async () => {
   const actual = await vi.importActual('../../../search/index.js');
@@ -100,6 +107,10 @@ const CATALOG = [
 const HOME_AD = {
   id: 1,
   listing_id: 86,
+  listing_title: 'Republic Square Hotel',
+  partner_id: 4,
+  partner_display_name: 'Ararat Hotels',
+  display_priority: 0,
   placement_code: 'HOMEPAGE_SECTION',
   status_code: 'ACTIVE',
   start_date: '2027-07-01',
@@ -110,6 +121,10 @@ const HOME_AD = {
 const AWAITING_PAYMENT_AD = {
   id: 2,
   listing_id: 90,
+  listing_title: 'Sevan Boat Tour',
+  partner_id: 5,
+  partner_display_name: 'Sevan Tours',
+  display_priority: 0,
   placement_code: 'CATEGORY_TOP',
   status_code: 'AWAITING_OFFLINE_PAYMENT',
   start_date: '2027-08-01',
@@ -134,10 +149,57 @@ function renderPage(initialEntries = ['/hy/admin/promotions']) {
   );
 }
 
+const promotions = (...results) => ({
+  ...EMPTY_LIST_QUERY,
+  data: { pages: [{ results, meta: {} }] },
+});
+const HOTEL = {
+  id: 86,
+  category_ids: [7],
+  translations: [{ language_code: 'hy', title: 'Republic Square Hotel' }],
+};
+const LISTING_ROW = {
+  id: 86,
+  title: 'Republic Square Hotel',
+  partner_display_name: 'Ararat Hotels',
+  status: 'PUBLISHED',
+};
+const SUBMIT = 'Ստեղծել առաջխաղացում';
+
+/** Opens the dialog and finds the listing by name. */
+async function openCreateDialog(user) {
+  await user.click(
+    screen.getByRole('button', { name: 'Առաջխաղացնել հայտարարություն' }),
+  );
+  const dialog = screen.getByRole('dialog');
+  const listing = within(dialog).queryByRole('radio', { name: /Republic/ });
+  if (listing) await user.click(listing);
+  return dialog;
+}
+
+async function choose(user, dialog, field, option) {
+  await user.click(within(dialog).getByRole('combobox', { name: field }));
+  await user.click(within(dialog).getByRole('option', { name: option }));
+}
+
+const submit = (user, dialog) =>
+  user.click(within(dialog).getByRole('button', { name: SUBMIT }));
+
 describe('AdminPromotionsPageContent (Sprint E — Promotion Engine)', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    useAuth.mockReturnValue({
+      permissions: ['listing.moderate', 'partner.verify'],
+    });
+    useAdminListingDetailQuery.mockImplementation((id) => ({
+      data: id === HOTEL.id ? HOTEL : undefined,
+    }));
+    useAdminListingsQuery.mockReturnValue(promotions(LISTING_ROW));
     useCategoriesQuery.mockReturnValue({
-      data: [{ id: 7, name: 'Car Rentals' }],
+      data: [
+        { id: 7, name: 'Hotels' },
+        { id: 8, name: 'Car Rentals' },
+      ],
       isPending: false,
     });
     usePlacementCatalogQuery.mockReturnValue({
@@ -155,304 +217,267 @@ describe('AdminPromotionsPageContent (Sprint E — Promotion Engine)', () => {
     useExtendAdvertisementMutation.mockReturnValue(NOOP_MUTATION);
   });
 
-  test('shows the empty state when there are no promotions', () => {
-    renderPage();
-    expect(
-      screen.getByText(
-        'Ակտիվացրեք, երկարացրեք կամ դադարեցրեք հայտարարության Գլխավոր էջի կամ Կատեգորիայի առաջխաղացումը։',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  test('renders each promotion row with its placement, status, and listing link', () => {
-    useAdvertisementsQuery.mockReturnValue({
-      ...EMPTY_LIST_QUERY,
-      data: { pages: [{ results: [HOME_AD], meta: {} }] },
+  describe('the list', () => {
+    test('shows the empty state when there are no promotions', () => {
+      renderPage();
+      expect(screen.getByText('Առաջխաղացումներ դեռ չկան')).toBeInTheDocument();
     });
-    renderPage();
-    expect(screen.getByRole('link', { name: '#86' })).toHaveAttribute(
-      'href',
-      '/hy/admin/listings/86',
-    );
-  });
 
-  test('reads ?listingId= from the URL and filters the list by it', () => {
-    renderPage(['/hy/admin/promotions?listingId=86']);
-    expect(useAdvertisementsQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ listingId: 86 }),
-    );
-  });
-
-  test('an AWAITING_OFFLINE_PAYMENT row shows Mark paid but not Approve; an ACTIVE row shows neither', () => {
-    useAdvertisementsQuery.mockReturnValue({
-      ...EMPTY_LIST_QUERY,
-      data: { pages: [{ results: [HOME_AD, AWAITING_PAYMENT_AD], meta: {} }] },
-    });
-    renderPage();
-    expect(
-      screen.getAllByRole('button', { name: 'Նշել որպես վճարված' }),
-    ).toHaveLength(1);
-    expect(
-      screen.queryByRole('button', { name: 'Հաստատել' }),
-    ).not.toBeInTheDocument();
-  });
-
-  test('every open-status row offers Extend and End promotion', () => {
-    useAdvertisementsQuery.mockReturnValue({
-      ...EMPTY_LIST_QUERY,
-      data: { pages: [{ results: [HOME_AD], meta: {} }] },
-    });
-    renderPage();
-    expect(
-      screen.getByRole('button', { name: 'Երկարացնել' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Դադարեցնել առաջխաղացումը' }),
-    ).toBeInTheDocument();
-  });
-
-  test('opening the create dialog and picking CATEGORY_TOP reveals the category selector and requires it before submit', async () => {
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Առաջխաղացնել հայտարարություն' }),
-    );
-    expect(
-      screen.getByRole('heading', { name: 'Ստեղծել առաջխաղացում' }),
-    ).toBeInTheDocument();
-
-    // The page's own filter Card also has a "Listing ID"/"Placement"
-    // field with the identical translated label — every query below is
-    // scoped to the modal dialog to disambiguate.
-    const dialog = screen.getByRole('dialog');
-    const submit = within(dialog).getByRole('button', {
-      name: 'Ստեղծել առաջխաղացում',
-    });
-    // Nothing entered yet (no listing id, no product) — disabled.
-    expect(submit).toBeDisabled();
-
-    fireEvent.change(within(dialog).getByLabelText('Հայտարարության ID'), {
-      target: { value: '86' },
-    });
-    // The custom `Select` primitive is a listbox, not a native <select> —
-    // open it via its trigger (accessible name = the field's own label,
-    // via aria-labelledby), then click the desired option, same pattern
-    // `BasicInfoStep.test.jsx` already establishes for this component.
-    await user.click(
-      within(dialog).getByRole('combobox', { name: 'Տեղաբաշխում' }),
-    );
-    await user.click(within(dialog).getByRole('option', { name: 'Կատեգորիա' }));
-    // A category is now required by CATEGORY_TOP but not yet chosen.
-    expect(submit).toBeDisabled();
-
-    await user.click(
-      within(dialog).getByRole('combobox', { name: 'Կատեգորիա' }),
-    );
-    await user.click(
-      within(dialog).getByRole('option', { name: 'Car Rentals' }),
-    );
-    await user.click(
-      within(dialog).getByRole('combobox', { name: 'Տևողություն / գին' }),
-    );
-    // The rendered option text is the translated
-    // `productDurationLabel`/`productCustomLabel`, never the catalog
-    // row's own internal `name` field.
-    await user.click(
-      within(dialog).getByRole('option', { name: '7 օր — 20000.00 AMD' }),
-    );
-    expect(submit).toBeEnabled();
-  });
-
-  test('submitting the create form calls the mutation with the entered fields', async () => {
-    const user = userEvent.setup();
-    const mutateAsync = vi.fn().mockResolvedValue({});
-    useCreateAdvertisementMutation.mockReturnValue({
-      mutateAsync,
-      isPending: false,
-    });
-    renderPage();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Առաջխաղացնել հայտարարություն' }),
-    );
-    const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Հայտարարության ID'), {
-      target: { value: '86' },
-    });
-    await user.click(
-      within(dialog).getByRole('combobox', { name: 'Տևողություն / գին' }),
-    );
-    await user.click(
-      within(dialog).getByRole('option', { name: '7 օր — 30000.00 AMD' }),
-    );
-
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Ստեղծել առաջխաղացում' }),
-    );
-
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          listingId: 86,
-          placementCode: 'HOMEPAGE_SECTION',
-          productId: 5,
-          markPaidNow: true,
-        }),
-      ),
-    );
-  });
-
-  // Pass 7B (brief §13) — reversible pause/resume, and the priority field
-  // reaching the create mutation.
-  describe('Pass 7B — Pause/Resume and priority', () => {
-    test('an ACTIVE row offers Pause, not Resume; a PAUSED row offers Resume, not Pause', () => {
-      useAdvertisementsQuery.mockReturnValue({
-        ...EMPTY_LIST_QUERY,
-        data: {
-          pages: [
-            {
-              results: [HOME_AD, { ...HOME_AD, id: 3, status_code: 'PAUSED' }],
-              meta: {},
-            },
-          ],
-        },
-      });
+    test('names the listing and the company, each linked to its page', () => {
+      useAdvertisementsQuery.mockReturnValue(promotions(HOME_AD));
       renderPage();
       expect(
-        screen.getAllByRole('button', { name: 'Դադարեցնել ժամանակավորապես' }),
-      ).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: 'Վերսկսել' })).toHaveLength(
-        1,
-      );
+        screen.getByRole('link', { name: 'Republic Square Hotel' }),
+      ).toHaveAttribute('href', '/hy/admin/listings/86');
+      expect(
+        screen.getByRole('link', { name: 'Ararat Hotels' }),
+      ).toHaveAttribute('href', '/hy/admin/partners/4');
     });
 
-    test('clicking Pause calls the pause mutation with the row id', async () => {
-      const user = userEvent.setup();
+    test('takes every filter from the address', () => {
+      renderPage([
+        '/hy/admin/promotions?listingId=86&placement=CATEGORY_TOP&status=PAUSED&keyword=hotel&sort=oldest',
+      ]);
+      expect(useAdvertisementsQuery).toHaveBeenLastCalledWith({
+        listingId: 86,
+        placementCode: 'CATEGORY_TOP',
+        statusCode: 'PAUSED',
+        keyword: 'hotel',
+        sort: 'oldest',
+      });
+      expect(
+        screen.getByText(
+          'Մեկ հայտարարության առաջխաղացումները՝ Republic Square Hotel',
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('actions follow the status', () => {
+    const names = () =>
+      within(screen.getByRole('table'))
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+
+    test.each([
+      ['REQUEST_SUBMITTED', ['Մերժել', 'Երկարացնել']],
+      [
+        'AWAITING_OFFLINE_PAYMENT',
+        ['Նշել որպես վճարված', 'Երկարացնել', 'Ավարտել'],
+      ],
+      ['PAID_MANUAL', ['Հաստատել', 'Երկարացնել', 'Ավարտել']],
+      ['ACTIVE', ['Կասեցնել', 'Երկարացնել', 'Ավարտել']],
+      ['PAUSED', ['Վերսկսել', 'Երկարացնել', 'Ավարտել']],
+    ])('%s', (status, expected) => {
+      useAdvertisementsQuery.mockReturnValue(
+        promotions({ ...HOME_AD, status_code: status }),
+      );
+      renderPage();
+      expect(names()).toEqual(expected);
+    });
+
+    test.each(['EXPIRED', 'REJECTED', 'CANCELLED'])(
+      '%s offers nothing',
+      (status) => {
+        useAdvertisementsQuery.mockReturnValue(
+          promotions({ ...HOME_AD, status_code: status }),
+        );
+        renderPage();
+        expect(
+          within(screen.getByRole('table')).queryByRole('button'),
+        ).toBeNull();
+      },
+    );
+
+    test('marking as paid asks first', async () => {
       const mutateAsync = vi.fn().mockResolvedValue({});
-      usePauseAdvertisementMutation.mockReturnValue({
-        mutateAsync,
-        isPending: false,
-      });
-      useAdvertisementsQuery.mockReturnValue({
-        ...EMPTY_LIST_QUERY,
-        data: { pages: [{ results: [HOME_AD], meta: {} }] },
-      });
+      useMarkAdvertisementPaidMutation.mockReturnValue({ mutateAsync });
+      useAdvertisementsQuery.mockReturnValue(promotions(AWAITING_PAYMENT_AD));
+      const user = userEvent.setup();
       renderPage();
 
       await user.click(
-        screen.getByRole('button', { name: 'Դադարեցնել ժամանակավորապես' }),
+        screen.getByRole('button', { name: 'Նշել որպես վճարված' }),
       );
+      expect(mutateAsync).not.toHaveBeenCalled();
+      await user.click(
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Նշել որպես վճարված',
+        }),
+      );
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ id: 2 }));
+    });
+
+    test('pausing is reversible and runs at once', async () => {
+      const mutateAsync = vi.fn().mockResolvedValue({});
+      usePauseAdvertisementMutation.mockReturnValue({ mutateAsync });
+      useAdvertisementsQuery.mockReturnValue(promotions(HOME_AD));
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(screen.getByRole('button', { name: 'Կասեցնել' }));
       expect(mutateAsync).toHaveBeenCalledWith({ id: HOME_AD.id });
     });
 
-    test('the create form sends displayPriority when entered', async () => {
-      const user = userEvent.setup();
-      const mutateAsync = vi.fn().mockResolvedValue({});
-      useCreateAdvertisementMutation.mockReturnValue({
-        mutateAsync,
-        isPending: false,
-      });
-      renderPage();
-
-      await user.click(
-        screen.getByRole('button', { name: 'Առաջխաղացնել հայտարարություն' }),
-      );
-      const dialog = screen.getByRole('dialog');
-      fireEvent.change(within(dialog).getByLabelText('Հայտարարության ID'), {
-        target: { value: '86' },
-      });
-      fireEvent.change(
-        within(dialog).getByLabelText(
-          'Առաջնահերթություն (ավելի բարձրը՝ առաջինը)',
-        ),
-        { target: { value: '5' } },
-      );
-      await user.click(
-        within(dialog).getByRole('combobox', { name: 'Տևողություն / գին' }),
-      );
-      await user.click(
-        within(dialog).getByRole('option', { name: '7 օր — 30000.00 AMD' }),
-      );
-      await user.click(
-        within(dialog).getByRole('button', { name: 'Ստեղծել առաջխաղացում' }),
+    // A Russian date ends with a full stop of its own: "20 нояб. 2026 г."
+    test('the last day is told in Russian without a doubled full stop', () => {
+      const date = createDateFormatter('ru', {
+        dateStyle: 'medium',
+        timeZone: 'UTC',
+      }).format(new Date('2026-11-20'));
+      const sentence = ru.admin.promotions.actions.extendCurrentEnd.replace(
+        '{{date}}',
+        date,
       );
 
-      await waitFor(() =>
-        expect(mutateAsync).toHaveBeenCalledWith(
-          expect.objectContaining({ displayPriority: 5 }),
-        ),
-      );
+      expect(sentence).toMatch(/2026 г\.$/);
     });
 
-    test('"Both" placement fires two creates — one Home, one Category — sharing the same listing', async () => {
+    test('extending asks for a later last day and explains a clash', async () => {
+      useExtendAdvertisementMutation.mockReturnValue({
+        mutateAsync: vi
+          .fn()
+          .mockRejectedValue({ status: 409, code: 'PROMOTION_PERIOD_OVERLAP' }),
+      });
+      useAdvertisementsQuery.mockReturnValue(promotions(HOME_AD));
       const user = userEvent.setup();
-      const mutateAsync = vi.fn().mockResolvedValue({});
-      useCreateAdvertisementMutation.mockReturnValue({
-        mutateAsync,
-        isPending: false,
-      });
       renderPage();
-
-      await user.click(
-        screen.getByRole('button', { name: 'Առաջխաղացնել հայտարարություն' }),
-      );
+      await user.click(screen.getByRole('button', { name: 'Երկարացնել' }));
       const dialog = screen.getByRole('dialog');
-      fireEvent.change(within(dialog).getByLabelText('Հայտարարության ID'), {
-        target: { value: '86' },
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Երկարացնել',
       });
-      await user.click(
-        within(dialog).getByRole('combobox', { name: 'Տեղաբաշխում' }),
+      expect(confirm).toBeDisabled();
+
+      await user.click(within(dialog).getByLabelText('Նոր ավարտի ամսաթիվ'));
+      const [firstFreeDay] = within(dialog)
+        .getAllByRole('gridcell')
+        .filter((cell) => !cell.disabled && cell.textContent !== '');
+      await user.click(firstFreeDay);
+      await user.click(confirm);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        /արդեն առաջխաղացում ունի/,
       );
-      await user.click(
-        within(dialog).getByRole('option', {
-          name: 'Երկուսն էլ (Գլխավոր + Կատեգորիա)',
-        }),
-      );
+    });
+  });
+
+  describe('a new promotion', () => {
+    let mutateAsync;
+    beforeEach(() => {
+      mutateAsync = vi.fn().mockResolvedValue({});
+      useCreateAdvertisementMutation.mockReturnValue({ mutateAsync });
+    });
+
+    test('needs a listing and a price; in a category, also one of its own categories', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const dialog = await openCreateDialog(user);
+      const button = within(dialog).getByRole('button', { name: SUBMIT });
+      expect(button).toBeDisabled();
+
+      await choose(user, dialog, 'Տեղաբաշխում', 'Կատեգորիա');
+      await choose(user, dialog, 'Տևողություն / գին', /^7 օր/);
+      expect(button).toBeDisabled();
+
       await user.click(
         within(dialog).getByRole('combobox', { name: 'Կատեգորիա' }),
       );
-      await user.click(
-        within(dialog).getByRole('option', { name: 'Car Rentals' }),
-      );
-      await user.click(
-        within(dialog).getByRole('combobox', {
-          name: 'Գլխավոր էջի տևողություն / գին',
-        }),
-      );
-      await user.click(
-        within(dialog).getByRole('option', { name: '7 օր — 30000.00 AMD' }),
-      );
-      await user.click(
-        within(dialog).getByRole('combobox', {
-          name: 'Կատեգորիայի տևողություն / գին',
-        }),
-      );
-      await user.click(
-        within(dialog).getByRole('option', { name: '7 օր — 20000.00 AMD' }),
-      );
-      await user.click(
-        within(dialog).getByRole('button', { name: 'Ստեղծել առաջխաղացում' }),
-      );
+      expect(
+        within(dialog).queryByRole('option', { name: 'Car Rentals' }),
+      ).toBeNull();
+      await user.click(within(dialog).getByRole('option', { name: 'Hotels' }));
+      expect(button).toBeEnabled();
+    });
 
+    test('sends the entered fields', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const dialog = await openCreateDialog(user);
+      await choose(user, dialog, 'Տևողություն / գին', /^7 օր/);
+      await user.type(within(dialog).getByLabelText(/^Առաջնահերթություն/), '5');
+      await submit(user, dialog);
+
+      await waitFor(() =>
+        expect(mutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({
+            listingId: 86,
+            placementCode: 'HOMEPAGE_SECTION',
+            productId: 5,
+            displayPriority: 5,
+            markPaidNow: true,
+          }),
+        ),
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    test('a custom period needs its last day', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const dialog = await openCreateDialog(user);
+      await choose(user, dialog, 'Տևողություն / գին', /^Հատուկ ժամկետ/);
+      expect(
+        within(dialog).getByRole('button', { name: SUBMIT }),
+      ).toBeDisabled();
+      expect(
+        within(dialog).getByLabelText('Ավարտի ամսաթիվ'),
+      ).toBeInTheDocument();
+    });
+
+    test('on a page about one listing it starts with that listing', async () => {
+      const user = userEvent.setup();
+      renderPage(['/hy/admin/promotions?listingId=86']);
+      const dialog = await openCreateDialog(user);
+      expect(within(dialog).queryByRole('radio')).toBeNull();
+      expect(
+        within(dialog).getByText('Republic Square Hotel'),
+      ).toBeInTheDocument();
+    });
+
+    async function fillBoth(user) {
+      const dialog = await openCreateDialog(user);
+      await choose(user, dialog, 'Տեղաբաշխում', /^Երկուսն էլ/);
+      await choose(user, dialog, 'Կատեգորիա', 'Hotels');
+      await choose(user, dialog, 'Գլխավոր էջի տևողություն / գին', /^7 օր/);
+      await choose(user, dialog, 'Կատեգորիայի տևողություն / գին', /^7 օր/);
+      await submit(user, dialog);
+      return dialog;
+    }
+    const HOME_REQUEST = expect.objectContaining({
+      listingId: 86,
+      placementCode: 'HOMEPAGE_SECTION',
+      productId: 5,
+    });
+    const CATEGORY_REQUEST = expect.objectContaining({
+      listingId: 86,
+      placementCode: 'CATEGORY_TOP',
+      categoryId: 7,
+      productId: 9,
+    });
+
+    test('"Both" makes one promotion on Home and one in the category', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await fillBoth(user);
       await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
-      expect(mutateAsync).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          listingId: 86,
-          placementCode: 'HOMEPAGE_SECTION',
-          productId: 5,
-        }),
-      );
-      expect(mutateAsync).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          listingId: 86,
-          placementCode: 'CATEGORY_TOP',
-          categoryId: 7,
-          productId: 9,
-        }),
-      );
+      expect(mutateAsync).toHaveBeenNthCalledWith(1, HOME_REQUEST);
+      expect(mutateAsync).toHaveBeenNthCalledWith(2, CATEGORY_REQUEST);
+    });
+
+    test('when only the second of the two fails, another try makes only that one', async () => {
+      mutateAsync.mockResolvedValueOnce({}).mockRejectedValueOnce({
+        status: 409,
+        code: 'PROMOTION_PERIOD_OVERLAP',
+      });
+      const user = userEvent.setup();
+      renderPage();
+      const dialog = await fillBoth(user);
+      expect(
+        await within(dialog).findByText(/Գլխավոր էջի առաջխաղացումը ստեղծվեց/),
+      ).toBeInTheDocument();
+
+      await submit(user, dialog);
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(3));
+      expect(mutateAsync).toHaveBeenNthCalledWith(3, CATEGORY_REQUEST);
     });
   });
 });

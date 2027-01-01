@@ -1,93 +1,134 @@
 /**
- * PartnerBookingsPageContent — `/:locale/partner/bookings` (Partner
- * Dashboard: Booking Management). Orchestrator: owns the status filter
- * and `usePartnerBookingsQuery` infinite query, mirroring
- * `PartnerListingsPageContent`'s split (state here, `PartnerBookingsList`
- * presentational).
+ * PartnerBookingsPageContent — `/:locale/partner/bookings`. The company's
+ * bookings: the usual questions one press away (what waits for an answer,
+ * who comes today and next), and any booking by guest, reference, listing,
+ * status or days.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { Select } from '@desavii/ui/components/form-controls';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
+import ChoiceButtons from '../../../../components/workspace/ChoiceButtons.jsx';
+import DateRangeField from '../../../../components/workspace/DateRangeField.jsx';
+import FilterSelect from '../../../../components/workspace/FilterSelect.jsx';
+import ListFilters from '../../../../components/workspace/ListFilters.jsx';
+import SearchField from '../../../../components/workspace/SearchField.jsx';
+import SortSelect, {
+  DEFAULT_SORT,
+} from '../../../../components/workspace/SortSelect.jsx';
 import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
+import { useListFilters } from '../../../../hooks/useListFilters.js';
+import { getBusinessToday } from '../../../../utils/businessDate.js';
+import { statusOptions } from '../../../../utils/recordStatus.js';
 import {
-  usePartnerBookingsQuery,
   BOOKING_STATUS_KEYS,
+  usePartnerBookingsQuery,
 } from '../../../bookings/index.js';
-import PartnerBookingsList from '../PartnerBookingsList/PartnerBookingsList.jsx';
-import useSelectTexts from '../../../../hooks/useSelectTexts.js';
+import ListingFilter from '../shared/ListingFilter.jsx';
+import PartnerPage from '../shared/PartnerPage.jsx';
+import BookingsTable from './BookingsTable.jsx';
+import { activeBookingView, bookingViews } from './bookingViews.js';
+
+const PREFIX = 'partner.bookings';
+const PAGE_SIZE = 20;
+const DEFAULT_FILTERS = {
+  keyword: '',
+  status: '',
+  listingId: '',
+  from: '',
+  to: '',
+  createdFrom: '',
+  createdTo: '',
+  sort: DEFAULT_SORT,
+};
+// A booking reaches the company as a request, never as a draft.
+const STATUSES = BOOKING_STATUS_KEYS.filter((status) => status !== 'DRAFT');
 
 export default function PartnerBookingsPageContent() {
-  const selectTexts = useSelectTexts();
   const { t } = useTranslation();
-  const { locale } = useParams();
   const { activePartnerId } = usePartnerContext();
-
-  const [status, setStatus] = useState('');
-
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = usePartnerBookingsQuery({ partnerId: activePartnerId, status });
-
+  const { filters, updateFilters, activeCount, clearFilters } =
+    useListFilters(DEFAULT_FILTERS);
+  const query = usePartnerBookingsQuery({
+    partnerId: activePartnerId,
+    limit: PAGE_SIZE,
+    ...filters,
+  });
   const bookings = useMemo(
-    () => data?.pages.flatMap((page) => page.results) ?? [],
-    [data],
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data],
   );
-
-  const statusOptions = [
-    { value: '', label: t('partner.bookings.filters.statusAll') },
-    ...BOOKING_STATUS_KEYS.map((code) => ({
-      value: code,
-      label: t(`bookings.status.${code}`),
-    })),
-  ];
+  const views = bookingViews(getBusinessToday());
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('partner.bookings.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('partner.nav.dashboard'), href: `/${locale}/partner` },
-          {
-            label: t('partner.bookings.heading'),
-            href: `/${locale}/partner/bookings`,
-          },
-        ]}
+    <PartnerPage
+      title={t(`${PREFIX}.heading`)}
+      description={t(`${PREFIX}.description`)}
+    >
+      <ChoiceButtons
+        label={t(`${PREFIX}.views.label`)}
+        choices={views.map(({ id }) => ({
+          id,
+          label: t(`${PREFIX}.views.${id}`),
+        }))}
+        chosen={activeBookingView(views, filters)}
+        onChoose={(id) =>
+          updateFilters({
+            ...DEFAULT_FILTERS,
+            ...views.find((view) => view.id === id).filters,
+            sort: filters.sort,
+          })
+        }
       />
 
-      <Stack gap="4">
-        <Inline gap="3" wrap>
-          <Select
-            placeholder={selectTexts.placeholder}
-            searchPlaceholder={selectTexts.searchPlaceholder}
-            noOptionsMessage={selectTexts.noOptionsMessage}
-            ariaLabel={t('partner.bookings.filters.statusLabel')}
-            options={statusOptions}
-            value={status}
-            onChange={(value) => setStatus(value)}
+      <ListFilters
+        activeCount={activeCount}
+        onClear={clearFilters}
+        search={
+          <SearchField
+            label={t(`${PREFIX}.filters.keywordLabel`)}
+            placeholder={t(`${PREFIX}.filters.keywordPlaceholder`)}
+            value={filters.keyword}
+            onSearch={(keyword) => updateFilters({ keyword })}
           />
-        </Inline>
-
-        <PartnerBookingsList
-          bookings={bookings}
-          isPending={isPending}
-          isError={isError}
-          onRetry={refetch}
-          hasNextPage={Boolean(hasNextPage)}
-          isFetchingNextPage={isFetchingNextPage}
-          onLoadMore={fetchNextPage}
+        }
+      >
+        <FilterSelect
+          label={t(`${PREFIX}.filters.statusLabel`)}
+          allLabel={t(`${PREFIX}.filters.statusAll`)}
+          options={statusOptions(t, 'booking', STATUSES)}
+          value={filters.status}
+          onChange={(status) => updateFilters({ status })}
         />
-      </Stack>
-    </Section>
+        <ListingFilter
+          value={filters.listingId}
+          onChange={(listingId) => updateFilters({ listingId })}
+        />
+        <DateRangeField
+          label={t(`${PREFIX}.filters.stayLabel`)}
+          from={filters.from}
+          to={filters.to}
+          isFutureAllowed
+          onChange={(days) => updateFilters(days)}
+        />
+        <DateRangeField
+          label={t(`${PREFIX}.filters.createdLabel`)}
+          from={filters.createdFrom}
+          to={filters.createdTo}
+          onChange={({ from, to }) =>
+            updateFilters({ createdFrom: from, createdTo: to })
+          }
+        />
+        <SortSelect
+          value={filters.sort}
+          onChange={(sort) => updateFilters({ sort })}
+        />
+      </ListFilters>
+
+      <BookingsTable
+        bookings={bookings}
+        query={query}
+        emptyKey={activeCount > 0 ? 'filtered' : 'none'}
+      />
+    </PartnerPage>
   );
 }

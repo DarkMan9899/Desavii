@@ -35,7 +35,7 @@
   align-items: center;
   gap: tokens.$space-3;
   min-width: 0;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }
 
@@ -43,5 +43,5 @@
   flex-shrink: 0;
   width: tokens.$icon-size-lg;
   height: tokens.$icon-size-lg;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }

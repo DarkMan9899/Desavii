@@ -27,6 +27,8 @@ const CUSTOMER = {
   email: 'customer@travelhub.dev',
   password: 'DevCustomer!2024',
 };
+// Pixels a finger needs, as the design system's touch controls have.
+const TOUCH_TARGET = 44;
 const PARTNER = { email: 'vendor@travelhub.dev', password: 'DevVendor!2024' };
 // Every Admin section a SUPER_ADMIN sees, with the heading of its page.
 const ADMIN_SECTIONS = [
@@ -84,19 +86,17 @@ async function myAccountFromHome(page, { menuLabel, accountLabel, locale }) {
   await page.getByRole('menuitem', { name: accountLabel }).click();
 }
 
-/**
- * The bottom bar scrolls its active entry into view after a page change and
- * once more when the web fonts have loaded. A tap aimed before that lands on
- * a neighbour, so wait until `link` is the active entry and the bar is still.
- */
-async function waitForSettledBar(page, link) {
-  await expect(link).toHaveAttribute('aria-current', 'page');
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(resolve));
-    });
-  });
+/** The menu drawer of the phone layout, opened from the header. */
+async function openMenu(page) {
+  await page
+    .locator('header')
+    .getByRole('button', { name: 'Բացել ընտրացանկը' })
+    .tap();
+  const menu = page
+    .getByRole('dialog')
+    .getByRole('navigation', { name: 'Ադմինիստրատոր' });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 test.describe('Admin navigation and role-aware "My account"', () => {
@@ -215,6 +215,31 @@ test.describe('Admin navigation and role-aware "My account"', () => {
       await expect(current).toHaveAccessibleName('Бронирования');
     });
 
+    test('the dark theme and the collapsed sidebar are kept after a reload and stay inside Admin', async ({
+      page,
+    }) => {
+      await login(page, ADMIN, '/en/admin');
+      const html = page.locator('html');
+      await expect(html).toHaveAttribute('data-workspace-theme', 'light');
+      await page.getByRole('button', { name: 'Dark theme' }).click();
+      await page.getByRole('button', { name: 'Collapse menu' }).click();
+      await page.reload();
+      await expect(html).toHaveAttribute('data-workspace-theme', 'dark');
+      await expect(
+        page.getByRole('button', { name: 'Expand menu' }),
+      ).toBeVisible();
+      // Icons only, yet every section still has its name.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Admin' })
+          .getByRole('link', { name: 'Audit Logs', exact: true }),
+      ).toBeVisible();
+
+      await page.goto('/en');
+      await expect(page.getByRole('contentinfo')).toBeVisible();
+      await expect(html).not.toHaveAttribute('data-workspace-theme');
+    });
+
     test('a customer typing an /admin URL gets the forbidden page, not admin content', async ({
       page,
     }) => {
@@ -231,40 +256,53 @@ test.describe('Admin navigation and role-aware "My account"', () => {
   test.describe('phone (390px, touch)', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test('HY: every bottom-bar entry opens its own page when tapped where it is drawn', async ({
+    test('HY: every entry of the menu opens its own page when tapped where it is drawn', async ({
       page,
     }) => {
       await login(page, ADMIN, '/en/admin');
       await page.goto('/hy/admin');
-      const bar = page.getByRole('navigation', { name: 'Ադմինիստրատոր' });
-      await expect(bar.getByRole('link')).toHaveCount(ADMIN_SECTIONS.length);
-      const hrefs = await bar
+      const menu = await openMenu(page);
+      await expect(menu.getByRole('link')).toHaveCount(ADMIN_SECTIONS.length);
+      const hrefs = await menu
         .getByRole('link')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href')));
       expect(hrefs).toHaveLength(ADMIN_SECTIONS.length);
-      await waitForSettledBar(page, bar.locator('a[href="/hy/admin"]'));
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      // One entry after another: bring it into the bar's view, prove the
-      // spot a finger would press is the entry itself, then tap it.
+      // One entry after another: open the menu, prove the spot a finger
+      // would press is the entry itself and large enough, then tap it.
       await hrefs.reduce(
         (previous, href) =>
           previous.then(async () => {
-            const link = bar.locator(`a[href="${href}"]`);
-            await link.evaluate((element) =>
-              element.scrollIntoView({ inline: 'center', block: 'nearest' }),
-            );
-            const hitsItself = await link.evaluate((element) => {
-              const r = element.getBoundingClientRect();
-              const hit = document.elementFromPoint(
-                r.left + r.width / 2,
-                r.top + r.height / 2,
-              );
-              return element === hit || element.contains(hit);
-            });
-            expect(hitsItself, href).toBe(true);
+            const link = (await openMenu(page)).locator(`a[href="${href}"]`);
+            await link.scrollIntoViewIfNeeded();
+            // Polled: the drawer slides into place.
+            await expect
+              .poll(
+                () =>
+                  link.evaluate((element) => {
+                    const r = element.getBoundingClientRect();
+                    const hit = document.elementFromPoint(
+                      r.left + r.width / 2,
+                      r.top + r.height / 2,
+                    );
+                    return element === hit || element.contains(hit);
+                  }),
+                { message: href },
+              )
+              .toBe(true);
+            const { height } = await link.boundingBox();
+            expect(height, href).toBeGreaterThanOrEqual(TOUCH_TARGET);
             await link.tap();
             await expect(page).toHaveURL(new RegExp(`${href}$`));
-            await waitForSettledBar(page, link);
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+
+            await expect(
+              (await openMenu(page)).locator('a[aria-current="page"]'),
+            ).toHaveAttribute('href', href);
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog')).toHaveCount(0);
           }),
         Promise.resolve(),
       );
@@ -287,7 +325,11 @@ test.describe('Admin navigation and role-aware "My account"', () => {
         .first()
         .tap();
       await expect(page).toHaveURL(/\/hy$/);
-      await expect(page.locator('aside')).toHaveCount(0);
+      // The URL changes at once; Admin, whose menu button has the same
+      // name as Home's, leaves a moment later and takes its theme along.
+      await expect(page.locator('html')).not.toHaveAttribute(
+        'data-workspace-theme',
+      );
 
       await page.getByRole('button', { name: 'Բացել ընտրացանկը' }).tap();
       // Home's header drawer holds the account menu on a phone.

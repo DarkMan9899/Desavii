@@ -10,6 +10,7 @@ import { AuthenticationError } from '../../../errors/AppError.js';
 import { createNoOpEventBus } from '../../../core/events/domainEventBus.js';
 import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
+import { resolveLocaleIds as defaultResolveLocaleIds } from '../../../infrastructure/database/repositories/languageRepository.js';
 
 export class FavoriteService {
   #favoriteRepository;
@@ -18,14 +19,18 @@ export class FavoriteService {
 
   #eventBus;
 
+  #resolveLocaleIds;
+
   constructor({
     favoriteRepository,
     listingService,
     eventBus = createNoOpEventBus(),
+    resolveLocaleIds = defaultResolveLocaleIds,
   }) {
     this.#favoriteRepository = favoriteRepository;
     this.#listingService = listingService;
     this.#eventBus = eventBus;
+    this.#resolveLocaleIds = resolveLocaleIds;
   }
 
   async addFavorite(principal, listingId) {
@@ -98,12 +103,16 @@ export class FavoriteService {
     return this.#favoriteRepository.listListingIdsForCustomer(principal.userId);
   }
 
-  async listFavorites(principal, paginationOpts = {}) {
+  /** The caller's saved listings, each once, with its texts in `locale`. */
+  async listFavorites(principal, { cursor, limit, locale } = {}) {
     if (!principal) throw new AuthenticationError();
-    return this.#favoriteRepository.listForCustomer(
-      principal.userId,
-      paginationOpts,
-    );
+    const { localeId, defaultLocaleId } = await this.#resolveLocaleIds(locale);
+    return this.#favoriteRepository.listForCustomer(principal.userId, {
+      cursor,
+      limit,
+      localeId,
+      defaultLocaleId,
+    });
   }
 
   /**

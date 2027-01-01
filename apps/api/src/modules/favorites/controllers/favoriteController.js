@@ -5,6 +5,7 @@
  * shape response. No business logic, no direct database access.
  */
 
+import { PAGINATION_DEFAULTS } from '../../../infrastructure/database/pagination.js';
 import { toFavoritedListingResponse } from '../dto/favoriteDto.js';
 
 export function createFavoriteController(favoriteService) {
@@ -49,10 +50,10 @@ export function createFavoriteController(favoriteService) {
 
     async list(req, res, next) {
       try {
-        const { cursor, limit } = req.validated.query;
+        const { cursor, limit, locale } = req.validated.query;
         const { rows, meta } = await favoriteService.listFavorites(
           req.principal,
-          { cursor, limit: limit ?? 20 },
+          { cursor, limit: limit ?? PAGINATION_DEFAULTS.DEFAULT_LIMIT, locale },
         );
         res.status(200).json({
           success: true,

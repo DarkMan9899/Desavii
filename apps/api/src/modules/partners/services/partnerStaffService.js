@@ -400,7 +400,7 @@ export class PartnerStaffService {
       }),
     );
 
-    return staff;
+    return { staff, partnerId: invitation.partnerId };
   }
 }
 

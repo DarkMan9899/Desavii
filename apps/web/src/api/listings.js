@@ -273,9 +273,18 @@ export function getAdminListingDetail(id) {
  * `PATCH /listings/admin/:id/moderation-status` — approve/reject/flag,
  * with an optional free-text `notes` (e.g. a rejection reason).
  */
-export function updateListingModerationStatus(id, status, notes) {
+export function updateListingModerationStatus(
+  id,
+  status,
+  notes,
+  seenUpdatedAt = undefined,
+) {
   return apiClient
-    .patch(`/listings/admin/${id}/moderation-status`, { status, notes })
+    .patch(`/listings/admin/${id}/moderation-status`, {
+      status,
+      notes,
+      seenUpdatedAt,
+    })
     .then((response) => response.data);
 }
 

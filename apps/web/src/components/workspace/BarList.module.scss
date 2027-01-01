@@ -1,0 +1,39 @@
+@use 'tokens' as tokens;
+
+$bar-height: 0.5rem;
+
+.rows {
+  display: grid;
+  gap: tokens.$space-3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: tokens.$space-1 tokens.$space-4;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: $bar-height;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 tokens.$radius-sm tokens.$radius-sm 0;
+  background: tokens.color(chart);
+}

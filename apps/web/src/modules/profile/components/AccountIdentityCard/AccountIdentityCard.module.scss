@@ -8,38 +8,35 @@
   display: flex;
   align-items: center;
   gap: tokens.$space-3;
-  padding: tokens.$space-3 tokens.$space-4;
-  border-radius: tokens.$radius-xl;
-  background-color: tokens.$color-white;
-  text-decoration: none;
+  padding: tokens.$space-1 tokens.$space-3;
+  border-radius: tokens.$radius-md;
   color: inherit;
-  transition:
-    background-color tokens.$motion-micro tokens.$ease-out,
-    box-shadow tokens.$motion-micro tokens.$ease-out;
-  @include tokens.elevation-1;
+  text-decoration: none;
   @include focus.focus-ring;
 
-  &:hover {
-    background-color: tokens.$color-gray-100;
+  &:hover .name {
+    color: tokens.color(accent);
   }
 }
 
 .text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
 .name {
+  color: tokens.color(heading);
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-body;
   font-weight: 700;
-  color: tokens.$color-gray-900;
-  @include truncate.truncate-lines(1);
+  line-height: tokens.$line-height-body;
+  overflow-wrap: anywhere;
+  @include truncate.truncate-lines(2);
 }
 
 .meta {
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-micro;
-  color: tokens.$color-gray-600;
+  line-height: tokens.$line-height-micro;
 }

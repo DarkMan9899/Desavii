@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 
 const passthroughQuery = z.object({}).passthrough();
 const passthroughParams = z.object({}).passthrough();
@@ -36,8 +37,10 @@ export const inquiryIdParamsSchema = z.object({
 export const listInquiriesQuerySchema = z.object({
   params: passthroughParams,
   query: z.object({
-    limit: z.coerce.number().int().positive().max(100).optional(),
     status: z.enum(['NEW', 'RESOLVED']).optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
   }),
   body: z.any(),
 });

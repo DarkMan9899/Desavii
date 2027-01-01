@@ -338,6 +338,8 @@ test.describe('states, announcements, targets and motion', () => {
     const cta = panel.getByRole('button', { name: 'Rent this car' });
     await expect(cta).toBeDisabled({ timeout: 15_000 });
     await panel.getByLabel('Pickup & return dates').click();
+    // The last days of a month leave fewer than six days to choose from.
+    await page.getByRole('button', { name: 'Next month' }).click();
     const day = page.getByRole('gridcell', { disabled: false }).nth(5);
     await day.click();
     await day.click();

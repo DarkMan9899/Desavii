@@ -1,14 +1,15 @@
 // Tabs — COMPONENT_LIBRARY.md Part II §3. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/typography' as typography;
 @use '../../../functions' as fn;
 
 .tabs {
   display: flex;
-  gap: spacing.$space-6;
-  border-bottom: 1px solid colors.$color-gray-200;
+  flex-wrap: var(--ds-tabs-wrap, nowrap);
+  column-gap: spacing.$space-6;
+  border-bottom: 1px solid theme.color(border);
 }
 
 .tab {
@@ -18,34 +19,34 @@
   border-bottom: 2px solid transparent;
   font-size: fn.rem(typography.$font-size-body);
   font-weight: 600;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   cursor: pointer;
 
   &:disabled {
-    color: colors.$color-gray-400;
+    color: theme.color(text-subtle);
     cursor: not-allowed;
   }
 
   &:hover:not(:disabled) {
-    color: colors.$color-gray-900;
+    color: theme.color(text);
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 }
 
 .tab--active {
-  color: colors.$color-royal-blue;
-  border-bottom-color: colors.$color-royal-blue;
+  color: theme.color(accent);
+  border-bottom-color: theme.color(accent);
 }
 
 .panel {
   padding-top: spacing.$space-4;
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 }

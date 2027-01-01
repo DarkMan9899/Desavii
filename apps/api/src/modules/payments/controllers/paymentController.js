@@ -92,12 +92,12 @@ export function createPaymentController(paymentService) {
 
     async list(req, res, next) {
       try {
-        const { partnerId, bookingId, viewAll, status, cursor, limit } =
+        const { partnerId, bookingId, viewAll, status, sort, cursor, limit } =
           req.validated.query;
         const { rows, meta } = await paymentService.listPayments(
           req.principal,
           { partnerId, bookingId, viewAll, status },
-          { cursor, limit },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,

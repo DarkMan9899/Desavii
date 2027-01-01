@@ -1,0 +1,43 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+.panel {
+  position: sticky;
+  top: calc(var(--workspace-header-height) + #{tokens.$space-3});
+  display: grid;
+  align-content: start;
+  gap: tokens.$space-4;
+  max-height: calc(100vh - var(--workspace-header-height) - #{tokens.$space-6});
+  // Keeps the focus ring of its controls in view.
+  margin: calc(#{tokens.$space-1} * -1);
+  padding: tokens.$space-1;
+  overflow-y: auto;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+}
+
+.control {
+  display: inline-flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  padding-block: tokens.$space-1;
+  color: tokens.color(accent);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+  text-decoration: none;
+  @include focus.focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

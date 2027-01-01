@@ -29,6 +29,8 @@ const DROPDOWN_LIMIT = 6;
 const NOTIFICATIONS_HREF_BASE = {
   customer: 'account/notifications',
   partner: 'partner/notifications',
+  manager: 'manager/notifications',
+  moderator: 'moderator/notifications',
   admin: 'admin/notifications',
 };
 
@@ -111,6 +113,13 @@ export default function NotificationDropdown({
 }
 
 NotificationDropdown.propTypes = {
-  audience: PropTypes.oneOf(['customer', 'partner', 'admin']),
+  audience: PropTypes.oneOf([
+    'customer',
+    'partner',
+    'employee',
+    'manager',
+    'moderator',
+    'admin',
+  ]),
   onNavigate: PropTypes.func,
 };

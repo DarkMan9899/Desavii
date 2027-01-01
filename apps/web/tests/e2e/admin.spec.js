@@ -88,7 +88,7 @@ test.describe('Admin User Management (Stage 11.1)', () => {
     page,
   }) => {
     await loginAsDevAdmin(page);
-    await page.getByRole('link', { name: 'Users' }).click();
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/users$/);
 
     // 28+ seeded users exist, cursor-paginated newest-first — the dev
@@ -156,7 +156,9 @@ test.describe('Admin Partner Management (Stage 11.2)', () => {
       .click();
     await expect(page).toHaveURL(/\/en\/admin\/partners\/\d+$/);
     await expect(page.getByText('vendor@travelhub.dev')).toBeVisible();
-    await expect(page.getByText('Recent bookings')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Recent bookings' }),
+    ).toBeVisible();
   });
 
   test('rejecting and re-approving verification, then suspending and restoring visibility, all update live', async ({
@@ -322,6 +324,11 @@ test.describe.serial('Admin Booking Operations (Stage 11.4)', () => {
     await expect(page).toHaveURL(/\/en\/admin\/bookings\/\d+$/);
 
     await page.getByRole('button', { name: 'Confirm' }).click();
+    // The decision is asked for once more before anything is sent.
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Confirm' })
+      .click();
     await expect(page.getByText('Booking confirmed.')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Mark completed' }),
@@ -357,7 +364,9 @@ test.describe.serial('Admin Marketplace Configuration (Stage 11.5)', () => {
     page,
   }) => {
     await loginAsDevAdmin(page);
-    await page.getByRole('link', { name: 'Configuration' }).click();
+    await page
+      .getByRole('link', { name: 'Configuration', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/en\/admin\/marketplace-config$/);
     await expect(
       page.getByRole('cell', { name: 'Hotels', exact: true }),
@@ -384,9 +393,11 @@ test.describe.serial('Admin Marketplace Configuration (Stage 11.5)', () => {
     const uniqueSlug = `e2e-category-${Date.now()}`;
 
     await page.getByRole('button', { name: 'Add category' }).click();
-    await page.getByLabel('Name').fill(uniqueName);
-    await page.getByLabel('Slug').fill(uniqueSlug);
-    await page.getByRole('button', { name: 'Save' }).click();
+    // The page's own search by name stays behind the dialog.
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill(uniqueName);
+    await dialog.getByLabel('Slug').fill(uniqueSlug);
+    await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Category created.')).toBeVisible();
     await expect(page.getByText(uniqueName)).toBeVisible();
 
@@ -396,10 +407,10 @@ test.describe.serial('Admin Marketplace Configuration (Stage 11.5)', () => {
       .getByRole('button', { name: 'Edit' })
       .click();
     const renamedName = `${uniqueName} renamed`;
-    const nameInput = page.getByLabel('Name');
+    const nameInput = dialog.getByLabel('Name');
     await nameInput.fill('');
     await nameInput.fill(renamedName);
-    await page.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Category updated.')).toBeVisible();
     await expect(page.getByText(renamedName)).toBeVisible();
 
@@ -441,8 +452,9 @@ test.describe.serial('Admin CMS (Stage 11.6)', () => {
     await page.getByRole('link', { name: 'Content', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/cms$/);
 
-    await expect(page.getByRole('link', { name: 'about' })).toBeVisible();
-    await page.getByRole('link', { name: 'about' }).click();
+    const about = page.getByRole('link', { name: 'About us', exact: true });
+    await expect(about).toBeVisible();
+    await about.click();
     await expect(page).toHaveURL(/\/en\/admin\/cms\/\d+$/);
     await expect(page.getByLabel('Slug')).toHaveValue('about');
   });
@@ -452,10 +464,10 @@ test.describe.serial('Admin CMS (Stage 11.6)', () => {
   }) => {
     await loginAsDevAdmin(page);
     await page.goto('/en/admin/cms');
-    await page.getByRole('link', { name: 'faq' }).click();
+    await page.getByRole('link', { name: 'FAQ', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/cms\/\d+$/);
 
-    await page.getByRole('tab', { name: 'EN' }).click();
+    await page.getByRole('tab', { name: 'English' }).click();
     const titleInput = page.getByLabel('Title');
     const uniqueTitle = `FAQ Title ${Date.now()}`;
     await titleInput.fill('');
@@ -466,7 +478,7 @@ test.describe.serial('Admin CMS (Stage 11.6)', () => {
     await expect(page.getByText('Content saved.')).toBeVisible();
 
     await page.reload();
-    await page.getByRole('tab', { name: 'EN' }).click();
+    await page.getByRole('tab', { name: 'English' }).click();
     await expect(page.getByLabel('Title')).toHaveValue(uniqueTitle);
 
     // Restores the real seeded title (008_cms_pages.js) so this test
@@ -507,11 +519,10 @@ test.describe('Admin Audit Logs (Stage 11.7)', () => {
     // Logging in itself just wrote a real `user.logged_in` audit row —
     // no manual data setup needed. Admin Sprint 7 replaced the raw
     // `action`/`target_type` codes this test used to assert on with a
-    // real, translated label catalog (89 real action strings) — the
-    // filter's own text input still takes/sends the raw action code
-    // (the backend match is still exact-equality on that string), but
-    // the rendered cell must never show the raw code itself.
-    await page.getByRole('link', { name: 'Audit Logs' }).click();
+    // real, translated label catalog (89 real action strings). The filter
+    // is a list of the same names; the address and the request carry the
+    // raw code, which the rendered cell must never show.
+    await page.getByRole('link', { name: 'Audit Logs', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/audit-logs$/);
 
     await expect(
@@ -524,8 +535,11 @@ test.describe('Admin Audit Logs (Stage 11.7)', () => {
       page.getByRole('cell', { name: 'user.logged_in' }),
     ).toHaveCount(0);
 
-    await page.getByLabel('Search actions').fill('user.logged_in');
-    await page.getByLabel('Search actions').press('Enter');
+    await page.getByRole('combobox', { name: 'Action', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Search…' }).fill('User logged in');
+    await page
+      .getByRole('option', { name: 'User logged in', exact: true })
+      .click();
 
     await expect(page).toHaveURL(/action=user\.logged_in/);
     const actionCells = page.getByRole('cell', { name: 'User logged in' });
@@ -556,7 +570,9 @@ test.describe('Admin System Health (Stage 11.8)', () => {
     page,
   }) => {
     await loginAsDevAdmin(page);
-    await page.getByRole('link', { name: 'System Health' }).click();
+    await page
+      .getByRole('link', { name: 'System Health', exact: true })
+      .click();
     await expect(page).toHaveURL(/\/en\/admin\/system-health$/);
 
     await expect(page.getByText('Database')).toBeVisible();
@@ -593,7 +609,7 @@ test.describe('Admin Settings (Stage 11.9)', () => {
     page,
   }) => {
     await loginAsDevAdmin(page);
-    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/settings$/);
 
     await expect(page.getByRole('cell', { name: 'site_name' })).toBeVisible();

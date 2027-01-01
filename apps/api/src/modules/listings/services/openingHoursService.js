@@ -55,7 +55,7 @@ export class OpeningHoursService {
    * `RestaurantMenuService#getMenusForListing`'s own doc comment.
    */
   async getOpeningHours(principal, listingId) {
-    await this.#listingService.getListing(principal, listingId);
+    await this.#listingService.getListingForContentRead(principal, listingId);
     return this.#openingHoursRepository.findByListingId(listingId);
   }
 

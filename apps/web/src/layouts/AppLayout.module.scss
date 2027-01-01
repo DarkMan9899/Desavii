@@ -39,8 +39,14 @@
   }
 }
 
+.columns {
+  display: flex;
+  flex: 1;
+}
+
 .main {
   flex: 1;
+  min-width: 0;
 
   &:focus-visible {
     outline: none;

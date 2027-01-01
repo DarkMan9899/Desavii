@@ -1,0 +1,71 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/truncate-lines' as lines;
+
+$excerpt-lines: 3;
+$mark-width: 3px;
+
+.card {
+  position: relative;
+  display: grid;
+  gap: tokens.$space-2;
+  min-width: 0;
+}
+
+.facts,
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-1 tokens.$space-3;
+}
+
+.reports {
+  color: tokens.color(warning-strong);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+}
+
+.link {
+  @include lines.truncate-lines($excerpt-lines);
+
+  color: tokens.color(text);
+  font-size: tokens.$font-size-body;
+  line-height: tokens.$line-height-body;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  @include focus.focus-ring;
+
+  &:hover {
+    color: tokens.color(accent);
+    text-decoration: underline;
+  }
+}
+
+.meta {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+
+  > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.card--selected::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(#{tokens.$space-3} * -1);
+  width: $mark-width;
+  border-radius: tokens.$radius-sm;
+  background: tokens.color(accent);
+  content: '';
+}
+
+.card--selected .link {
+  color: tokens.color(accent);
+  font-weight: 600;
+}

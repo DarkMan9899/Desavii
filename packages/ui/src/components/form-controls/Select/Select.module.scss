@@ -1,6 +1,6 @@
 // Select / Dropdown — COMPONENT_LIBRARY.md Part II §2. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/sizes' as sizes;
@@ -8,6 +8,8 @@
 @use '../../../tokens/z-index' as z;
 @use '../../../tokens/elevation' as elevation;
 @use '../../../tokens/breakpoints' as bp;
+@use '../../../tokens/typography' as typography;
+@use '../../../mixins/truncate-lines' as truncate;
 @use '../../../functions' as fn;
 
 .field {
@@ -28,8 +30,8 @@
   gap: spacing.$space-2;
   width: 100%;
   padding: 0 spacing.$space-4;
-  background-color: colors.$color-white;
-  border: 1px solid colors.$color-gray-200;
+  background-color: theme.color(surface);
+  border: 1px solid theme.color(control-border);
   border-radius: radius.$radius-md;
   cursor: pointer;
   transition:
@@ -39,8 +41,8 @@
 
   &:focus-visible {
     outline: none;
-    border-color: colors.$color-royal-blue;
-    box-shadow: 0 0 0 3px rgba(29, 95, 214, 0.15);
+    border-color: theme.color(accent);
+    box-shadow: 0 0 0 3px theme.color(accent, 0.15);
   }
 }
 
@@ -63,13 +65,13 @@
 }
 
 .trigger--error {
-  border-color: colors.$color-danger;
+  border-color: theme.color(danger);
   border-width: 1.5px;
 }
 
 .trigger--disabled {
-  background-color: colors.$color-gray-100;
-  color: colors.$color-gray-400;
+  background-color: theme.color(surface-muted);
+  color: theme.color(text-subtle);
   cursor: not-allowed;
 }
 
@@ -77,14 +79,14 @@
   // gray-400 is "Disabled text" (2.47:1 on white) — this trigger is
   // enabled/interactive, so it needs gray-600's 5.78:1 to meet WCAG AA's
   // 4.5:1 minimum (axe color-contrast, Phase 21).
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
 }
 
 .value {
   min-width: 0;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
   // A long selected name wraps between words inside the trigger, and only
@@ -94,11 +96,23 @@
   overflow-wrap: break-word;
 }
 
+.trigger--compact {
+  padding-right: spacing.$space-2;
+  padding-left: spacing.$space-3;
+
+  .value {
+    font-size: typography.$font-size-small;
+    line-height: typography.$line-height-small;
+    text-align: start;
+    @include truncate.truncate-lines(2);
+  }
+}
+
 .chevron {
   flex-shrink: 0;
   width: sizes.$icon-size-md;
   height: sizes.$icon-size-md;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   transition: transform motion.$motion-micro motion.$ease-out;
   @include motion.reduced-motion-safe;
 }
@@ -125,11 +139,11 @@
   align-items: center;
   gap: spacing.$space-1;
   padding: spacing.$space-1 spacing.$space-2;
-  background-color: colors.$color-gray-100;
+  background-color: theme.color(surface-muted);
   border-radius: radius.$radius-sm;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .chipLabel {
@@ -145,12 +159,12 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   cursor: pointer;
   border-radius: radius.$radius-full;
 
   &:hover {
-    background-color: colors.$color-gray-200;
+    background-color: theme.color(surface-strong);
   }
 }
 
@@ -162,7 +176,7 @@
   left: 0;
   right: 0;
   z-index: z.$z-dropdown;
-  background-color: colors.$color-white;
+  background-color: theme.color(surface);
   border-radius: radius.$radius-md;
   overflow: hidden;
   animation: select-panel-in motion.$motion-micro motion.$ease-out;
@@ -227,12 +241,12 @@
   width: 100%;
   padding: spacing.$space-3 spacing.$space-4;
   border: none;
-  border-bottom: 1px solid colors.$color-gray-200;
+  border-bottom: 1px solid theme.color(control-border);
   outline: none;
   font-size: fn.rem(16px);
 
   &:focus {
-    border-bottom-color: colors.$color-royal-blue;
+    border-bottom-color: theme.color(accent);
   }
 }
 
@@ -253,7 +267,7 @@
   min-height: 44px;
   font-size: fn.rem(16px);
   line-height: fn.rem(24px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   cursor: pointer;
 }
 
@@ -267,16 +281,16 @@
 }
 
 .option--active {
-  background-color: colors.$color-gray-100;
+  background-color: theme.color(surface-muted);
 }
 
 .option--selected {
   font-weight: 600;
-  color: colors.$color-royal-blue;
+  color: theme.color(accent);
 }
 
 .option--disabled {
-  color: colors.$color-gray-400;
+  color: theme.color(text-subtle);
   cursor: not-allowed;
 }
 
@@ -284,13 +298,13 @@
   flex-shrink: 0;
   width: sizes.$icon-size-sm;
   height: sizes.$icon-size-sm;
-  color: colors.$color-royal-blue;
+  color: theme.color(accent);
 }
 
 .empty {
   padding: spacing.$space-4;
   text-align: center;
-  color: colors.$color-gray-400;
+  color: theme.color(text-subtle);
   font-size: fn.rem(14px);
 }
 
@@ -298,5 +312,5 @@
   margin: 0;
   font-size: fn.rem(14px);
   line-height: fn.rem(20px);
-  color: colors.$color-danger;
+  color: theme.color(danger);
 }

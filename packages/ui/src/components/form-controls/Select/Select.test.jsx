@@ -701,3 +701,21 @@ describe('Select — overlay, placement, keyboard and state hardening', () => {
     expect(trigger).toHaveTextContent(russian);
   });
 });
+
+describe('Select — compact', () => {
+  test('a compact field differs in its look only', () => {
+    const { rerender } = render(
+      <ControlledSelect label="Company" options={ROOM_OPTIONS} />,
+    );
+    const field = () => screen.getByRole('combobox', { name: 'Company' });
+    const regular = field().className;
+
+    rerender(
+      <ControlledSelect label="Company" options={ROOM_OPTIONS} isCompact />,
+    );
+
+    expect(field().className).toContain('trigger--compact');
+    expect(regular).not.toContain('trigger--compact');
+    expect(field()).toHaveAttribute('aria-haspopup', 'listbox');
+  });
+});

@@ -1,0 +1,111 @@
+// The customer account's menu — tokens only, consumed from @desavii/ui.
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-4;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groupLabel {
+  margin: 0 0 tokens.$space-1;
+  padding-inline: tokens.$space-3;
+  color: tokens.color(text-subtle);
+  font-size: tokens.$font-size-micro;
+  font-weight: 600;
+  line-height: tokens.$line-height-micro;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  width: 100%;
+  min-height: 40px;
+  padding: tokens.$space-2 tokens.$space-3;
+  border: none;
+  border-radius: tokens.$radius-md;
+  background: none;
+  color: tokens.color(text-muted);
+  font-family: inherit;
+  font-size: tokens.$font-size-small;
+  font-weight: 500;
+  line-height: tokens.$line-height-small;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  &:hover {
+    background-color: tokens.color(surface-strong, 0.5);
+    color: tokens.color(text);
+  }
+
+  // The page one is on: a card of its own, like the pages beside it.
+  &[aria-current='page'] {
+    background-color: tokens.color(surface);
+    color: tokens.color(heading);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px tokens.color(border);
+
+    .icon {
+      color: tokens.color(accent);
+    }
+  }
+}
+
+.icon {
+  flex-shrink: 0;
+  width: tokens.$icon-size-md;
+  height: tokens.$icon-size-md;
+}
+
+// A long Armenian or Russian name takes a second line instead of being cut.
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  flex-shrink: 0;
+  min-width: tokens.$space-6;
+  padding-inline: tokens.$space-1;
+  border-radius: tokens.$radius-full;
+  background-color: tokens.$color-royal-blue;
+  color: tokens.$color-white;
+  font-size: tokens.$font-size-micro;
+  font-weight: 700;
+  line-height: tokens.$space-6;
+  text-align: center;
+}
+
+@mixin touch-height {
+  .link {
+    min-height: tokens.$button-height-md;
+  }
+}
+
+.menuTouch {
+  @include touch-height;
+
+  // In the drawer everything lies on the same surface.
+  .link[aria-current='page'] {
+    background-color: tokens.color(accent, 0.1);
+    box-shadow: none;
+  }
+}
+
+@media (pointer: coarse) {
+  @include touch-height;
+}

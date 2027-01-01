@@ -1,4 +1,5 @@
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/motion' as motion;
@@ -14,7 +15,7 @@
 
 .label {
   font-size: fn.rem(16px);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .chips {
@@ -25,10 +26,10 @@
 
 .chip {
   padding: spacing.$space-1 spacing.$space-3;
-  border: 1px solid colors.$color-gray-200;
+  border: 1px solid theme.color(control-border);
   border-radius: radius.$radius-full;
-  background: colors.$color-white;
-  color: colors.$color-gray-900;
+  background: theme.color(surface);
+  color: theme.color(text);
   font-size: fn.rem(14px);
   cursor: pointer;
   transition:
@@ -39,7 +40,7 @@
   @include focus.focus-ring;
 
   &:hover:not(:disabled) {
-    border-color: colors.$color-royal-blue;
+    border-color: theme.color(accent);
   }
 
   &:disabled {
@@ -49,11 +50,11 @@
 
   &--selected {
     background: colors.$color-royal-blue;
-    border-color: colors.$color-royal-blue;
+    border-color: theme.color(accent);
     color: colors.$color-white;
 
     &:hover {
-      border-color: colors.$color-royal-blue;
+      border-color: theme.color(accent);
     }
   }
 }

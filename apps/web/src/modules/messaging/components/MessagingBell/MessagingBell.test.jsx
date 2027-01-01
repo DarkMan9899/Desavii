@@ -16,7 +16,7 @@ vi.mock('../../../../api/messaging.js', () => ({
   listConversations: vi.fn(),
 }));
 
-function renderBell() {
+function renderBell(props = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -24,7 +24,15 @@ function renderBell() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/hy']}>
         <Routes>
-          <Route path="/:locale" element={<MessagingBell />} />
+          <Route
+            path="/:locale"
+            // eslint-disable-next-line react/jsx-props-no-spreading -- test-only prop passthrough
+            element={<MessagingBell {...props} />}
+          />
+          <Route
+            path="/:locale/partner/messages/7"
+            element={<p>partner-thread</p>}
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -89,5 +97,29 @@ describe('MessagingBell (apps/web/src/modules/messaging)', () => {
     expect(
       await screen.findByText('Խոսակցություններ դեռ չկան'),
     ).toBeInTheDocument();
+  });
+
+  test('opens a conversation in the workspace it stands in', async () => {
+    useAuth.mockReturnValue({ isAuthenticated: true, isBootstrapping: false });
+    getUnreadConversationCount.mockResolvedValue({ data: { unread_count: 0 } });
+    listConversations.mockResolvedValue({
+      data: [
+        {
+          id: 7,
+          participants: [{ user_id: 2, first_name: 'Ani', last_name: 'Guest' }],
+          last_message_preview: 'Hello',
+        },
+      ],
+      meta: {},
+    });
+    renderBell({ workspace: 'partner' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button'));
+    expect(await screen.findByRole('link')).toHaveAttribute(
+      'href',
+      '/hy/partner/messages',
+    );
+    await user.click(screen.getByText('Hello'));
+    expect(await screen.findByText('partner-thread')).toBeVisible();
   });
 });

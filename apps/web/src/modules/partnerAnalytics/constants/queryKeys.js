@@ -15,25 +15,29 @@ const partnerAnalyticsKeys = {
     partnerId,
     rangeDays,
   ],
-  listings: (partnerId, rangeDays, sort) => [
+  // `language`: the one the listing names come in.
+  listings: (partnerId, rangeDays, sort, language) => [
     ...partnerAnalyticsKeys.all,
     'listings',
     partnerId,
     rangeDays,
     sort,
+    language,
   ],
-  promotions: (partnerId, rangeDays) => [
+  promotions: (partnerId, rangeDays, language) => [
     ...partnerAnalyticsKeys.all,
     'promotions',
     partnerId,
     rangeDays,
+    language,
   ],
-  listingDetail: (partnerId, listingId, rangeDays) => [
+  listingDetail: (partnerId, listingId, rangeDays, language) => [
     ...partnerAnalyticsKeys.all,
     'listingDetail',
     partnerId,
     listingId,
     rangeDays,
+    language,
   ],
   promotionDetail: (partnerId, promotionId, rangeDays) => [
     ...partnerAnalyticsKeys.all,

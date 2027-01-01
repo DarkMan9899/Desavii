@@ -118,7 +118,10 @@ test.describe.serial('Notifications page', () => {
       timeout: 10_000,
     });
 
-    await page.getByRole('button', { name: 'Bookings', exact: true }).click();
+    const category = page.getByRole('combobox', { name: 'About' });
+    await category.click();
+    await page.getByRole('option', { name: 'Bookings', exact: true }).click();
+    await expect(category).toHaveText('Bookings');
     await expect(notificationRows(page).first()).toBeVisible({
       timeout: 10_000,
     });
@@ -135,7 +138,7 @@ test.describe.serial('Notifications page', () => {
       timeout: 10_000,
     });
 
-    await page.getByPlaceholder('Search notifications').fill('booking');
+    await page.getByLabel('Find by number or name').fill('booking');
     // Debounced (300ms) — give the query time to refire.
     await expect(notificationRows(page).first()).toBeVisible({
       timeout: 10_000,
@@ -272,7 +275,7 @@ test.describe('Admin announcement pipeline', () => {
 
     await loginAsDemoCustomer(page, 'karen.avetisyan@example.com');
     await page.goto('/en/account/notifications');
-    await page.getByPlaceholder('Search notifications').fill(uniqueTitle);
+    await page.getByLabel('Find by number or name').fill(uniqueTitle);
     await expect(page.getByText(uniqueTitle)).toBeVisible({ timeout: 10_000 });
   });
 });

@@ -1,0 +1,66 @@
+@use 'tokens' as tokens;
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-3;
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: tokens.$space-2 tokens.$space-4;
+}
+
+.place {
+  min-width: 0;
+  margin: 0;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-body-large;
+  line-height: tokens.$line-height-body-large;
+  color: tokens.color(heading);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-1 tokens.$space-4;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.title {
+  color: tokens.color(heading);
+  font-weight: 600;
+}
+
+.text {
+  max-width: 70ch;
+  color: tokens.color(text);
+  white-space: pre-line;
+}
+
+.hint {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  padding: tokens.$space-4;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.color(surface-muted);
+}

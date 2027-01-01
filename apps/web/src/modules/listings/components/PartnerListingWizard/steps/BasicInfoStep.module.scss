@@ -4,6 +4,6 @@
 
 .localeNotice {
   margin: 0 0 tokens.$space-3;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }

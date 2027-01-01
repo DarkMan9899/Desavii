@@ -23,7 +23,9 @@ import { TOTP } from 'otpauth';
 import Redis from 'ioredis';
 import { LOCALES, MESSAGES } from './localeTexts.js';
 
-const API_FOLDER = fileURLToPath(new URL('../../../api', import.meta.url));
+export const API_FOLDER = fileURLToPath(
+  new URL('../../../api', import.meta.url),
+);
 const SETUP_CODE_COMMAND =
   'src/infrastructure/database/cli/issueTwoFactorSetupCode.js';
 const API_AUTH = 'http://localhost:4000/api/v1/auth';
@@ -82,7 +84,8 @@ async function acquireLock(redis, holder) {
   await acquireLock(redis, holder);
 }
 
-async function verifyByApi(credentials, recoveryCode) {
+/** Signs in over the API with one of the account's recovery codes. */
+export async function verifyByApi(credentials, recoveryCode) {
   const login = await post('/login', credentials);
   return post('/two-factor/verify', {
     challenge_token: login.challenge_token,
@@ -135,6 +138,26 @@ async function issueSetupCode(email) {
 }
 
 /**
+ * Enrolls an account whose role requires a second factor.
+ * @returns {Promise<string[]>} its recovery codes
+ */
+export async function enrollSecondFactor(credentials) {
+  // Issuing a code ends the sign-ins in progress, so a new one follows.
+  const setupCode = await issueSetupCode(credentials.email);
+  const login = await post('/login', credentials);
+  const challenge = { challenge_token: login.challenge_token };
+  const { secret } = await post('/two-factor/enrollment/start', {
+    ...challenge,
+    setup_code: setupCode,
+  });
+  const { recovery_codes: codes } = await post(
+    '/two-factor/enrollment/confirm',
+    { ...challenge, code: authenticatorCode(secret) },
+  );
+  return codes;
+}
+
+/**
  * Enrolls the seeded admin and stores the recovery codes. On a database
  * whose admin an earlier run enrolled, that run's codes are still in the
  * test Redis; without them the database has to be reset.
@@ -150,18 +173,7 @@ export async function enrollAdmin() {
           'recovery codes are gone. Run "npm run db:reset:test" first.',
       );
     }
-    // Issuing a code ends the sign-ins in progress, so a new one follows.
-    const setupCode = await issueSetupCode(ADMIN.email);
-    const login = await post('/login', ADMIN);
-    const challenge = { challenge_token: login.challenge_token };
-    const { secret } = await post('/two-factor/enrollment/start', {
-      ...challenge,
-      setup_code: setupCode,
-    });
-    const { recovery_codes: codes } = await post(
-      '/two-factor/enrollment/confirm',
-      { ...challenge, code: authenticatorCode(secret) },
-    );
+    const codes = await enrollSecondFactor(ADMIN);
     await redis.del(CODES_KEY);
     await redis.rpush(CODES_KEY, ...codes);
   });
@@ -183,27 +195,30 @@ function pageTexts(page) {
   return MESSAGES[LOCALES.find((code) => pathname.startsWith(`/${code}/`))];
 }
 
-/**
- * The step after a submitted login form: enters the admin's second factor
- * on the page. Accounts without one have no such step, so a spec's shared
- * login helper can call this for every account it signs in.
- */
-export async function passSecondFactor(page, email = ADMIN.email) {
-  if (email !== ADMIN.email) return;
+/** The step after a submitted login form, with an unused recovery code. */
+export async function enterRecoveryCode(page, code) {
   const { auth, common } = pageTexts(page);
   const texts = auth.twoFactor;
   await page.getByRole('button', { name: texts.useRecoveryCode }).click();
-  await withAdminRecoveryCode(async (code) => {
-    await page.getByLabel(texts.recoveryCode).fill(code);
-    const verified = page.waitForResponse((response) =>
-      response.url().endsWith('/auth/two-factor/verify'),
-    );
-    await page.getByRole('button', { name: texts.verify, exact: true }).click();
-    await verified;
-  });
+  await page.getByLabel(texts.recoveryCode).fill(code);
+  const verified = page.waitForResponse((response) =>
+    response.url().endsWith('/auth/two-factor/verify'),
+  );
+  await page.getByRole('button', { name: texts.verify, exact: true }).click();
+  await verified;
   // The "codes left" message would lie over the page under test.
   const codesLeft = page
     .getByRole('status')
     .filter({ has: page.getByRole('button', { name: common.dismiss }) });
   await codesLeft.getByRole('button', { name: common.dismiss }).click();
+}
+
+/**
+ * Enters the admin's second factor on the page. Accounts without one have
+ * no such step, so a spec's shared login helper can call this for every
+ * account it signs in.
+ */
+export async function passSecondFactor(page, email = ADMIN.email) {
+  if (email !== ADMIN.email) return;
+  await withAdminRecoveryCode((code) => enterRecoveryCode(page, code));
 }

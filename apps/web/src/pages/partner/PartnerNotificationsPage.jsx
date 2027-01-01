@@ -1,5 +1,5 @@
-import { NotificationsPageContent } from '../../modules/notifications/index.js';
+import { PartnerNotificationsPageContent } from '../../modules/partner/index.js';
 
 export default function PartnerNotificationsPage() {
-  return <NotificationsPageContent audience="partner" />;
+  return <PartnerNotificationsPageContent />;
 }

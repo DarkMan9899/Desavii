@@ -1,57 +1,23 @@
 // PartnerLayout — tokens only, consumed from @desavii/ui.
 
 @use 'tokens' as tokens;
-@use 'mixins/respond' as respond;
 
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: tokens.$space-8;
-  padding-block: tokens.$space-8;
+// The Partner menu is navy in both themes, with the brand's gold marking
+// the open section. The menu itself is the shared one: it reads the same
+// color roles, which have other values inside this column.
+.menu {
+  @include tokens.roles(
+    (
+      'surface': tokens.$color-navy,
+      'surface-muted': #1b3b61,
+      'border': #2b4a70,
+      'text': tokens.$color-white,
+      'text-muted': #c3d0e0,
+      'accent': #e3c27a,
+    )
+  );
 
-  @include respond.respond(tablet) {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-}
-
-.sidebarColumn {
-  display: flex;
-  flex-direction: column;
-  gap: tokens.$space-3;
-  flex-shrink: 0;
-
-  @include respond.respond(tablet) {
-    width: 260px;
-    position: sticky;
-    top: tokens.$space-8;
-  }
-}
-
-// PartnerWorkspaceIdentity is desktop/tablet-only — same reasoning as
-// CustomerAccountLayout's identity card: the mobile bottom nav bar
-// already owns that strip, no room to spare above a fixed bottom bar on
-// every Partner screen.
-.sidebarColumn > :first-child {
-  display: none;
-
-  @include respond.respond(tablet) {
-    display: flex;
-  }
-}
-
-.sidebar {
-  // Layout only — Sidebar's own default (unstyled-variant) styles carry
-  // the restrained operational look this workspace wants.
-}
-
-.content {
-  flex: 1;
-  min-width: 0;
-  // Mobile: Sidebar becomes a fixed bottom bar — keep content clear of it.
-  padding-bottom: 72px;
-
-  @include respond.respond(tablet) {
-    padding-bottom: 0;
+  a[aria-current='page'] {
+    box-shadow: inset 3px 0 0 tokens.color(accent);
   }
 }

@@ -1,179 +1,230 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import PropTypes from 'prop-types';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import hy from '../../../../../public/locales/hy/common.json';
+import customerBookingRow from '../../../../../tests/customerFixtures.js';
+import renderAccountPage from '../../../../../tests/renderAccountPage.jsx';
+import { listMyBookings } from '../../../../api/bookings.js';
+import { listFavorites } from '../../../../api/favorites.js';
+import { listConversations } from '../../../../api/messaging.js';
+import { listNotifications } from '../../../../api/notifications.js';
+import { getBusinessToday } from '../../../../utils/businessDate.js';
 import DashboardOverviewContent from './DashboardOverviewContent.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useMyBookingsQuery } from '../../../bookings/index.js';
 
-vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
-
+vi.mock('../../../../api/bookings.js');
+vi.mock('../../../../api/favorites.js');
+vi.mock('../../../../api/messaging.js');
+vi.mock('../../../../api/notifications.js');
 vi.mock('../../../ai/index.js', () => ({
   RecommendationsSection: () => null,
 }));
 
-vi.mock('../../../bookings/index.js', () => {
-  function MockBookingCard({ booking }) {
-    return <p>{booking.booking_reference}</p>;
-  }
-  MockBookingCard.propTypes = {
-    // eslint-disable-next-line react/forbid-prop-types
-    booking: PropTypes.object.isRequired,
-  };
-  return {
-    useMyBookingsQuery: vi.fn(),
-    BookingCard: MockBookingCard,
-  };
-});
+const texts = hy.dashboard;
+const EMPTY = { data: [], meta: { next_cursor: null, total: 0 } };
 
-// `NextTripPanel` renders identically to the mocked `BookingCard` above —
-// both just the reference — so every existing "which booking landed in
-// which section" assertion below still holds: the redesign only changes
-// WHICH component the soonest upcoming booking renders through, not how
-// many times its reference text appears.
-vi.mock('../NextTripPanel/NextTripPanel.jsx', () => ({
-  default: function MockNextTripPanel({ booking }) {
-    return <p>{booking.booking_reference}</p>;
-  },
-}));
-
-vi.mock('../../../favorites/index.js', () => ({
-  useFavoritesQuery: vi.fn(() => ({ data: { pages: [{ results: [] }] } })),
-}));
-vi.mock('../../../notifications/index.js', () => ({
-  useUnreadCountQuery: vi.fn(() => ({ data: 0 })),
-}));
-vi.mock('../../../messaging/index.js', () => ({
-  useUnreadConversationCountQuery: vi.fn(() => ({ data: 0 })),
-}));
-
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return { ...actual, useNavigate: () => mockNavigate };
-});
-
-function bookingFixture(overrides) {
-  return {
-    id: 1,
-    booking_reference: 'BK-1',
-    listing_id: 1,
-    status: 'CONFIRMED',
-    currency: 'AMD',
-    total_amount: '1000.00',
-    requested_at: '2026-01-01T00:00:00Z',
-    date_from: null,
-    date_to: null,
-    ...overrides,
-  };
+function answer({ upcoming = [], requests = [] }) {
+  listMyBookings.mockImplementation(async ({ group }) => ({
+    data: { upcoming, requests }[group],
+    meta: { next_cursor: null },
+  }));
 }
 
-function renderPage() {
-  return render(
-    <MemoryRouter initialEntries={['/hy/account']}>
-      <Routes>
-        <Route path="/:locale/account" element={<DashboardOverviewContent />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-}
+const renderPage = () =>
+  renderAccountPage(<DashboardOverviewContent />, { path: '/' });
+const region = (name) => screen.getByRole('region', { name });
 
-describe('DashboardOverviewContent (apps/web/src/modules/profile)', () => {
+describe('DashboardOverviewContent', () => {
   beforeEach(() => {
-    mockNavigate.mockReset();
-    useAuth.mockReturnValue({ user: { first_name: 'Ana' } });
+    vi.resetAllMocks();
+    answer({});
+    listFavorites.mockResolvedValue(EMPTY);
+    listConversations.mockResolvedValue(EMPTY);
+    listNotifications.mockResolvedValue(EMPTY);
   });
 
-  test('greets the user by first name', () => {
-    useMyBookingsQuery.mockReturnValue({
-      data: { pages: [{ results: [] }] },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
+  test('a new customer is greeted and shown where to start, without empty lists', async () => {
     renderPage();
     expect(
-      screen.getByRole('heading', { name: 'Բարի վերադարձ, Ana' }),
+      screen.getByRole('heading', { level: 1, name: 'Բարի վերադարձ, Ana' }),
     ).toBeInTheDocument();
-  });
-
-  test('shows a retryable error state when the bookings query fails', async () => {
-    const refetch = vi.fn();
-    useMyBookingsQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-      isError: true,
-      refetch,
-    });
-    const user = userEvent.setup();
-    renderPage();
-
     expect(
-      screen.getByText('Չհաջողվեց բեռնել ձեր վահանակը։'),
+      await screen.findByRole('heading', { name: texts.start.title }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Կրկին փորձել' }));
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('link', { name: texts.start.search }),
+    ).toHaveAttribute('href', '/hy/search');
+    expect(
+      screen.queryByRole('region', { name: texts.requests.heading }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText(texts.changes.empty)).toBeInTheDocument();
+    expect(await screen.findByText(texts.messages.empty)).toBeInTheDocument();
+    expect(await screen.findByText(texts.saved.empty)).toBeInTheDocument();
   });
 
-  test('shows empty states and navigates to search from the recent-bookings CTA', async () => {
-    useMyBookingsQuery.mockReturnValue({
-      data: { pages: [{ results: [] }] },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    expect(screen.getByText('Ամրագրումներ դեռ չկան')).toBeInTheDocument();
-    await user.click(
-      screen.getByRole('button', { name: 'Դիտել հայտարարությունները' }),
+  test('the rest of the page waits for the trips, but is already asked for', async () => {
+    const answers = {};
+    listMyBookings.mockImplementation(
+      ({ group }) =>
+        new Promise((resolve) => {
+          answers[group] = () => resolve(EMPTY);
+        }),
     );
-    expect(mockNavigate).toHaveBeenCalledWith('/hy/search');
+    renderPage();
+    const news = await screen.findByText(texts.changes.empty);
+    expect(news).not.toBeVisible();
+
+    act(() => answers.upcoming());
+    expect(
+      await screen.findByRole('heading', { name: texts.start.title }),
+    ).toBeVisible();
+    expect(news).not.toBeVisible();
+
+    act(() => answers.requests());
+    await waitFor(() => expect(news).toBeVisible());
   });
 
-  test('splits bookings into upcoming (future, active) vs recent, with correct quick stats', () => {
-    const future = '2099-01-01';
-    const past = '2020-01-01';
-    useMyBookingsQuery.mockReturnValue({
-      data: {
-        pages: [
-          {
-            results: [
-              bookingFixture({
-                id: 1,
-                booking_reference: 'BK-UPCOMING',
-                status: 'CONFIRMED',
-                date_from: future,
-              }),
-              bookingFixture({
-                id: 2,
-                booking_reference: 'BK-PENDING',
-                status: 'PENDING_VENDOR',
-                date_from: future,
-              }),
-              bookingFixture({
-                id: 3,
-                booking_reference: 'BK-PAST',
-                status: 'COMPLETED',
-                date_from: past,
-              }),
-            ],
-          },
-        ],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
+  test('the nearest trip comes first and only once, later ones below it', async () => {
+    answer({
+      upcoming: [
+        customerBookingRow({ id: 1, listing_title: 'Nearest' }),
+        customerBookingRow({ id: 2, listing_title: 'Later' }),
+      ],
     });
     renderPage();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Nearest' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Nearest')).toHaveLength(1);
+    expect(
+      screen.getByRole('link', { name: texts.nextTrip.viewDetails }),
+    ).toHaveAttribute('href', '/hy/account/bookings/1');
+    expect(
+      within(region(texts.upcoming.heading)).getByRole('link', {
+        name: 'Later',
+      }),
+    ).toHaveAttribute('href', '/hy/account/bookings/2');
+    expect(listMyBookings).toHaveBeenCalledWith(
+      expect.objectContaining({ group: 'upcoming', sort: 'soonest' }),
+    );
+  });
 
-    // Both are upcoming (future date_from + active status) AND recent
-    // (top 5 by creation order), so each renders in both sections.
-    expect(screen.getAllByText('BK-UPCOMING')).toHaveLength(2);
-    expect(screen.getAllByText('BK-PENDING')).toHaveLength(2);
-    // BK-PAST is not upcoming (past date) but still shows in "recent".
-    expect(screen.getAllByText('BK-PAST')).toHaveLength(1);
+  test('a stay under way is not called the next one', async () => {
+    const today = getBusinessToday();
+    answer({
+      upcoming: [
+        customerBookingRow({ date_from: today, date_to: '2999-01-02' }),
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText(texts.nextTrip.current)).toBeInTheDocument();
+    expect(screen.queryByText(texts.nextTrip.heading)).not.toBeInTheDocument();
+  });
+
+  test('a request stands apart and says that nothing is reserved yet', async () => {
+    answer({
+      requests: [
+        customerBookingRow({
+          id: 3,
+          status: 'PENDING_VENDOR',
+          listing_title: 'Asked for',
+        }),
+      ],
+    });
+    renderPage();
+    await screen.findByRole('link', { name: 'Asked for' });
+    const requests = region(texts.requests.heading);
+    expect(requests).toHaveTextContent(texts.requests.description);
+    expect(
+      within(requests).getByRole('link', { name: texts.viewAll }),
+    ).toHaveAttribute('href', '/hy/account/bookings?group=requests');
+    // It is no trip yet: the page still offers to find one.
+    expect(
+      screen.getByRole('heading', { name: texts.start.title }),
+    ).toBeInTheDocument();
+  });
+
+  test('one failing part is told and tried again, the rest stays', async () => {
+    listMyBookings.mockImplementation(async ({ group }) => {
+      if (group === 'upcoming') throw new Error('down');
+      return {
+        data: [
+          customerBookingRow({
+            status: 'PENDING_VENDOR',
+            listing_title: 'Asked for',
+          }),
+        ],
+        meta: {},
+      };
+    });
+    const user = userEvent.setup();
+    renderPage();
+    const alert = await screen.findByRole('alert');
+    expect(
+      await screen.findByRole('link', { name: 'Asked for' }),
+    ).toBeInTheDocument();
+    // Unknown is not the same as none.
+    expect(
+      screen.queryByRole('heading', { name: texts.start.title }),
+    ).not.toBeInTheDocument();
+
+    answer({ upcoming: [customerBookingRow({ listing_title: 'Back' })] });
+    await user.click(
+      within(alert).getByRole('button', { name: hy.bookings.list.error.retry }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Back' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('news and conversations lead to their own pages', async () => {
+    listNotifications.mockResolvedValue({
+      data: [
+        {
+          id: 9,
+          event_type: 'booking.confirmed',
+          category: 'BOOKING',
+          resource_type: 'booking',
+          resource_id: 1,
+          payload: { bookingReference: 'BK-42' },
+          is_read: false,
+          created_at: '2026-07-01T00:00:00Z',
+        },
+      ],
+      meta: {},
+    });
+    renderPage();
+    expect(await screen.findByRole('link', { name: /BK-42/ })).toHaveAttribute(
+      'href',
+      '/hy/account/bookings/1',
+    );
+    expect(listNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'BOOKING' }),
+    );
+    expect(
+      within(region(texts.changes.heading)).queryByRole('button'),
+    ).not.toBeInTheDocument();
+  });
+
+  test('saved places show the latest three of all there are', async () => {
+    listFavorites.mockResolvedValue({
+      data: [1, 2, 3, 4].map((id) => ({
+        favorite_id: id,
+        listing_id: id,
+        listing_type: 'HOTEL',
+        category_slug: 'hotels',
+        status: 'PUBLISHED',
+        slug: `place-${id}`,
+        title: `Place ${id}`,
+        city_name: 'Yerevan',
+        price_amount: '100.00',
+        price_currency_code: 'USD',
+      })),
+      meta: { next_cursor: null, total: 7 },
+    });
+    renderPage();
+    expect(await screen.findByText('Place 3')).toBeInTheDocument();
+    expect(screen.queryByText('Place 4')).not.toBeInTheDocument();
+    expect(screen.getByText('7 պահպանված վայր')).toBeInTheDocument();
   });
 });

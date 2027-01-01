@@ -1,0 +1,80 @@
+// Colors of a workspace's two themes — values for the roles in
+// packages/ui/src/tokens/_theme.scss. Applied through the attribute
+// `useWorkspaceTheme` puts on <html> while a workspace layout is on screen.
+//
+// The light theme is the design system's own palette with three values
+// raised to WCAG AA: control borders (3:1), quiet text and icons (4.5:1).
+// Every text role below is at least 4.5:1 on every surface it is used on,
+// in both themes (checked by `workspaceTheme.test.js`).
+
+@use 'tokens' as tokens;
+
+:root[data-workspace-theme] {
+  // The layout sets the rhythm of a page, not each page's own section.
+  --ds-section-space: 0;
+  --ds-page-title-size: #{tokens.$font-size-h3};
+  --ds-page-title-line: #{tokens.$line-height-h3};
+  --ds-page-header-gap: #{tokens.$space-6};
+  // Together with the line: a pointer target of 24px.
+  --ds-breadcrumb-link-space: calc(#{tokens.$space-1} / 2);
+
+  body {
+    background: tokens.color(canvas);
+    color: tokens.color(text);
+  }
+
+  // Long Armenian and Russian labels take a second line on a phone instead
+  // of running off the screen.
+  @media (max-width: #{tokens.$breakpoint-tablet - 1px}) {
+    --ds-label-wrap: normal;
+    --ds-button-height: fit-content;
+    --ds-tabs-wrap: wrap;
+  }
+}
+
+:root[data-workspace-theme='light'] {
+  color-scheme: light;
+
+  // Keeps a badge readable on a table row under the pointer as well.
+  --ds-badge-tint: 0.1;
+
+  @include tokens.roles(
+    (
+      'control-border': #84909c,
+      'border-strong': #84909c,
+      'text-subtle': #626f7c,
+    )
+  );
+}
+
+:root[data-workspace-theme='dark'] {
+  color-scheme: dark;
+
+  @include tokens.roles(
+    (
+      'canvas': #0c1522,
+      'surface': #131f30,
+      'surface-raised': #1a293e,
+      'surface-muted': #1d2d43,
+      'surface-strong': #2a3c56,
+      'surface-inverse': #2c5fb8,
+      'border': #2a3b53,
+      'border-strong': #71849f,
+      'control-border': #71849f,
+      'text': #e9eff7,
+      'text-muted': #afbdd0,
+      'text-subtle': #93a4bb,
+      'heading': #f4f7fb,
+      'accent': #85b4ff,
+      'chart': #5b93ea,
+      'premium': #dcb966,
+      'premium-strong': #dcb966,
+      'success': #5fce98,
+      'success-strong': #74dba8,
+      'warning': #eeb060,
+      'warning-strong': #f3bd78,
+      'danger': #ff9a93,
+      'danger-strong': #ffa8a2,
+    )
+  );
+}

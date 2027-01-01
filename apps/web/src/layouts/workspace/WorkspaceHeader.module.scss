@@ -1,0 +1,148 @@
+// WorkspaceHeader — tokens only, consumed from @desavii/ui.
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+$control-size: 40px;
+$search-max-width: 420px;
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: tokens.$z-sticky-header;
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  height: var(--workspace-header-height);
+  padding-inline: tokens.$space-2;
+  border-block-end: 1px solid tokens.color(border);
+  background-color: tokens.color(surface);
+
+  @include respond.respond(tablet) {
+    gap: tokens.$space-3;
+    padding-inline: tokens.$space-4;
+  }
+}
+
+.iconButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: $control-size;
+  height: $control-size;
+  padding: 0;
+  border: none;
+  border-radius: tokens.$radius-sm;
+  background: none;
+  color: tokens.color(text-muted);
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  &:hover {
+    background-color: tokens.color(surface-muted);
+    color: tokens.color(text);
+  }
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  min-width: 0;
+}
+
+.wordmark {
+  color: tokens.color(heading);
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: tokens.$line-height-h4;
+  text-decoration: none;
+  @include focus.focus-ring;
+}
+
+// The workspace's name is dropped where the bar has no room for it: the
+// menu and every page's breadcrumb still carry it.
+.workspace {
+  display: none;
+  padding-inline-start: tokens.$space-2;
+  border-inline-start: 1px solid tokens.color(border-strong);
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+  white-space: nowrap;
+
+  @include respond.respond(laptop) {
+    display: inline;
+  }
+}
+
+.identityWithContext {
+  display: none;
+
+  @include respond.respond(laptop) {
+    display: flex;
+  }
+
+  // The company beside it says more; the name returns where both fit.
+  .workspace {
+    display: none;
+
+    @include respond.respond(desktop) {
+      display: inline;
+    }
+  }
+}
+
+.context {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+
+  @include respond.respond(laptop) {
+    flex: 0 1 auto;
+    padding-inline-start: tokens.$space-3;
+    border-inline-start: 1px solid tokens.color(border-strong);
+  }
+}
+
+.context + .search {
+  flex: 0 0 auto;
+
+  @include respond.respond(laptop) {
+    flex: 1;
+  }
+}
+
+.search {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+
+  @include respond.respond(laptop) {
+    justify-content: flex-start;
+    max-width: $search-max-width;
+    margin-inline-start: tokens.$space-6;
+  }
+}
+
+.controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: tokens.$space-1;
+  margin-inline-start: auto;
+
+  @include respond.respond(tablet) {
+    gap: tokens.$space-2;
+  }
+}

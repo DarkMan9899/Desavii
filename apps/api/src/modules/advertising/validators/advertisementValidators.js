@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { isoDateSchema } from '../../../validation/isoDate.js';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 
 const passthroughQuery = z.object({}).passthrough();
 const passthroughParams = z.object({}).passthrough();
@@ -81,6 +82,8 @@ export const listAdvertisementsQuerySchema = z.object({
         'PAUSED',
       ])
       .optional(),
+    keyword: z.string().trim().min(1).max(180).optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),

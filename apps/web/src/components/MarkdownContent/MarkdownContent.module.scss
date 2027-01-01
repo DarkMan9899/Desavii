@@ -7,7 +7,7 @@
   flex-direction: column;
   gap: tokens.$space-4;
   max-width: 68ch;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   font-size: tokens.$font-size-body-large;
   line-height: 1.75;
 
@@ -18,7 +18,7 @@
     margin: tokens.$space-8 0 0;
     font-family: tokens.$font-display;
     font-weight: 700;
-    color: tokens.$color-navy;
+    color: tokens.color(heading);
     text-wrap: balance;
   }
 
@@ -51,7 +51,7 @@
   }
 
   :global(a) {
-    color: tokens.$color-royal-blue;
+    color: tokens.color(accent);
     text-decoration: underline;
   }
 
@@ -63,18 +63,18 @@
   :global(blockquote) {
     margin: 0;
     padding-inline-start: tokens.$space-4;
-    border-left: 3px solid tokens.$color-gold;
+    border-left: 3px solid tokens.color(premium);
     font-family: tokens.$font-display;
     font-style: italic;
     font-size: tokens.$font-size-h4;
     line-height: tokens.$line-height-h4;
-    color: tokens.$color-gray-600;
+    color: tokens.color(text-muted);
   }
 
   :global(code) {
     padding: 0 tokens.$space-1;
     border-radius: tokens.$radius-sm;
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
     font-size: tokens.$font-size-small;
   }
 
@@ -86,7 +86,7 @@
   :global(th),
   :global(td) {
     padding: tokens.$space-2;
-    border: 1px solid tokens.$color-gray-200;
+    border: 1px solid tokens.color(border);
     text-align: left;
   }
 }

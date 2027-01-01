@@ -9,17 +9,42 @@ import { getAdminReviews } from '../../../api/reviews.js';
 
 export const ADMIN_REVIEWS_LIMIT = 20;
 
-export function useAdminReviewsQuery({ moderationStatus, hasReports } = {}) {
+export function useAdminReviewsQuery({
+  keyword,
+  moderationStatus,
+  hasReports,
+  hasOpenReports,
+  rating,
+  sort,
+  limit = ADMIN_REVIEWS_LIMIT,
+  enabled = true,
+} = {}) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'reviews', { moderationStatus, hasReports }],
+    queryKey: [
+      'admin',
+      'reviews',
+      {
+        keyword,
+        moderationStatus,
+        hasReports,
+        hasOpenReports,
+        rating,
+        sort,
+        limit,
+      },
+    ],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getAdminReviews({
+        keyword: keyword || undefined,
         moderationStatus: moderationStatus || undefined,
         // `false` is a real, distinct filter value here ("all reviews",
         // as opposed to omitting the param, which the backend also
         // treats as "all") — `??`, not `||`, so it's never dropped.
         hasReports: hasReports ?? undefined,
-        limit: ADMIN_REVIEWS_LIMIT,
+        hasOpenReports: hasOpenReports ?? undefined,
+        rating: rating || undefined,
+        sort,
+        limit,
         cursor: pageParam ?? undefined,
       });
       return { results: data, meta };
@@ -27,6 +52,7 @@ export function useAdminReviewsQuery({ moderationStatus, hasReports } = {}) {
     initialPageParam: null,
     getNextPageParam: (lastPage) => lastPage.meta?.next_cursor ?? undefined,
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 

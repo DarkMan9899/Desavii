@@ -1,0 +1,50 @@
+@use 'tokens' as tokens;
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  position: relative;
+  padding-left: tokens.$space-8;
+  counter-increment: step;
+
+  &::before {
+    content: counter(step);
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: tokens.$space-6;
+    height: tokens.$space-6;
+    border: 1px solid tokens.color(border-strong);
+    border-radius: tokens.$radius-full;
+    font-size: tokens.$font-size-small;
+    font-weight: 600;
+    color: tokens.color(text-muted);
+  }
+
+  &[aria-current]::before {
+    border-color: tokens.color(accent);
+    color: tokens.color(accent);
+  }
+}
+
+.name {
+  margin: 0;
+  font-weight: 600;
+  color: tokens.color(heading);
+}
+
+.text {
+  margin: tokens.$space-1 0 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.color(text-muted);
+}

@@ -1,0 +1,69 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid tokens.color(border);
+  }
+}
+
+.row {
+  display: grid;
+  gap: tokens.$space-1 tokens.$space-4;
+  padding: tokens.$space-3 tokens.$space-4;
+  color: tokens.color(text);
+  text-decoration: none;
+
+  &:hover {
+    background: tokens.color(surface-muted);
+  }
+
+  @include focus.focus-ring;
+
+  // In line with the heading of the panel.
+  @include respond.respond(tablet) {
+    padding-inline: tokens.$space-6;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.main {
+  display: grid;
+  min-width: 0;
+}
+
+.guest {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.what {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  overflow-wrap: anywhere;
+}
+
+.aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-1 tokens.$space-3;
+
+  @include respond.respond(tablet) {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+.when {
+  font-size: tokens.$font-size-small;
+  font-variant-numeric: tabular-nums;
+  line-height: tokens.$line-height-small;
+}

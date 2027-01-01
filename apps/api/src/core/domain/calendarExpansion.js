@@ -18,6 +18,8 @@
  * format, which keeps this function trivially correct and timezone-free.
  */
 
+import { shiftDay } from './dashboardPeriod.js';
+
 export const CALENDAR_DAY_STATUSES = Object.freeze(['AVAILABLE', 'BLOCKED']);
 
 /**
@@ -82,9 +84,26 @@ export function expandCalendarDays(
   }));
 }
 
+/**
+ * Consecutive days as runs of days.
+ *
+ * @param {string[]} dates - ascending 'YYYY-MM-DD' dates
+ * @returns {Array<{dateFrom: string, dateTo: string}>} first and last day of each run
+ */
+export function toDayRanges(dates) {
+  const ranges = [];
+  dates.forEach((date) => {
+    const current = ranges.at(-1);
+    if (current && shiftDay(current.dateTo, 1) === date) current.dateTo = date;
+    else ranges.push({ dateFrom: date, dateTo: date });
+  });
+  return ranges;
+}
+
 export default {
   CALENDAR_DAY_STATUSES,
   enumerateDates,
   expandCalendarDays,
   isVetoedByBlackout,
+  toDayRanges,
 };

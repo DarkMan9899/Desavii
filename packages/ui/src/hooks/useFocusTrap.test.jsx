@@ -236,3 +236,26 @@ describe('useFocusTrap — the real Tab stops', () => {
     expect(screen.getByRole('radio', { name: 'With dishes' })).toHaveFocus();
   });
 });
+
+describe('useFocusTrap — a dialog that opens on a chosen control', () => {
+  function SearchHarness() {
+    const containerRef = useRef(null);
+    useFocusTrap({
+      containerRef,
+      isOpen: true,
+      onClose: () => {},
+      preventClose: false,
+    });
+    return (
+      <div ref={containerRef}>
+        <button type="button">Close</button>
+        <input aria-label="Search" data-initial-focus />
+      </div>
+    );
+  }
+
+  test('focus starts there, not on the first control', () => {
+    render(<SearchHarness />);
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+  });
+});

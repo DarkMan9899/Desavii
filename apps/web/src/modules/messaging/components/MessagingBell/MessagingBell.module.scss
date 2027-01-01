@@ -10,11 +10,11 @@
   border: none;
   border-radius: tokens.$radius-full;
   background: transparent;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
   cursor: pointer;
 
   &:hover {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 }
 

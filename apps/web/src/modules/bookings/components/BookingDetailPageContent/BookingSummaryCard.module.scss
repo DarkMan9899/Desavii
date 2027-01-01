@@ -1,0 +1,92 @@
+// BookingSummaryCard — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+$cover-height: 220px;
+
+.card {
+  overflow: hidden;
+  border-radius: tokens.$radius-xl;
+  background-color: tokens.color(surface);
+
+  @include respond.respond(tablet) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.cover {
+  position: relative;
+  min-height: $cover-height;
+
+  > :first-child {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.dates {
+  position: absolute;
+  inset-block-end: tokens.$space-4;
+  inset-inline-start: tokens.$space-4;
+  padding: tokens.$space-3 tokens.$space-4;
+  border-radius: tokens.$radius-md;
+  background: tokens.$gradient-navy-royal;
+  color: tokens.$color-white;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-6;
+  padding: tokens.$space-4;
+
+  p {
+    margin: 0;
+  }
+
+  @include respond.respond(tablet) {
+    padding: tokens.$space-6;
+  }
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: tokens.$space-2;
+  color: tokens.color(text);
+}
+
+.deadline {
+  padding: tokens.$space-3;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.color(warning, 0.12);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.note {
+  max-width: 60ch;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+}
+
+// Not a reservation yet.
+.request {
+  border: 2px dashed tokens.color(border-strong);
+
+  .dates {
+    background: tokens.color(surface);
+    color: tokens.color(heading);
+  }
+}

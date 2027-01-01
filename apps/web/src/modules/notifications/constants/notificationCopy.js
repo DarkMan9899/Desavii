@@ -11,6 +11,25 @@
  * rather than looked up by key.
  */
 
+import isForManager from '../utils/isForManager.js';
+
+/** To a platform manager, who has several companies: each names its own. */
+const forCompany = (key) => (payload) => ({
+  key: `notifications.copy.${key}`,
+  params: {
+    companyName: payload.companyName,
+    reference: payload.bookingReference,
+  },
+});
+
+const MANAGER_REGISTRY = {
+  'booking.created': forCompany('managerBookingCreated'),
+  'booking.confirmed': forCompany('managerBookingConfirmed'),
+  'booking.rejected': forCompany('managerBookingRejected'),
+  'booking.cancelled': forCompany('managerBookingCancelled'),
+  'booking.expired': forCompany('managerBookingExpired'),
+};
+
 const REGISTRY = {
   'booking.created': (payload) => ({
     key: 'notifications.copy.bookingCreated',
@@ -200,7 +219,8 @@ export function getNotificationCopy(eventType, payload = {}) {
       body: payload.body ?? '',
     };
   }
-  const resolve = REGISTRY[eventType];
+  const registry = isForManager({ payload }) ? MANAGER_REGISTRY : REGISTRY;
+  const resolve = registry[eventType];
   if (!resolve) {
     // Deliberately does NOT interpolate `eventType` into the rendered
     // string — an event this frontend doesn't recognize (a future

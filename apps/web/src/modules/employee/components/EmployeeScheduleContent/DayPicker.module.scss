@@ -1,0 +1,21 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+$steps-width: 420px;
+$field-width: 240px;
+
+.picker {
+  display: grid;
+  gap: tokens.$space-4;
+
+  @include respond.respond(tablet) {
+    grid-template-columns: minmax(0, $steps-width) $field-width;
+    align-items: end;
+    justify-content: space-between;
+  }
+}
+
+.steps,
+.field {
+  min-width: 0;
+}

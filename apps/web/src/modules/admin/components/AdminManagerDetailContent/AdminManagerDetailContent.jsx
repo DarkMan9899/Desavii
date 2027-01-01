@@ -1,230 +1,176 @@
 /**
- * AdminManagerDetailContent — `/:locale/admin/managers/:id` (Sprint F).
- * One Manager's assigned companies (assign/unassign, `manager_companies`
- * — migration 0042) plus their cross-company dashboard (Admin reviewing
- * performance, spec §23), reusing the exact same `StatCard`-free simple
- * summary shape `ManagerDashboardContent` uses for the Manager's own
- * view of the same data (`GET /managers/admin/:userId` returns the
- * identical `dashboard` shape `GET /managers/mine/dashboard` does).
- *
- * Assign is a plain partnerId input, not a company picker — mirrors
- * `AdminManagersPageContent`'s "Admin already knows which record they
- * mean" reasoning; Admin can look the id up via `/admin/partners` first.
+ * AdminManagerDetailContent — `/:locale/admin/managers/:id`. The companies
+ * one manager looks after, with assigning and removing them, and the size
+ * of that work: companies, their bookings, listings the manager created.
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Section, Stack, Grid, Inline } from '@desavii/ui/components/layout';
-import { Card, Button, Badge } from '@desavii/ui/components/primitives';
-import { Input } from '@desavii/ui/components/form-controls';
-import {
-  Skeleton,
-  EmptyState,
-  ErrorState,
-} from '@desavii/ui/components/feedback-overlays';
-import { StatCard } from '@desavii/ui/components/dashboard';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
+import { Plus } from 'lucide-react';
+import { Button } from '@desavii/ui/components/primitives';
 import {
   useManagerDetailQuery,
-  useAssignCompanyMutation,
   useUnassignCompanyMutation,
 } from '../../../managers/index.js';
+import useAdminAction from '../../hooks/useAdminAction.js';
+import useAdminFormat from '../../hooks/useAdminFormat.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import AdminRecordFallback from '../shared/AdminRecordFallback.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminPanel from '../shared/AdminPanel.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import MetricGrid from '../shared/MetricGrid.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
+import AssignCompanyDialog from './AssignCompanyDialog.jsx';
+
+const ICON_SIZE = 16;
 
 export default function AdminManagerDetailContent() {
   const { t } = useTranslation();
-  const { locale, id } = useParams();
+  const { id } = useParams();
   const managerUserId = Number(id);
-  const { showToast } = useToast();
-  const confirm = useConfirm();
-
-  const { data, isPending, isError, refetch } =
-    useManagerDetailQuery(managerUserId);
-  const assignMutation = useAssignCompanyMutation();
+  const { formatDate, formatNumber } = useAdminFormat();
+  const runAction = useAdminAction();
+  const query = useManagerDetailQuery(managerUserId);
   const unassignMutation = useUnassignCompanyMutation();
+  const [isAssigning, setIsAssigning] = useState(false);
+  const closeDialog = useCallback(() => setIsAssigning(false), []);
+  const trail = [{ label: t('admin.managers.heading'), path: 'managers' }];
 
-  const [partnerIdInput, setPartnerIdInput] = useState('');
-
-  async function handleAssign() {
-    const partnerId = Number(partnerIdInput);
-    if (!partnerId || partnerId <= 0) return;
-    try {
-      await assignMutation.mutateAsync({ userId: managerUserId, partnerId });
-      setPartnerIdInput('');
-      showToast(t('admin.managerDetail.assignSuccess'), {
-        variant: 'success',
-      });
-    } catch (error) {
-      showToast(error.message || t('admin.managerDetail.assignError'), {
-        variant: 'danger',
-      });
-    }
-  }
-
-  async function handleUnassign(partnerId, displayName) {
-    const confirmed = await confirm({
-      title: t('admin.managerDetail.unassignConfirmTitle', {
-        name: displayName,
-      }),
-      description: t('admin.managerDetail.unassignConfirmDescription'),
-      confirmLabel: t('admin.managerDetail.unassignAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      await unassignMutation.mutateAsync({ userId: managerUserId, partnerId });
-      showToast(t('admin.managerDetail.unassignSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.managerDetail.unassignError'), {
-        variant: 'danger',
-      });
-    }
-  }
-
-  if (isError) {
+  if (!query.data) {
     return (
-      <Section spacing="default">
-        <ErrorState
-          title={t('admin.managerDetail.error.title')}
-          retryLabel={t('admin.managerDetail.error.retry')}
-          onRetry={refetch}
-        />
-      </Section>
+      <AdminRecordFallback
+        trail={trail}
+        query={query}
+        errorTitle={t('admin.managerDetail.error.title')}
+      />
     );
   }
 
-  const manager = data?.manager;
-  const assignments = data?.assignments ?? [];
-  const dashboard = data?.dashboard;
+  const { manager, assignments, dashboard } = query.data;
+
+  const getUnassignAction = (assignment) => ({
+    label: t('admin.managerDetail.unassignAction'),
+    isRunning:
+      unassignMutation.isPending &&
+      unassignMutation.variables?.partnerId === assignment.partner_id,
+    run: () =>
+      runAction({
+        confirmation: {
+          title: t('admin.managerDetail.unassignConfirmTitle', {
+            name: assignment.display_name,
+          }),
+          description: t('admin.managerDetail.unassignConfirmDescription'),
+          confirmLabel: t('admin.managerDetail.unassignAction'),
+          isDestructive: true,
+        },
+        perform: () =>
+          unassignMutation.mutateAsync({
+            userId: managerUserId,
+            partnerId: assignment.partner_id,
+          }),
+        successMessage: t('admin.managerDetail.unassignSuccess'),
+        errorMessage: t('admin.managerDetail.unassignError'),
+      }),
+  });
+
+  const columns = [
+    {
+      key: 'name',
+      header: t('admin.partners.table.name'),
+      render: (assignment) => (
+        <RecordLink kind="partner" id={assignment.partner_id}>
+          {assignment.display_name}
+        </RecordLink>
+      ),
+    },
+    {
+      key: 'verification',
+      header: t('admin.partners.table.verification'),
+      render: (assignment) => (
+        <AdminStatusBadge
+          kind="partnerVerification"
+          status={assignment.verification_status}
+        />
+      ),
+    },
+    {
+      key: 'assigned',
+      header: t('admin.managerDetail.assignedAt'),
+      isNoWrap: true,
+      render: (assignment) => formatDate(assignment.assigned_at),
+    },
+    {
+      key: 'actions',
+      header: '',
+      render: (assignment) => (
+        <ActionButton action={getUnassignAction(assignment)} />
+      ),
+    },
+  ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={
-          manager
-            ? `${manager.first_name} ${manager.last_name}`
-            : t('admin.managerDetail.loading')
-        }
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
+    <AdminPage
+      title={`${manager.first_name} ${manager.last_name}`}
+      description={manager.email}
+      trail={trail}
+    >
+      <MetricGrid
+        metrics={[
           {
-            label: t('admin.managers.heading'),
-            href: `/${locale}/admin/managers`,
+            id: 'companies',
+            label: t('admin.managerDetail.stats.companies'),
+            value: formatNumber(dashboard.counts.companies),
+          },
+          {
+            id: 'bookings',
+            label: t('admin.managerDetail.stats.bookings'),
+            value: formatNumber(dashboard.counts.bookings),
+          },
+          {
+            id: 'listings',
+            label: t('admin.managerDetail.stats.listingsCreated'),
+            value: formatNumber(query.data.listings_created_count),
           },
         ]}
       />
-
-      <Stack gap="6">
-        {isPending ? (
-          <Skeleton variant="rect" height={200} />
-        ) : (
-          <>
-            <Grid columns={3} gap="4">
-              <StatCard
-                label={t('admin.managerDetail.stats.companies')}
-                value={dashboard?.counts?.companies}
-                variant="neutral"
-              />
-              <StatCard
-                label={t('admin.managerDetail.stats.bookings')}
-                value={dashboard?.counts?.bookings}
-                variant="info"
-              />
-              <StatCard
-                label={t('admin.managerDetail.stats.listingsCreated')}
-                value={data?.listings_created_count}
-                variant="neutral"
-              />
-            </Grid>
-
-            <Card as="div" padding="lg">
-              <Stack gap="3">
-                <strong>{t('admin.managerDetail.assignHeading')}</strong>
-                <Inline gap="3" wrap align="flex-end">
-                  <Input
-                    type="number"
-                    label={t('admin.managerDetail.assignPartnerIdLabel')}
-                    placeholder={t(
-                      'admin.managerDetail.assignPartnerIdPlaceholder',
-                    )}
-                    value={partnerIdInput}
-                    onChange={(event) => setPartnerIdInput(event.target.value)}
-                  />
-                  <Button
-                    variant="primary"
-                    onClick={() => handleAssign()}
-                    loading={assignMutation.isPending}
-                    disabled={!partnerIdInput}
-                  >
-                    {t('admin.managerDetail.assignAction')}
-                  </Button>
-                </Inline>
-              </Stack>
-            </Card>
-
-            <Card as="div" padding="lg">
-              <Stack gap="3">
-                <strong>{t('admin.managerDetail.assignmentsHeading')}</strong>
-                {assignments.length === 0 ? (
-                  <EmptyState
-                    title={t('admin.managerDetail.assignments.empty')}
-                  />
-                ) : (
-                  <Stack gap="2">
-                    {assignments.map((assignment) => (
-                      <Inline
-                        key={assignment.partner_id}
-                        justify="space-between"
-                        align="center"
-                      >
-                        <RouterLink
-                          href={`/${locale}/admin/partners/${assignment.partner_id}`}
-                        >
-                          {assignment.display_name}
-                        </RouterLink>
-                        <Inline gap="3" align="center">
-                          <Badge
-                            variant="success"
-                            size="sm"
-                            label={t(
-                              `admin.partners.verificationStatus.${assignment.verification_status}`,
-                              { defaultValue: assignment.verification_status },
-                            )}
-                          />
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() =>
-                              handleUnassign(
-                                assignment.partner_id,
-                                assignment.display_name,
-                              )
-                            }
-                            loading={
-                              unassignMutation.isPending &&
-                              unassignMutation.variables?.partnerId ===
-                                assignment.partner_id
-                            }
-                          >
-                            {t('admin.managerDetail.unassignAction')}
-                          </Button>
-                        </Inline>
-                      </Inline>
-                    ))}
-                  </Stack>
-                )}
-              </Stack>
-            </Card>
-          </>
-        )}
-      </Stack>
-    </Section>
+      <AdminPanel
+        title={t('admin.managerDetail.assignmentsHeading')}
+        actions={
+          <Button
+            size="sm"
+            onClick={() => setIsAssigning(true)}
+            iconLeft={<Plus size={ICON_SIZE} aria-hidden="true" />}
+          >
+            {t('admin.managerDetail.assignHeading')}
+          </Button>
+        }
+        emptyText={
+          assignments.length === 0
+            ? t('admin.managerDetail.assignments.empty')
+            : undefined
+        }
+        isFlush={assignments.length > 0}
+      >
+        <AdminTable
+          caption={t('admin.managerDetail.assignmentsHeading')}
+          columns={columns}
+          rows={assignments}
+          rowKey="partner_id"
+          query={query}
+          emptyTitle={t('admin.managerDetail.assignments.empty')}
+          isFramed={false}
+        />
+      </AdminPanel>
+      {isAssigning && (
+        <AssignCompanyDialog
+          managerUserId={managerUserId}
+          assignedPartnerIds={assignments.map((row) => row.partner_id)}
+          onClose={closeDialog}
+        />
+      )}
+    </AdminPage>
   );
 }

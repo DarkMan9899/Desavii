@@ -15,7 +15,7 @@ const SIGNED_OUT = {
   partnerships: [],
 };
 const FORM_HEADING = 'Registration form';
-const PARTNERSHIP = [{ partner_id: 1, role_code: 'OWNER' }];
+const PARTNERSHIP = [{ partner_id: 1, role: 'OWNER' }];
 
 function Where() {
   const { pathname } = useLocation();

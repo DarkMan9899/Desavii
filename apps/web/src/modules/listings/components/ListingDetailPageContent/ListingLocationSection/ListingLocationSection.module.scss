@@ -5,5 +5,5 @@
 .note {
   margin: 0;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

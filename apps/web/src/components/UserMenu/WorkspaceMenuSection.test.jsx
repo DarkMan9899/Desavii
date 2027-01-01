@@ -13,6 +13,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import WorkspaceMenuSection from './WorkspaceMenuSection.jsx';
 
+const OWNER = [{ partner_id: 1, role: 'OWNER' }];
+const EMPLOYEE = [{ partner_id: 2, role: 'BOOKING_MANAGER' }];
+
 function Destination() {
   const { pathname } = useLocation();
   const where = `at ${pathname}`;
@@ -80,7 +83,7 @@ describe('WorkspaceMenuSection — only the workspaces the guards would open', (
     [
       'a customer who is a partner member',
       ['CUSTOMER'],
-      [{ partner_id: 1 }],
+      OWNER,
       [
         ['Customer Account', '/en/account'],
         ['Partner Dashboard', '/en/partner'],
@@ -89,27 +92,37 @@ describe('WorkspaceMenuSection — only the workspaces the guards would open', (
     [
       'an employee who is also a platform manager (TD-069)',
       ['CUSTOMER', 'MANAGER'],
-      [{ partner_id: 1 }],
+      EMPLOYEE,
       [
         ['Customer Account', '/en/account'],
-        ['Partner Dashboard', '/en/partner'],
+        ['Employee Dashboard', '/en/employee'],
         ['Manager Dashboard', '/en/manager'],
       ],
     ],
     [
       'a moderator who is also a company employee',
       ['CUSTOMER', 'MODERATOR'],
-      [{ partner_id: 1 }],
+      EMPLOYEE,
+      [
+        ['Customer Account', '/en/account'],
+        ['Employee Dashboard', '/en/employee'],
+        ['Moderator Dashboard', '/en/moderator'],
+      ],
+    ],
+    [
+      'the owner of one company who is an employee of another',
+      ['CUSTOMER'],
+      [...OWNER, ...EMPLOYEE],
       [
         ['Customer Account', '/en/account'],
         ['Partner Dashboard', '/en/partner'],
-        ['Admin Dashboard', '/en/admin'],
+        ['Employee Dashboard', '/en/employee'],
       ],
     ],
     [
       'a customer with every platform role and a company',
       ['CUSTOMER', 'ADMIN', 'MANAGER', 'MARKETING'],
-      [{ partner_id: 1 }],
+      OWNER,
       [
         ['Customer Account', '/en/account'],
         ['Partner Dashboard', '/en/partner'],
@@ -139,7 +152,7 @@ describe('WorkspaceMenuSection — only the workspaces the guards would open', (
 
 describe('WorkspaceMenuSection — the current workspace', () => {
   const roles = ['CUSTOMER', 'ADMIN', 'MANAGER', 'MARKETING'];
-  const partnerships = [{ partner_id: 1 }];
+  const partnerships = [...OWNER, ...EMPLOYEE];
   const current = () =>
     within(screen.getByRole('menu'))
       .getAllByRole('menuitem')
@@ -152,6 +165,7 @@ describe('WorkspaceMenuSection — the current workspace', () => {
     ['/en/partner/apply', []],
     ['/en/account/bookings', ['Customer Account']],
     ['/en/partner/listings/5/rooms', ['Partner Dashboard']],
+    ['/en/employee/schedule', ['Employee Dashboard']],
     ['/en/manager', ['Manager Dashboard']],
     ['/en/admin/users', ['Admin Dashboard']],
     ['/en/marketing/posts', ['Marketing Dashboard']],
@@ -169,7 +183,7 @@ describe('WorkspaceMenuSection — choosing a workspace', () => {
     const user = userEvent.setup();
     renderSection({
       roles: ['CUSTOMER', 'MANAGER'],
-      partnerships: [{ partner_id: 1 }],
+      partnerships: OWNER,
       at: '/en/partner',
       onNavigate,
     });
@@ -197,7 +211,7 @@ describe('WorkspaceMenuSection — choosing a workspace', () => {
     const user = userEvent.setup();
     renderSection({
       roles: ['CUSTOMER', 'ADMIN'],
-      partnerships: [{ partner_id: 1 }],
+      partnerships: OWNER,
     });
 
     await user.tab();

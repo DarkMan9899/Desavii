@@ -16,7 +16,7 @@ import {
   resetRateLimits,
   resolveSeededReview,
 } from './fixtures.js';
-import { registerNewUser } from './accounts.js';
+import { registerByApi, registerNewUser } from './accounts.js';
 import { loginPageReturningTo } from './loginReturn.js';
 import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
@@ -107,7 +107,7 @@ test.describe('Review report and moderation — happy path', () => {
     await resetRateLimits();
     await loginAsDevAdmin(page);
 
-    await page.getByRole('link', { name: 'Reviews' }).click();
+    await page.getByRole('link', { name: 'Reviews', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/admin\/reviews$/);
 
     // Default filter is "Reported only" — the just-reported review
@@ -123,12 +123,15 @@ test.describe('Review report and moderation — happy path', () => {
     // `div`-`hasText` filter does not, since there's no per-row div to
     // resolve down to (confirmed: it matched a container spanning both
     // reported rows once a second review also carried a report).
-    const reviewRow = page
-      .getByRole('row')
-      .filter({ hasText: seededReview.text });
+    // The row is found by the review's own address: seeded reviews of
+    // different listings share the same sentences.
+    const reviewRow = page.getByRole('row').filter({
+      has: page.locator(`a[href$="/admin/reviews/${seededReview.id}"]`),
+    });
     await expect(reviewRow).toBeVisible();
+    await expect(reviewRow).toContainText(seededReview.text);
     await expect(
-      reviewRow.getByRole('cell', { name: /^\d+ reports$/ }),
+      reviewRow.getByRole('cell', { name: /^Reports: [1-9]\d*$/ }),
     ).toBeVisible();
     // The review's own page lists what was reported and why.
     await reviewRow.getByRole('link').first().click();
@@ -176,4 +179,56 @@ test.describe('Review report and moderation — happy path', () => {
     await page.getByRole('button', { name: 'Approve' }).last().click();
     await expect(page.getByText('Review approved.')).toBeVisible();
   });
+});
+
+// A review the other specs leave alone: `moderatorWorkspace.spec.js` takes
+// the first one nobody reported, this takes the last.
+const USED_LISTING_IDS = [37, REVIEW_LISTING_ID];
+
+test('an administrator is led to a reported review and keeps it', async ({
+  page,
+  request,
+}) => {
+  const headers = { Authorization: `Bearer ${await apiAccessToken(ADMIN)}` };
+  const { data: reviews } = await (
+    await request.get(
+      `${API_BASE}reviews/admin?moderationStatus=APPROVED&limit=50`,
+      { headers },
+    )
+  ).json();
+  const review = reviews.findLast(
+    ({ report_count: reports, listing_id: listingId }) =>
+      reports === 0 && !USED_LISTING_IDS.includes(listingId),
+  );
+  const guest = await registerByApi(request, 'e2e.admin-reporter');
+  const reported = await request.post(
+    `${API_BASE}reviews/${review.id}/report`,
+    {
+      headers: { Authorization: `Bearer ${guest.token}` },
+      data: { reasonCode: 'FAKE', details: 'Reported for the administrator.' },
+    },
+  );
+  expect(reported.ok(), await reported.text()).toBe(true);
+
+  await loginAsDevAdmin(page);
+  await page.goto('/en/admin/notifications');
+  await page
+    .getByRole('main')
+    .locator(`a[href="/en/admin/reviews/${review.id}"]`)
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/en/admin/reviews/${review.id}$`));
+  await expect(page.getByText('Reported for the administrator.')).toBeVisible();
+
+  const keep = { name: 'Keep the review', exact: true };
+  await page.getByRole('main').getByRole('button', keep).click();
+  await page.getByRole('dialog').getByRole('button', keep).click();
+  await expect(
+    page.getByText('The review stays published. Its reports are closed.'),
+  ).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', keep)).toHaveCount(0);
+
+  const { data: kept } = await (
+    await request.get(`${API_BASE}reviews/admin/${review.id}`, { headers })
+  ).json();
+  expect(kept).toMatchObject({ status: 'APPROVED', open_report_count: 0 });
 });

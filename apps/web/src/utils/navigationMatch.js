@@ -8,7 +8,9 @@
  * a hypothetical `/en/admin/ai` item. An item marked `exact` — a workspace
  * root such as the Admin Dashboard — matches only its own path: otherwise
  * it would claim every page whose section has no visible item (a section
- * a role cannot open), highlighting an unrelated entry. A trailing slash
+ * a role cannot open), highlighting an unrelated entry. `recordsHref` is a
+ * second address of an item, for a section whose records are kept under
+ * another one (promotions: `/partner/analytics/promotions/7`). A trailing slash
  * on the pathname is ignored; query strings are never part of it.
  */
 
@@ -19,12 +21,13 @@ function normalize(pathname) {
 export default function findActiveNavItemId(items, pathname) {
   const path = normalize(pathname);
   let best = null;
-  items.forEach((item) => {
-    const matches =
-      path === item.href || (!item.exact && path.startsWith(`${item.href}/`));
-    if (matches && (!best || item.href.length > best.href.length)) {
-      best = item;
-    }
+  items.forEach(({ id, href: ownHref, recordsHref, exact }) => {
+    [ownHref, recordsHref].filter(Boolean).forEach((href) => {
+      const matches = path === href || (!exact && path.startsWith(`${href}/`));
+      if (matches && (!best || href.length > best.href.length)) {
+        best = { id, href };
+      }
+    });
   });
   return best?.id;
 }

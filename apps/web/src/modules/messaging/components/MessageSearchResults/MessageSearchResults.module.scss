@@ -5,12 +5,12 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding: tokens.$space-3;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
 }
 
 .heading {
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-micro;
   font-weight: 700;
   text-transform: uppercase;
@@ -46,25 +46,25 @@
 
   &:hover,
   &:focus-visible {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 }
 
 .title {
   font-size: tokens.$font-size-small;
   font-weight: 700;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .body {
   overflow: hidden;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   font-size: tokens.$font-size-small;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .timestamp {
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-micro;
 }

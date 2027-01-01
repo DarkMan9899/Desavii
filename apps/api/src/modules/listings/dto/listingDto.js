@@ -172,18 +172,6 @@ export function toCompanyAttributionResponse(company) {
 }
 
 /**
- * Step M4.1 — `includeModerationNotes` defaults to `false` so every
- * existing caller (the public/shared `GET /listings/:id` route, every
- * mutation response, `toListingOwnerResponse`) keeps returning the exact
- * same public-safe shape unchanged. Only `listingController.get` passes
- * `true`, and only after confirming (via `ListingService#canManageListing`
- * — the identical "Owner or `listing.update`" rule `getListing`'s own
- * private-access branch already applies) that this specific caller is
- * privately authorized to manage THIS listing. Omitted (not merely
- * `null`) when `false`, so the key is genuinely absent from the response,
- * not just empty.
- */
-/**
  * `includePrivateAddress` — a private stay (PROPERTY: apartments, villas,
  * guest houses) is someone's home, so its street address is withheld and
  * its map point approximated to the Search Map grid cell unless the caller
@@ -196,7 +184,7 @@ export function toCompanyAttributionResponse(company) {
  */
 export function toListingResponse(
   listing,
-  { includeModerationNotes = false, includePrivateAddress = false } = {},
+  { includePrivateAddress = false } = {},
 ) {
   return {
     id: listing.id,
@@ -205,9 +193,6 @@ export function toListingResponse(
     slug: listing.slug,
     status: listing.statusCode,
     moderation_status: listing.moderationStatusCode,
-    ...(includeModerationNotes
-      ? { moderation_notes: listing.moderationNotes ?? null }
-      : {}),
     is_contact_visible: listing.isContactVisible,
     is_featured: listing.isFeatured,
     published_at: listing.publishedAt,
@@ -327,22 +312,9 @@ export function toPublicListingResponse(listing) {
   };
 }
 
-/**
- * Listing Lifetime / Renewal, Step B5 — `POST /listings/:id/renew`'s own
- * response shape: everything `toListingResponse` already exposes, plus
- * the 5 lifecycle fields the brief requires for the Partner UI to confirm
- * the renewal actually took effect. Never used for the public/shared
- * `GET /listings/:id` route (`listingController.get` still returns
- * `toListingResponse` unchanged, for either a public visitor or the
- * owner) — Renew is reachable only by an already-authenticated owner/
- * Manager/Admin (`ListingService#renewListing`'s own
- * `#assertOwnerOrPermission` gate), so this is the one mutation response
- * where returning the fuller shape is always safe. `expiry_reminder_sent_at`
- * is deliberately NOT included (brief §14 — no concrete Partner UX need).
- */
-export function toListingOwnerResponse(listing) {
+/** How long a publication lasts and where it stands (Listing Lifetime). */
+function toLifecycleResponse(listing) {
   return {
-    ...toListingResponse(listing, { includePrivateAddress: true }),
     publication_period_days: listing.publicationPeriodDays ?? null,
     expires_at: listing.expiresAt ?? null,
     frozen_at: listing.frozenAt ?? null,
@@ -352,28 +324,28 @@ export function toListingOwnerResponse(listing) {
 }
 
 /**
- * P2.1: admin-only variant of `toListingResponse` — adds
- * `moderation_notes` (already fetched by the repository, but never
- * exposed by the shared response, since that DTO also serves the public
- * `GET /listings/:id` route and a rejection/moderation note is internal
- * admin-facing content, not something to leak to a public visitor).
- *
- * Listing Lifetime / Renewal, Step B8 — also adds the same 5 lifecycle
- * fields `toListingOwnerResponse` (Step B5) already exposes to the
- * Partner owner, so Admin's detail page can render an equivalent
- * lifecycle section without a second implementation. `expiry_reminder_
- * sent_at` stays excluded here too — brief §4's own explicit rule, no
- * concrete Admin UX need identified for it either.
+ * Listing Lifetime / Renewal, Step B5 — what the publishing and renewing
+ * actions answer with: the listing and its new lifecycle.
+ * `expiry_reminder_sent_at` is deliberately not included: no page needs it.
  */
-export function toListingAdminDetailResponse(listing) {
+export function toListingOwnerResponse(listing) {
+  return {
+    ...toListingResponse(listing, { includePrivateAddress: true }),
+    ...toLifecycleResponse(listing),
+  };
+}
+
+/**
+ * The listing for whoever may manage it (`ListingService#canManageListing`:
+ * its company, an assigned Manager, staff) and for moderation: adds the
+ * moderator's note and the lifecycle, which a visitor never receives
+ * (`toPublicListingResponse`).
+ */
+export function toListingManagementResponse(listing) {
   return {
     ...toListingResponse(listing, { includePrivateAddress: true }),
     moderation_notes: listing.moderationNotes ?? null,
-    publication_period_days: listing.publicationPeriodDays ?? null,
-    expires_at: listing.expiresAt ?? null,
-    frozen_at: listing.frozenAt ?? null,
-    purge_after: listing.purgeAfter ?? null,
-    renewed_at: listing.renewedAt ?? null,
+    ...toLifecycleResponse(listing),
   };
 }
 
@@ -395,7 +367,7 @@ export function toListingSummaryResponse(listing) {
  * both status dimensions and the fields the moderation table needs.
  *
  * Listing Lifetime / Renewal, Step B8 — also adds the same 5 lifecycle
- * fields as `toListingAdminDetailResponse`/`toListingOwnerResponse`, so
+ * fields as `toListingManagementResponse`/`toListingOwnerResponse`, so
  * the Admin moderation queue can show a compact lifecycle badge per row
  * (reusing the exact same `ListingLifecycleStatus` presentation component
  * the Partner dashboard already uses) without a second query/DTO.
@@ -411,11 +383,8 @@ export function toAdminListingSummaryResponse(listing) {
     status: listing.statusCode,
     moderation_status: listing.moderationStatusCode,
     created_at: listing.createdAt,
-    publication_period_days: listing.publicationPeriodDays ?? null,
-    expires_at: listing.expiresAt ?? null,
-    frozen_at: listing.frozenAt ?? null,
-    purge_after: listing.purgeAfter ?? null,
-    renewed_at: listing.renewedAt ?? null,
+    updated_at: listing.updatedAt,
+    ...toLifecycleResponse(listing),
   };
 }
 

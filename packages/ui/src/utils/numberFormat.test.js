@@ -35,6 +35,13 @@ const APP_OPTION_SETS = [
     maximumFractionDigits: 2,
   },
   { style: 'currency', currency: 'RUB', currencyDisplay: 'narrowSymbol' },
+  {
+    style: 'currency',
+    currency: 'AMD',
+    currencyDisplay: 'narrowSymbol',
+    trailingZeroDisplay: 'stripIfInteger',
+  },
+  { signDisplay: 'exceptZero' },
 ];
 
 describe('createNumberFormatter', () => {
@@ -81,6 +88,20 @@ describe('createNumberFormatter', () => {
     expect(rub('narrowSymbol')).toBe(`10${NBSP}000,00${NBSP}₽`);
     expect(rub('symbol')).toBe(`10${NBSP}000,00${NBSP}RUB`);
     expect(rub('code')).toBe(`10${NBSP}000,00${NBSP}RUB`);
+  });
+
+  test('whole amounts drop their zeros and changes show their sign', () => {
+    withoutIntlLocales(['hy']);
+    const amount = createNumberFormatter('hy', {
+      style: 'currency',
+      currency: 'AMD',
+      currencyDisplay: 'narrowSymbol',
+      trailingZeroDisplay: 'stripIfInteger',
+    });
+    expect(amount.format(48000)).toBe(`48${NBSP}000${NBSP}֏`);
+    expect(amount.format(48000.5)).toBe(`48${NBSP}000,50${NBSP}֏`);
+    const change = createNumberFormatter('hy', { signDisplay: 'exceptZero' });
+    expect([12, 0].map((value) => change.format(value))).toEqual(['+12', '0']);
   });
 
   test('percent, fraction-digit and grouping options are honored', () => {

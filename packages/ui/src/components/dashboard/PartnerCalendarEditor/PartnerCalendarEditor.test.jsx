@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import PartnerCalendarEditor from './PartnerCalendarEditor.jsx';
 
 function renderEditor(overrides = {}) {
@@ -16,6 +16,7 @@ function renderEditor(overrides = {}) {
       }
       sourceIndicatorsByDate={overrides.sourceIndicatorsByDate}
       sourceLabels={overrides.sourceLabels}
+      detailsByDate={overrides.detailsByDate}
       today={overrides.today}
       weekStartsOn={overrides.weekStartsOn}
       locale={overrides.locale}
@@ -181,5 +182,44 @@ describe('PartnerCalendarEditor — Calendar Excellence', () => {
   test('the grid is named by the month it shows', () => {
     renderEditor();
     expect(screen.getByRole('grid')).toHaveAccessibleName('July 2027');
+  });
+});
+
+describe('PartnerCalendarEditor — keyboard and details', () => {
+  const tabStops = () =>
+    screen
+      .getAllByRole('gridcell')
+      .filter((cell) => cell.getAttribute('tabindex') === '0');
+
+  test('the month is one tab stop, on today when it is in the month', () => {
+    renderEditor({ today: '2027-07-14' });
+    expect(tabStops()).toHaveLength(1);
+    expect(tabStops()[0]).toHaveAttribute('data-date', '2027-07-14');
+  });
+
+  test('arrow keys, Home and End move between days and stop at the edges', () => {
+    renderEditor({ today: '2027-07-14' });
+    const press = (key, expected) => {
+      fireEvent.keyDown(document.activeElement, { key });
+      expect(document.activeElement).toHaveAttribute('data-date', expected);
+    };
+    tabStops()[0].focus();
+    press('ArrowRight', '2027-07-15');
+    press('ArrowDown', '2027-07-22');
+    press('ArrowLeft', '2027-07-21');
+    press('ArrowUp', '2027-07-14');
+    press('Home', '2027-07-01');
+    press('ArrowUp', '2027-07-01');
+    press('End', '2027-07-31');
+    press('ArrowRight', '2027-07-31');
+  });
+
+  test('the text of a day is also part of its name', () => {
+    renderEditor({
+      detailsByDate: { '2027-07-10': ['3 of 5 free', 'AMD 40,000'] },
+    });
+    expect(
+      screen.getByRole('gridcell', { name: /3 of 5 free, AMD 40,000$/ }),
+    ).toHaveAttribute('data-date', '2027-07-10');
   });
 });

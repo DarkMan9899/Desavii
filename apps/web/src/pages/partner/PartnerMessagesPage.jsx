@@ -1,5 +1,5 @@
-import { MessagingPageContent } from '../../modules/messaging/index.js';
+import { PartnerMessagesPageContent } from '../../modules/partner/index.js';
 
 export default function PartnerMessagesPage() {
-  return <MessagingPageContent variant="operational" />;
+  return <PartnerMessagesPageContent />;
 }

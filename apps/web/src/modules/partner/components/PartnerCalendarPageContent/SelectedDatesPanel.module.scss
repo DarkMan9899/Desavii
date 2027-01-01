@@ -1,0 +1,25 @@
+@use 'tokens' as tokens;
+
+.content {
+  // The narrow column beside the calendar: a long action takes two lines.
+  --ds-label-wrap: normal;
+  --ds-button-height: fit-content;
+
+  display: grid;
+  gap: tokens.$space-6;
+}
+
+.heading {
+  margin: 0 0 tokens.$space-3;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  padding: tokens.$space-3;
+  border-radius: tokens.$radius-md;
+  background: tokens.color(warning, 0.12);
+  color: tokens.color(text);
+}

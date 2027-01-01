@@ -147,6 +147,7 @@ describe('Partner staff management (P1.4)', () => {
     expect(acceptRes.status).toBe(200);
     expect(acceptRes.body.data.role).toBe('BOOKING_MANAGER');
     expect(acceptRes.body.data.email).toBe(invitee.email);
+    expect(acceptRes.body.data.partner_id).toBe(partnerId);
 
     const staffRes = await request(app)
       .get(`/api/v1/partners/${partnerId}/staff`)

@@ -16,17 +16,25 @@ vi.mock('../../../payments/index.js', () => ({
   usePaymentQuery: vi.fn(),
   useCreateRefundMutation: vi.fn(),
   usePaymentsConfigQuery: vi.fn(),
-  // eslint-disable-next-line react/prop-types -- trivial test double
-  PaymentSummaryCard: ({ payment: { status } }) => (
-    <div>PaymentSummaryCard {status}</div>
-  ),
+  SimulatedPaymentNotice: () => <div>SimulatedPaymentNotice</div>,
 }));
 
 const BASE_PAYMENT = {
   id: 3,
   payment_reference: 'PAY-20260101-ABCDEF23',
   status: 'SUCCEEDED',
+  booking_id: 42,
+  provider: 'local',
+  currency: 'AMD',
+  total_amount: '85000.00',
+  refunded_amount: '0.00',
   refundable_amount: '85000.00',
+  succeeded_at: null,
+  failure_message: null,
+  is_simulated: true,
+  refunds: [],
+  created_at: '2026-01-01T10:00:00.000Z',
+  updated_at: '2026-01-02T10:00:00.000Z',
 };
 
 function renderPage() {
@@ -57,7 +65,7 @@ describe('AdminPaymentDetailContent (apps/web/src/modules/admin)', () => {
     usePaymentsConfigQuery.mockReturnValue({ data: { enabled: true } });
   });
 
-  test('renders the payment summary once loaded', () => {
+  test('shows what was paid, in the format of the payments list', () => {
     usePaymentQuery.mockReturnValue({
       data: BASE_PAYMENT,
       isPending: false,
@@ -66,9 +74,59 @@ describe('AdminPaymentDetailContent (apps/web/src/modules/admin)', () => {
       refetch: vi.fn(),
     });
     renderPage();
+    expect(screen.getByText('Վճարված')).toBeInTheDocument();
+    expect(screen.getByText(/^85.000.֏$/)).toBeInTheDocument();
+    expect(screen.getByText('SimulatedPaymentNotice')).toBeInTheDocument();
     expect(
-      screen.getByText('PaymentSummaryCard SUCCEEDED'),
-    ).toBeInTheDocument();
+      screen.queryByRole('heading', { name: 'Վերադարձներ' }),
+    ).not.toBeInTheDocument();
+  });
+
+  test('lists every refund and what can still be refunded', () => {
+    usePaymentQuery.mockReturnValue({
+      data: {
+        ...BASE_PAYMENT,
+        status: 'PARTIALLY_REFUNDED',
+        refunded_amount: '5000.00',
+        refundable_amount: '80000.00',
+        refunds: [
+          {
+            id: 9,
+            refund_reference: 'REF-1',
+            amount: '5000.00',
+            currency: 'AMD',
+            reason: 'Late arrival',
+            created_at: '2026-01-02T10:00:00.000Z',
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    const refunds = within(screen.getByRole('table'));
+    expect(refunds.getByText('REF-1')).toBeInTheDocument();
+    expect(refunds.getByText(/^5.?000.֏$/)).toBeInTheDocument();
+    expect(refunds.getByText('Late arrival')).toBeInTheDocument();
+    expect(screen.getByText(/^80.000.֏$/)).toBeInTheDocument();
+  });
+
+  test('says why a payment failed', () => {
+    usePaymentQuery.mockReturnValue({
+      data: {
+        ...BASE_PAYMENT,
+        status: 'FAILED',
+        failure_message: 'Card declined',
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    expect(screen.getByText('Card declined')).toBeInTheDocument();
   });
 
   test('shows the refund action for a refundable payment when permitted', () => {
@@ -161,7 +219,7 @@ describe('AdminPaymentDetailContent (apps/web/src/modules/admin)', () => {
     expect(screen.queryByText('Վերադարձի գումար')).not.toBeInTheDocument();
   });
 
-  test('shows an error toast when the refund fails', async () => {
+  test('a failed refund says so and keeps the dialog open', async () => {
     useCreateRefundMutation.mockReturnValue({
       mutateAsync: vi.fn().mockRejectedValue(new Error('boom')),
       isPending: false,
@@ -199,7 +257,7 @@ describe('AdminPaymentDetailContent (apps/web/src/modules/admin)', () => {
     });
     renderPage();
     expect(
-      screen.getByRole('heading', { name: 'Էջը չի գտնվել' }),
+      screen.getByRole('heading', { name: 'Այս գրառումը չի գտնվել' }),
     ).toBeInTheDocument();
   });
 
@@ -231,5 +289,29 @@ describe('AdminPaymentDetailContent (apps/web/src/modules/admin)', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText('Փոխհատուցումն անհասանելի է')).toBeInTheDocument();
     expect(screen.getByText('Վճարումները դադարեցված են')).toBeInTheDocument();
+  });
+
+  test('an amount above what is left is refused before anything is sent', async () => {
+    usePaymentQuery.mockReturnValue({
+      data: BASE_PAYMENT,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: 'Կատարել վերադարձ' }));
+    const dialog = screen.getByRole('dialog');
+    const amount = within(dialog).getByRole('spinbutton');
+    await user.clear(amount);
+    await user.type(amount, '85001');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Կատարել վերադարձ' }),
+    );
+
+    expect(refundMutateAsync).not.toHaveBeenCalled();
+    expect(amount).toBeInvalid();
   });
 });

@@ -1,0 +1,92 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+// A field is readable from here up; as many as fit share a row.
+$field-min-width: 13rem;
+$field-max-width: 17rem;
+$search-min-width: 16rem;
+$search-max-width: 28rem;
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: tokens.$space-3;
+}
+
+.search {
+  flex: 1 1 100%;
+  min-width: 0;
+
+  @include respond.respond(laptop) {
+    flex: 1 1 $search-min-width;
+    max-width: $search-max-width;
+  }
+}
+
+.fields {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: tokens.$space-3;
+  min-width: 0;
+
+  > * {
+    flex: 1 1 $field-min-width;
+    min-width: 0;
+  }
+
+  @include respond.respond(tablet) {
+    > * {
+      max-width: $field-max-width;
+    }
+  }
+
+  // Up to three sit beside the search; more get a row of their own.
+  @include respond.respond(laptop) {
+    flex: 2 1 0;
+
+    &:has(> :nth-child(3)) {
+      flex-basis: calc(3 * #{$field-min-width} + 2 * #{tokens.$space-3});
+    }
+
+    &:has(> :nth-child(4)) {
+      flex-basis: 100%;
+    }
+  }
+}
+
+.fields--closed {
+  display: none;
+
+  @include respond.respond(tablet) {
+    display: flex;
+  }
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  min-height: tokens.$space-12;
+  padding: 0 tokens.$space-4;
+  border: 1px solid tokens.color(control-border);
+  border-radius: tokens.$radius-md;
+  background: tokens.color(surface);
+  color: tokens.color(text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  @include focus.focus-ring;
+
+  @include respond.respond(tablet) {
+    display: none;
+  }
+}
+
+.clear {
+  flex: 0 0 auto;
+  align-self: flex-end;
+}

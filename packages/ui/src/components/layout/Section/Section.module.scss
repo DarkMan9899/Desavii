@@ -1,4 +1,6 @@
 // Section — UI_UX_GUIDELINES.docx §5.4 vertical rhythm. Tokens only.
+// A layout that sets its own page rhythm (the Admin Workspace) overrides
+// the space through `--ds-section-space`.
 
 @use '../../../tokens/spacing' as spacing;
 @use '../../../mixins/respond' as respond;
@@ -8,10 +10,10 @@
 }
 
 .spacing-default {
-  padding-block: spacing.$space-16;
+  padding-block: var(--ds-section-space, #{spacing.$space-16});
 
   @include respond.respond(tablet) {
-    padding-block: spacing.$space-24;
+    padding-block: var(--ds-section-space, #{spacing.$space-24});
   }
 }
 

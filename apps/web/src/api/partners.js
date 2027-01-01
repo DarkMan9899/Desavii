@@ -21,6 +21,34 @@ export function getMyPartnerships() {
 }
 
 /**
+ * `GET /partners/:id/dashboard` — one company's working day and what
+ * happened in a period: `{ range, from?, to? }`. Any member of the company;
+ * a subject the member's role may not see comes back as `null`.
+ */
+export function getPartnerDashboard(partnerId, period) {
+  return apiClient
+    .get(`/partners/${partnerId}/dashboard`, { params: period })
+    .then((response) => response.data);
+}
+
+/**
+ * `GET /partners/:id/schedule` — the company's bookings on one day, without
+ * a date today's: who starts, who ends and who stays.
+ */
+export function getPartnerSchedule(partnerId, { date }) {
+  return apiClient
+    .get(`/partners/${partnerId}/schedule`, { params: { date } })
+    .then((response) => response.data);
+}
+
+/** `GET /partners/:id/booking-changes` — the latest changes of status. */
+export function getPartnerBookingChanges(partnerId) {
+  return apiClient
+    .get(`/partners/${partnerId}/booking-changes`)
+    .then((response) => response.data);
+}
+
+/**
  * `GET /partners` — public Companies directory, cursor-paginated
  * (`{ id, slug, display_name, description, logo_url, cover_url,
  * listing_count, is_verified }[]` — `partnerDto.js`'s
@@ -283,13 +311,21 @@ export function getAdminPartnerDetail(id) {
  * `PATCH /partners/admin/:id/verification-status` — approve/reject/
  * request-changes on a partner's onboarding decision. Requires
  * `partner.verify`. `reviewNote` is required by the backend for
- * NEEDS_CHANGES, optional for REJECTED, ignored for APPROVED.
+ * NEEDS_CHANGES, optional for REJECTED, ignored for APPROVED. With the
+ * company's `updated_at` as it was read (`seenUpdatedAt`), a change made in
+ * the meantime is answered with 409 `RECORD_CHANGED`.
  */
-export function updatePartnerVerificationStatus(id, status, reviewNote) {
+export function updatePartnerVerificationStatus(
+  id,
+  status,
+  reviewNote,
+  seenUpdatedAt = undefined,
+) {
   return apiClient
     .patch(`/partners/admin/${id}/verification-status`, {
       status,
       ...(reviewNote ? { reviewNote } : {}),
+      seenUpdatedAt,
     })
     .then((response) => response.data);
 }
@@ -297,10 +333,17 @@ export function updatePartnerVerificationStatus(id, status, reviewNote) {
 /**
  * `PATCH /partners/admin/:id/moderation-status` — suspend (FLAGGED) or
  * restore (APPROVED) an already-verified partner's public visibility.
- * Requires `partner.moderate`.
+ * Requires `partner.moderate`. `seenUpdatedAt` as above.
  */
-export function updatePartnerModerationStatus(id, status) {
+export function updatePartnerModerationStatus(
+  id,
+  status,
+  seenUpdatedAt = undefined,
+) {
   return apiClient
-    .patch(`/partners/admin/${id}/moderation-status`, { status })
+    .patch(`/partners/admin/${id}/moderation-status`, {
+      status,
+      seenUpdatedAt,
+    })
     .then((response) => response.data);
 }

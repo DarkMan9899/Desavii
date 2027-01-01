@@ -125,7 +125,9 @@ describe('buildRobotsTxt', () => {
   // RequireRole(['MARKETING']) gates), but were missing from this list —
   // a crawler could spend budget on private routes it can never render.
   test('disallows the Manager and Marketing workspace prefixes, same as Partner/Admin', () => {
+    expect(robots).toContain('Disallow: /*/employee');
     expect(robots).toContain('Disallow: /*/manager');
+    expect(robots).toContain('Disallow: /*/moderator');
     expect(robots).toContain('Disallow: /*/marketing');
   });
 

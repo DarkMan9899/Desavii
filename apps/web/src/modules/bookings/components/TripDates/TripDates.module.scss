@@ -1,0 +1,58 @@
+// TripDates — takes its colour from what it stands on.
+
+@use 'tokens' as tokens;
+
+// Where the ticket's stub is a strip along its bottom (`BookingTicket`).
+$strip-below: 36rem;
+
+.dates {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+
+  p {
+    margin: 0;
+  }
+
+  @container booking-ticket (width < #{$strip-below}) {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: tokens.$space-1 tokens.$space-3;
+  }
+}
+
+.first {
+  display: flex;
+  align-items: baseline;
+  gap: tokens.$space-2;
+  font-family: tokens.$font-heading;
+  font-weight: 700;
+}
+
+.day {
+  font-size: tokens.$font-size-h1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+
+  @container booking-ticket (width < #{$strip-below}) {
+    font-size: tokens.$font-size-h3;
+  }
+}
+
+.month {
+  font-size: tokens.$font-size-body;
+  line-height: tokens.$line-height-body;
+}
+
+.last {
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+}
+
+.note {
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-micro;
+  opacity: 0.85;
+}

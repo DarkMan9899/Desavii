@@ -17,8 +17,8 @@ import {
   toCardMetadataDomain,
 } from '../../listings/repositories/listingCardMetadataSql.js';
 import {
-  decodeCursor,
   buildPageMeta,
+  idKeyset,
 } from '../../../infrastructure/database/pagination.js';
 import { scopePubliclyVisibleListing } from '../../listings/repositories/listingVisibilitySql.js';
 
@@ -101,31 +101,50 @@ export class MySqlFavoriteRepository {
    * only which rows this read returns — so a listing that's later
    * renewed/republished reappears automatically with no separate
    * "restore favorite" step.
+   *
+   * One row per saved listing (TD-152): every joined table is matched on a
+   * unique key, and the cover is a single-value lookup because nothing in
+   * the schema limits a listing to one cover. The title and the city name
+   * come in the requested language, then the default one, then whichever
+   * exists. `meta.total` counts all visible saved listings, not the page.
    */
-  async listForCustomer(customerUserId, { cursor, limit } = {}) {
-    const decoded = decodeCursor(cursor);
+  async listForCustomer(
+    customerUserId,
+    { cursor, limit, localeId, defaultLocaleId },
+  ) {
     const conditions = [
       'f.customer_user_id = ?',
       'l.deleted_at IS NULL',
       scopePubliclyVisibleListing(),
     ];
-    const params = [customerUserId];
-    if (
-      decoded &&
-      decoded.favoritedAt !== undefined &&
-      decoded.id !== undefined
-    ) {
-      conditions.push('(f.created_at, f.id) < (?, ?)');
-      params.push(decoded.favoritedAt, decoded.id);
-    }
+    const [[{ total }]] = await this.#pool.query(
+      `SELECT COUNT(*) AS total
+       FROM favorites f
+       JOIN listings l ON l.id = f.listing_id
+       JOIN listing_statuses ls ON ls.id = l.status_id
+       WHERE ${conditions.join(' AND ')}`,
+      [customerUserId],
+    );
+
+    const keyset = idKeyset('f.id', { cursor });
+    if (keyset.condition) conditions.push(keyset.condition);
 
     const [rows] = await this.#pool.query(
       `SELECT
          f.id AS favorite_id, f.created_at AS favorited_at,
          l.id, ltype.code AS listing_type_code, ls.code AS status_code, l.slug,
-         COALESCE(lt.title, lt2.title, '') AS title,
-         c.name AS city_name,
-         m.url AS cover_image_url,
+         COALESCE(
+           lt.title, lt2.title,
+           (SELECT anyt.title FROM listing_translations anyt
+              WHERE anyt.listing_id = l.id ORDER BY anyt.language_id LIMIT 1),
+           ''
+         ) AS title,
+         COALESCE(ct.name, ct2.name, c.name) AS city_name,
+         (SELECT m.url FROM media m
+            WHERE m.mediable_type = 'listing' AND m.mediable_id = l.id
+              AND m.is_cover = 1 AND m.deleted_at IS NULL
+            ORDER BY m.id LIMIT 1
+         ) AS cover_image_url,
          ${CARD_PRICE_SELECT},
          (SELECT AVG(rv.rating) FROM reviews rv
             JOIN moderation_statuses rs ON rs.id = rv.status_id
@@ -142,21 +161,32 @@ export class MySqlFavoriteRepository {
        JOIN listing_statuses ls ON ls.id = l.status_id
        LEFT JOIN listing_locations loc ON loc.listing_id = l.id
        LEFT JOIN cities c ON c.id = loc.city_id
-       LEFT JOIN listing_translations lt ON lt.listing_id = l.id AND lt.language_id = (SELECT id FROM languages WHERE is_default = 1 LIMIT 1)
-       LEFT JOIN listing_translations lt2 ON lt2.listing_id = l.id
-       LEFT JOIN media m ON m.mediable_type = 'listing' AND m.mediable_id = l.id AND m.is_cover = 1 AND m.deleted_at IS NULL
+       LEFT JOIN listing_translations lt ON lt.listing_id = l.id AND lt.language_id = ?
+       LEFT JOIN listing_translations lt2 ON lt2.listing_id = l.id AND lt2.language_id = ?
+       LEFT JOIN city_translations ct ON ct.city_id = c.id AND ct.language_id = ?
+       LEFT JOIN city_translations ct2 ON ct2.city_id = c.id AND ct2.language_id = ?
        LEFT JOIN listing_pricing lp ON lp.listing_id = l.id
        LEFT JOIN currencies cur ON cur.id = lp.currency_id
        WHERE ${conditions.join(' AND ')}
-       ORDER BY f.created_at DESC, f.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
-      [...params, limit + 1],
+      [
+        localeId,
+        defaultLocaleId,
+        localeId,
+        defaultLocaleId,
+        customerUserId,
+        ...keyset.params,
+        limit + 1,
+      ],
     );
 
-    return buildPageMeta(rows.map(toFavoritedListingDomain), limit, (row) => ({
-      favoritedAt: row.favoritedAt,
-      id: row.favoriteId,
-    }));
+    const page = buildPageMeta(
+      rows.map(toFavoritedListingDomain),
+      limit,
+      (row) => ({ id: row.favoriteId }),
+    );
+    return { ...page, meta: { ...page.meta, total: Number(total) } };
   }
 
   /**

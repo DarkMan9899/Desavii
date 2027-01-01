@@ -41,6 +41,14 @@ and released on reject/cancel. Every date-level capacity write for a hotel
 room (nightly holds, blocks, external reservations, calendar edits) subtracts
 the date's busiest hourly hour. See `API_SPECIFICATION.md` §49.3.
 
+**Phase 2.2 — connections:** a connection names the one unit its calendar
+fills (`constants/connectionMapping.js`). `connectors/feedErrors.js` is the
+only list of reasons a calendar cannot be read; clients get its codes, never
+its sentences. A calendar's last day is the checkout day of a room and the
+last taken day of everything else, both when read and when shared
+(`core/domain/calendarExpansion.js`). The shared calendar contains Desavii
+bookings, blocks and reservations, without any guest data.
+
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)

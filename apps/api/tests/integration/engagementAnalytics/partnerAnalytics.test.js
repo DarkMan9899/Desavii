@@ -1410,3 +1410,103 @@ describe('Permissions — real RBAC (brief §4/§28/§55)', () => {
     expect(serialized).not.toMatch(/query_text/);
   });
 });
+
+describe('A listing written in several languages (TD-068)', () => {
+  const LISTING_COUNT = 3;
+  const PAGE_SIZE = 2;
+  let companyId;
+  let listingIds;
+  let promotionId;
+
+  beforeAll(async () => {
+    const [company] = await pool.query(
+      `INSERT INTO partners
+        (legal_name, display_name, slug, verification_status_id, moderation_status_id, owner_user_id)
+       SELECT 'TD-068 LLC', 'TD-068', ?, verification_status_id, moderation_status_id, owner_user_id
+       FROM partners WHERE id = ?`,
+      [`td-068-${uuid()}`, partnerAId],
+    );
+    companyId = company.insertId;
+    await pool.query(
+      `INSERT INTO partner_employees (partner_id, user_id, role_id)
+       SELECT ?, user_id, role_id FROM partner_employees
+       WHERE partner_id = ? AND user_id = (SELECT owner_user_id FROM partners WHERE id = ?)`,
+      [companyId, partnerAId, partnerAId],
+    );
+    listingIds = [];
+    for (let index = 0; index < LISTING_COUNT; index += 1) {
+      const listingId =
+        // eslint-disable-next-line no-await-in-loop -- one connection, fixed small list
+        await insertListing({ partnerId: companyId, title: `en ${index}` });
+      listingIds.push(listingId);
+      // eslint-disable-next-line no-await-in-loop -- one connection, fixed small list
+      await pool.query(
+        `INSERT INTO listing_translations (listing_id, language_id, title)
+         SELECT ?, id, CONCAT(code, ' ', ?) FROM languages WHERE id <> ?`,
+        [listingId, index, languageId],
+      );
+    }
+    promotionId = await insertPromotion({
+      partnerId: companyId,
+      listingId: listingIds[0],
+      statusId: adActiveStatusId,
+    });
+  });
+
+  test('is one row, in the default language', async () => {
+    const [[{ code }]] = await pool.query(
+      'SELECT code FROM languages WHERE is_default = 1',
+    );
+    const res = await getListings(owner.accessToken, companyId);
+    expect(res.body.data.map((row) => row.listing_id).sort()).toEqual(
+      [...listingIds].sort(),
+    );
+    expect(res.body.data.map((row) => row.title).sort()).toEqual(
+      listingIds.map((_id, index) => `${code} ${index}`),
+    );
+  });
+
+  test.each(['hy', 'en', 'ru'])(
+    'is called by its title in the language of the reader: %s',
+    async (code) => {
+      const inLanguage = (call) => call.set('Accept-Language', code);
+      const list = await inLanguage(getListings(owner.accessToken, companyId));
+      expect(list.body.data.map((row) => row.title).sort()).toEqual(
+        listingIds.map((_id, index) => `${code} ${index}`),
+      );
+      const detail = await inLanguage(
+        getListingDetail(owner.accessToken, companyId, listingIds[0]),
+      );
+      expect(detail.body.data.title).toBe(`${code} 0`);
+      const promotions = await inLanguage(
+        getPromotions(owner.accessToken, companyId),
+      );
+      expect(promotions.body.data.map((row) => row.title)).toEqual([
+        `${code} 0`,
+      ]);
+    },
+  );
+
+  test('takes one place across pages', async () => {
+    const first = await getListings(
+      owner.accessToken,
+      companyId,
+      `&limit=${PAGE_SIZE}`,
+    );
+    const second = await getListings(
+      owner.accessToken,
+      companyId,
+      `&limit=${PAGE_SIZE}&cursor=${first.body.meta.next_cursor}`,
+    );
+    const seen = [...first.body.data, ...second.body.data].map(
+      (row) => row.listing_id,
+    );
+    expect(seen.sort()).toEqual([...listingIds].sort());
+    expect(second.body.meta.has_more).toBe(false);
+  });
+
+  test('its promotion is one row as well', async () => {
+    const res = await getPromotions(owner.accessToken, companyId);
+    expect(res.body.data.map((row) => row.promotion_id)).toEqual([promotionId]);
+  });
+});

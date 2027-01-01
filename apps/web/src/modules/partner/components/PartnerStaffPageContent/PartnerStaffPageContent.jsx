@@ -1,41 +1,21 @@
 /**
- * PartnerStaffPageContent — `/:locale/partner/staff` (P1.4, Master
- * Roadmap). Team roster (any active member may view) plus, for a
- * caller with `MANAGE_STAFF` (`usePartnerCapability`, mirroring the
- * server-side `partnerStaffService.js` capability check), invite/
- * role-change/revoke/remove actions — same "hide/disable, server is the
- * real gate" convention `PartnerProfilePageContent.jsx` (P1.3) already
- * established.
- *
- * The OWNER row never exposes role-change/remove controls — this
- * module has no ownership-transfer flow, matching the server's own
- * refusal (`partnerStaffService.js`'s `staff.roleCode === 'OWNER'`
- * checks).
+ * Staff (`/:locale/partner/staff`): who works in the company and with which
+ * role. Every member sees the team; its owner also invites people, changes
+ * their role and removes them. The owner's own row has no actions: ownership
+ * is not handed over here, and the server refuses it.
  */
 
 import { useState } from 'react';
-import PropTypes from 'prop-types';
-import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Users, Mail } from 'lucide-react';
-import { Input, Select } from '@desavii/ui/components/form-controls';
-import { Button, Badge } from '@desavii/ui/components/primitives';
-import {
-  Modal,
-  Skeleton,
-  EmptyState,
-} from '@desavii/ui/components/feedback-overlays';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import {
-  createDateFormatter,
-  NUMERIC_DATE,
-} from '@desavii/ui/utils/dateFormat';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
+import { Badge, Button } from '@desavii/ui/components/primitives';
+import ActionButtons from '../../../../components/workspace/ActionButtons.jsx';
+import Panel from '../../../../components/workspace/Panel.jsx';
+import RecordTable from '../../../../components/workspace/RecordTable.jsx';
+import TextLink from '../../../../components/workspace/TextLink.jsx';
 import { usePartnerContext } from '../../../../contexts/PartnerContext.jsx';
+import useWorkspaceAction from '../../../../hooks/useWorkspaceAction.js';
+import useWorkspaceFormat from '../../../../hooks/useWorkspaceFormat.js';
 import {
   usePartnerCapability,
   PARTNER_CAPABILITIES,
@@ -46,387 +26,234 @@ import { useInviteStaffMutation } from '../../mutations/useInviteStaffMutation.j
 import { useRevokeInvitationMutation } from '../../mutations/useRevokeInvitationMutation.js';
 import { useUpdateStaffRoleMutation } from '../../mutations/useUpdateStaffRoleMutation.js';
 import { useRemoveStaffMutation } from '../../mutations/useRemoveStaffMutation.js';
-import StaffMemberCard from './StaffMemberCard.jsx';
-import {
-  ASSIGNABLE_STAFF_ROLES,
-  EMPLOYEE_ROLE_CODE,
-  toAssignableStaffRole,
-} from '../../constants/staffRoles.js';
-import StaffInvitationCard from './StaffInvitationCard.jsx';
-import styles from './PartnerStaffPageContent.module.scss';
+import { OWNER_ROLE_CODE } from '../../constants/staffRoles.js';
+import PartnerPage from '../shared/PartnerPage.jsx';
+import ChangeRoleDialog from './ChangeRoleDialog.jsx';
+import InviteDialog from './InviteDialog.jsx';
 
-function InviteStaffModal({ isOpen, onClose, onInvite, isSaving }) {
-  const { t } = useTranslation();
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm({
-    defaultValues: { email: '', roleCode: EMPLOYEE_ROLE_CODE },
-  });
+const DIALOGS = Object.freeze({ INVITE: 'invite', ROLE: 'role' });
 
-  const roleOptions = ASSIGNABLE_STAFF_ROLES.map((code) => ({
-    value: code,
-    label: t(`partner.staff.roles.${code}`),
-  }));
-
-  async function onSubmit(values) {
-    const ok = await onInvite(values);
-    if (ok) reset();
-  }
-
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={t('partner.staff.inviteModal.title')}
-    >
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <Stack gap="4">
-          <Controller
-            name="email"
-            control={control}
-            rules={{
-              required: t('partner.staff.inviteModal.emailRequired'),
-              pattern: {
-                value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                message: t('partner.staff.inviteModal.emailInvalid'),
-              },
-            }}
-            render={({ field }) => (
-              <Input
-                type="email"
-                label={t('partner.staff.inviteModal.emailLabel')}
-                required
-                error={errors.email?.message}
-                // eslint-disable-next-line react/jsx-props-no-spreading
-                {...field}
-              />
-            )}
-          />
-          <Controller
-            name="roleCode"
-            control={control}
-            render={({ field }) => (
-              <Select
-                label={t('partner.staff.inviteModal.roleLabel')}
-                options={roleOptions}
-                value={field.value}
-                onChange={field.onChange}
-              />
-            )}
-          />
-          <Inline justify="flex-end">
-            <Button type="submit" variant="primary" loading={isSaving}>
-              {t('partner.staff.inviteModal.submitAction')}
-            </Button>
-          </Inline>
-        </Stack>
-      </form>
-    </Modal>
-  );
-}
-
-InviteStaffModal.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onInvite: PropTypes.func.isRequired,
-  isSaving: PropTypes.bool.isRequired,
-};
+const fullName = (member) => `${member.first_name} ${member.last_name}`;
 
 export default function PartnerStaffPageContent() {
   const { t } = useTranslation();
   const { locale } = useParams();
-  const { showToast } = useToast();
-  const confirm = useConfirm();
-  const { activePartnerId } = usePartnerContext();
-  const canManageStaff = usePartnerCapability(
-    PARTNER_CAPABILITIES.MANAGE_STAFF,
-  );
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const { formatDate } = useWorkspaceFormat();
+  const runAction = useWorkspaceAction();
+  const { activePartner, activePartnerId } = usePartnerContext();
+  const canManage = usePartnerCapability(PARTNER_CAPABILITIES.MANAGE_STAFF);
+  // { kind, member }
+  const [dialog, setDialog] = useState(null);
 
   const staffQuery = useStaffQuery(activePartnerId);
   const invitationsQuery = useStaffInvitationsQuery(activePartnerId, {
-    enabled: canManageStaff,
+    enabled: canManage,
   });
-  const inviteMutation = useInviteStaffMutation(activePartnerId);
-  const revokeMutation = useRevokeInvitationMutation(activePartnerId);
-  const updateRoleMutation = useUpdateStaffRoleMutation(activePartnerId);
-  const removeMutation = useRemoveStaffMutation(activePartnerId);
+  const invite = useInviteStaffMutation(activePartnerId);
+  const revoke = useRevokeInvitationMutation(activePartnerId);
+  const updateRole = useUpdateStaffRoleMutation(activePartnerId);
+  const remove = useRemoveStaffMutation(activePartnerId);
+  const closeDialog = () => setDialog(null);
 
-  async function handleInvite(values) {
-    try {
-      const invitation = await inviteMutation.mutateAsync({
-        ...values,
-        locale,
-      });
-      if (invitation.is_email_sent) {
-        showToast(t('partner.staff.inviteSuccess'), { variant: 'success' });
-      } else {
-        showToast(t('partner.staff.inviteEmailFailed'), { variant: 'warning' });
-      }
-      setIsInviteModalOpen(false);
-      return true;
-    } catch {
-      showToast(t('partner.staff.inviteError'), { variant: 'danger' });
-      return false;
-    }
-  }
-
-  async function handleRoleChange(employeeId, roleCode) {
-    try {
-      await updateRoleMutation.mutateAsync({ employeeId, roleCode });
-      showToast(t('partner.staff.roleChangeSuccess'), { variant: 'success' });
-    } catch {
-      showToast(t('partner.staff.roleChangeError'), { variant: 'danger' });
-    }
-  }
-
-  async function handleRemove(staff) {
-    const confirmed = await confirm({
-      title: t('partner.staff.removeConfirmTitle', {
-        name: `${staff.first_name} ${staff.last_name}`,
-      }),
-      description: t('partner.staff.removeConfirmDescription'),
-      confirmLabel: t('partner.staff.removeConfirmAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'danger',
+  async function sendInvitation(invitee) {
+    const isDone = await runAction({
+      perform: () => invite.mutateAsync({ ...invitee, locale }),
+      successMessage: (invitation) =>
+        invitation.is_email_sent
+          ? { text: t('partner.staff.inviteSuccess'), variant: 'success' }
+          : { text: t('partner.staff.inviteEmailFailed'), variant: 'warning' },
+      errorMessage: t('partner.staff.inviteError'),
     });
-    if (!confirmed) return;
-
-    try {
-      await removeMutation.mutateAsync(staff.id);
-      showToast(t('partner.staff.removeSuccess'), { variant: 'success' });
-    } catch {
-      showToast(t('partner.staff.removeError'), { variant: 'danger' });
-    }
+    if (isDone) closeDialog();
   }
 
-  async function handleRevoke(invitation) {
-    const confirmed = await confirm({
-      title: t('partner.staff.revokeConfirmTitle', { email: invitation.email }),
-      description: t('partner.staff.revokeConfirmDescription'),
-      confirmLabel: t('partner.staff.revokeConfirmAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'danger',
+  async function saveRole(member, roleCode) {
+    const isDone = await runAction({
+      perform: () =>
+        updateRole.mutateAsync({ employeeId: member.id, roleCode }),
+      successMessage: t('partner.staff.roleChangeSuccess'),
+      errorMessage: t('partner.staff.roleChangeError'),
     });
-    if (!confirmed) return;
-
-    try {
-      await revokeMutation.mutateAsync(invitation.id);
-      showToast(t('partner.staff.revokeSuccess'), { variant: 'success' });
-    } catch {
-      showToast(t('partner.staff.revokeError'), { variant: 'danger' });
-    }
+    if (isDone) closeDialog();
   }
 
-  const staffColumns = [
+  const removeMember = (member) =>
+    runAction({
+      confirmation: {
+        title: t('partner.staff.removeConfirmTitle', {
+          name: fullName(member),
+        }),
+        description: t('partner.staff.removeConfirmDescription'),
+        confirmLabel: t('partner.staff.removeConfirmAction'),
+        isDestructive: true,
+      },
+      perform: () => remove.mutateAsync(member.id),
+      successMessage: t('partner.staff.removeSuccess'),
+      errorMessage: t('partner.staff.removeError'),
+    });
+
+  const revokeInvitation = (invitation) =>
+    runAction({
+      confirmation: {
+        title: t('partner.staff.revokeConfirmTitle', {
+          email: invitation.email,
+        }),
+        description: t('partner.staff.revokeConfirmDescription'),
+        confirmLabel: t('partner.staff.revokeConfirmAction'),
+        isDestructive: true,
+      },
+      perform: () => revoke.mutateAsync(invitation.id),
+      successMessage: t('partner.staff.revokeSuccess'),
+      errorMessage: t('partner.staff.revokeError'),
+    });
+
+  const emailColumn = {
+    key: 'email',
+    header: t('partner.staff.table.email'),
+    render: ({ email }) => (
+      <TextLink href={`mailto:${email}`}>{email}</TextLink>
+    ),
+  };
+  const roleColumn = {
+    key: 'role',
+    header: t('partner.staff.table.role'),
+    render: ({ role }) => (
+      <Badge
+        variant={role === OWNER_ROLE_CODE ? 'info' : 'neutral'}
+        label={t(`partner.staff.roles.${role}`)}
+      />
+    ),
+  };
+
+  const memberActions = (member) =>
+    member.role === OWNER_ROLE_CODE
+      ? []
+      : [
+          {
+            id: 'role',
+            label: t('partner.staff.changeRoleAction'),
+            run: () => setDialog({ kind: DIALOGS.ROLE, member }),
+          },
+          {
+            id: 'remove',
+            label: t('partner.staff.removeAction'),
+            isRunning: remove.isPending && remove.variables === member.id,
+            run: () => removeMember(member),
+          },
+        ];
+
+  const memberColumns = [
     {
       key: 'name',
       header: t('partner.staff.table.name'),
-      render: (row) => `${row.first_name} ${row.last_name}`,
+      render: (member) => fullName(member),
     },
-    { key: 'email', header: t('partner.staff.table.email') },
+    emailColumn,
+    roleColumn,
     {
-      key: 'role',
-      header: t('partner.staff.table.role'),
-      render: (row) =>
-        canManageStaff && row.role !== 'OWNER' ? (
-          <Select
-            ariaLabel={t('partner.staff.table.role')}
-            size="sm"
-            options={ASSIGNABLE_STAFF_ROLES.map((code) => ({
-              value: code,
-              label: t(`partner.staff.roles.${code}`),
-            }))}
-            value={toAssignableStaffRole(row.role)}
-            onChange={(roleCode) => handleRoleChange(row.id, roleCode)}
-          />
-        ) : (
-          <Badge
-            variant={row.role === 'OWNER' ? 'info' : 'neutral'}
-            filled={row.role === 'OWNER'}
-            label={t(`partner.staff.roles.${row.role}`, {
-              defaultValue: row.role_name,
-            })}
-          />
-        ),
+      key: 'since',
+      header: t('partner.staff.table.since'),
+      render: ({ since }) => formatDate(since),
     },
-    {
-      key: 'actions',
-      header: '',
-      align: 'right',
-      render: (row) =>
-        canManageStaff && row.role !== 'OWNER' ? (
-          <Button variant="ghost" size="sm" onClick={() => handleRemove(row)}>
-            {t('partner.staff.removeAction')}
-          </Button>
-        ) : null,
-    },
+    ...(canManage
+      ? [
+          {
+            key: 'actions',
+            render: (member) => (
+              <ActionButtons actions={memberActions(member)} />
+            ),
+          },
+        ]
+      : []),
   ];
 
   const invitationColumns = [
-    { key: 'email', header: t('partner.staff.table.email') },
+    emailColumn,
+    roleColumn,
     {
-      key: 'role',
-      header: t('partner.staff.table.role'),
-      // `role_name` (used here as `defaultValue: row.role_name` only)
-      // is `partner_employee_roles.name` straight from the DB — a
-      // single hardcoded English string, never localized. Rendering it
-      // directly (the previous behavior) leaked raw English role names
-      // into HY/RU pending-invitation rows; `role` (the real code) is
-      // what the staff table's own role column already translates
-      // correctly.
-      render: (row) =>
-        t(`partner.staff.roles.${row.role}`, { defaultValue: row.role_name }),
+      key: 'created_at',
+      header: t('partner.staff.table.invited'),
+      render: (invitation) => formatDate(invitation.created_at),
     },
     {
       key: 'expires_at',
       header: t('partner.staff.table.expires'),
-      render: (row) =>
-        createDateFormatter(locale, NUMERIC_DATE).format(
-          new Date(row.expires_at),
-        ),
+      render: (invitation) => formatDate(invitation.expires_at),
     },
     {
       key: 'actions',
-      header: '',
-      align: 'right',
-      render: (row) => (
-        <Button variant="ghost" size="sm" onClick={() => handleRevoke(row)}>
-          {t('partner.staff.revokeAction')}
-        </Button>
+      render: (invitation) => (
+        <ActionButtons
+          actions={[
+            {
+              id: 'revoke',
+              label: t('partner.staff.revokeAction'),
+              isRunning: revoke.isPending && revoke.variables === invitation.id,
+              run: () => revokeInvitation(invitation),
+            },
+          ]}
+        />
       ),
     },
   ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('partner.staff.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('partner.nav.dashboard'), href: `/${locale}/partner` },
-          {
-            label: t('partner.staff.heading'),
-            href: `/${locale}/partner/staff`,
-          },
-        ]}
-        actions={
-          canManageStaff && (
-            <Button
-              variant="primary"
-              onClick={() => setIsInviteModalOpen(true)}
-            >
-              {t('partner.staff.inviteAction')}
-            </Button>
-          )
-        }
-      />
+    <PartnerPage
+      title={t('partner.staff.heading')}
+      description={t('partner.staff.description', {
+        company: activePartner.display_name,
+      })}
+      actions={
+        canManage && (
+          <Button onClick={() => setDialog({ kind: DIALOGS.INVITE })}>
+            {t('partner.staff.inviteAction')}
+          </Button>
+        )
+      }
+    >
+      <Panel title={t('partner.staff.membersHeading')} isFlush>
+        <RecordTable
+          caption={t('partner.staff.membersHeading')}
+          columns={memberColumns}
+          rows={staffQuery.data ?? []}
+          query={staffQuery}
+          emptyTitle={t('partner.staff.emptyStaff')}
+          isFramed={false}
+        />
+      </Panel>
+      {/* After the team, which would push it down while loading. */}
+      {canManage && !staffQuery.isPending && (
+        <Panel
+          title={t('partner.staff.pendingInvitationsHeading')}
+          description={t('partner.staff.invitationsDescription')}
+          isFlush
+        >
+          <RecordTable
+            caption={t('partner.staff.pendingInvitationsHeading')}
+            columns={invitationColumns}
+            rows={invitationsQuery.data ?? []}
+            query={invitationsQuery}
+            emptyTitle={t('partner.staff.emptyInvitations')}
+            isFramed={false}
+          />
+        </Panel>
+      )}
 
-      <Stack gap="6">
-        <Stack gap="3">
-          <h2 className={styles.panelHeading}>
-            <Users aria-hidden="true" focusable="false" />
-            {t('partner.staff.membersHeading')}
-          </h2>
-
-          <div className={styles.desktopOnly}>
-            <DataTable
-              columns={staffColumns}
-              rows={staffQuery.data ?? []}
-              isLoading={staffQuery.isPending}
-              emptyTitle={t('partner.staff.emptyStaff')}
-            />
-          </div>
-
-          {staffQuery.isPending && (
-            <Stack gap="2" className={styles.mobileOnly}>
-              <Skeleton variant="rect" height={72} />
-              <Skeleton variant="rect" height={72} />
-              <Skeleton variant="rect" height={72} />
-            </Stack>
-          )}
-          {!staffQuery.isPending && (staffQuery.data ?? []).length === 0 && (
-            <div className={styles.mobileOnly}>
-              <EmptyState title={t('partner.staff.emptyStaff')} />
-            </div>
-          )}
-          {!staffQuery.isPending && (staffQuery.data ?? []).length > 0 && (
-            <ul
-              className={styles.mobileOnly}
-              aria-label={t('partner.staff.membersHeading')}
-            >
-              {staffQuery.data.map((staff) => (
-                <StaffMemberCard
-                  key={staff.id}
-                  staff={staff}
-                  assignableRoles={ASSIGNABLE_STAFF_ROLES}
-                  canManage={canManageStaff}
-                  onRoleChange={(employeeId, roleCode) =>
-                    handleRoleChange(employeeId, roleCode)
-                  }
-                  onRemove={(member) => handleRemove(member)}
-                />
-              ))}
-            </ul>
-          )}
-        </Stack>
-
-        {canManageStaff && (
-          <Stack gap="3">
-            <h2 className={styles.panelHeading}>
-              <Mail aria-hidden="true" focusable="false" />
-              {t('partner.staff.pendingInvitationsHeading')}
-            </h2>
-
-            <div className={styles.desktopOnly}>
-              <DataTable
-                columns={invitationColumns}
-                rows={invitationsQuery.data ?? []}
-                isLoading={invitationsQuery.isPending}
-                emptyTitle={t('partner.staff.emptyInvitations')}
-              />
-            </div>
-
-            {invitationsQuery.isPending && (
-              <Stack gap="2" className={styles.mobileOnly}>
-                <Skeleton variant="rect" height={72} />
-                <Skeleton variant="rect" height={72} />
-              </Stack>
-            )}
-            {!invitationsQuery.isPending &&
-              (invitationsQuery.data ?? []).length === 0 && (
-                <div className={styles.mobileOnly}>
-                  <EmptyState title={t('partner.staff.emptyInvitations')} />
-                </div>
-              )}
-            {!invitationsQuery.isPending &&
-              (invitationsQuery.data ?? []).length > 0 && (
-                <ul
-                  className={styles.mobileOnly}
-                  aria-label={t('partner.staff.pendingInvitationsHeading')}
-                >
-                  {invitationsQuery.data.map((invitation) => (
-                    <StaffInvitationCard
-                      key={invitation.id}
-                      invitation={invitation}
-                      onRevoke={(revoked) => handleRevoke(revoked)}
-                    />
-                  ))}
-                </ul>
-              )}
-          </Stack>
-        )}
-      </Stack>
-
-      <InviteStaffModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        onInvite={(values) => handleInvite(values)}
-        isSaving={inviteMutation.isPending}
-      />
-    </Section>
+      {dialog?.kind === DIALOGS.INVITE && (
+        <InviteDialog
+          onClose={closeDialog}
+          onInvite={(invitee) => sendInvitation(invitee)}
+          isSending={invite.isPending}
+        />
+      )}
+      {dialog?.kind === DIALOGS.ROLE && (
+        <ChangeRoleDialog
+          member={dialog.member}
+          onClose={closeDialog}
+          onSave={(roleCode) => saveRole(dialog.member, roleCode)}
+          isSending={updateRole.isPending}
+        />
+      )}
+    </PartnerPage>
   );
 }
