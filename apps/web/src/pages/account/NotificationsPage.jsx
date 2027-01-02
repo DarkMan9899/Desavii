@@ -1,5 +1,5 @@
-import { NotificationsPageContent } from '../../modules/notifications/index.js';
+import { CustomerNotificationsPageContent } from '../../modules/notifications/index.js';
 
 export default function NotificationsPage() {
-  return <NotificationsPageContent />;
+  return <CustomerNotificationsPageContent />;
 }

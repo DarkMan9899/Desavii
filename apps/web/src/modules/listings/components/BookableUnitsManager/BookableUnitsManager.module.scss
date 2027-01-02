@@ -1,0 +1,16 @@
+@use 'tokens' as tokens;
+
+// The facts of a unit side by side, instead of one under another.
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-1 tokens.$space-6;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.price {
+  color: tokens.color(text);
+  font-weight: 600;
+}

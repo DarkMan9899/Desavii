@@ -3,11 +3,16 @@
  * response, no business logic (mirrors `availabilityController.js`).
  */
 
+import { findFeedErrorCode } from '../connectors/feedErrors.js';
+
 function toConnectionResponse(connection) {
   return {
     id: connection.id,
     partner_id: connection.partnerId,
     listing_id: connection.listingId,
+    bookable_unit_id: connection.bookableUnitId,
+    // The address itself opens the other site's calendar, so it isn't sent.
+    has_feed_url: Boolean(connection.config?.feedUrl),
     connector_type: connection.connectorType,
     direction: connection.direction,
     name: connection.name,
@@ -16,7 +21,17 @@ function toConnectionResponse(connection) {
     last_attempted_sync_at: connection.lastAttemptedSyncAt,
     last_successful_sync_at: connection.lastSuccessfulSyncAt,
     last_error: connection.lastError,
+    last_error_code: findFeedErrorCode(connection.lastError),
     created_at: connection.createdAt,
+  };
+}
+
+function toConnectionTestResponse(result) {
+  return {
+    ok: result.ok,
+    message: result.message,
+    code: result.ok ? null : findFeedErrorCode(result.message),
+    events_count: result.eventsCount ?? null,
   };
 }
 
@@ -35,6 +50,7 @@ function toSyncRunResponse(run) {
     records_skipped: run.recordsSkipped,
     conflicts_count: run.conflictsCount,
     error_message: run.errorMessage,
+    error_code: findFeedErrorCode(run.errorMessage),
   };
 }
 
@@ -63,6 +79,7 @@ function toAdminConnectionOverviewResponse(connection) {
     partner_id: connection.partnerId,
     partner_display_name: connection.partnerDisplayName,
     listing_id: connection.listingId,
+    listing_title: connection.listingTitle,
     connector_type: connection.connectorType,
     direction: connection.direction,
     name: connection.name,
@@ -84,6 +101,7 @@ function toAdminConflictOverviewResponse(conflict) {
     partner_id: conflict.partnerId,
     partner_display_name: conflict.partnerDisplayName,
     listing_id: conflict.listingId,
+    listing_title: conflict.listingTitle,
     external_event_uid: conflict.externalEventUid,
     conflict_type: conflict.conflictType,
     details: conflict.details,
@@ -255,9 +273,12 @@ export function createInventoryConnectionController(
           req.principal,
           id,
         );
-        res
-          .status(200)
-          .json({ success: true, data: result, meta: null, error: null });
+        res.status(200).json({
+          success: true,
+          data: toConnectionTestResponse(result),
+          meta: null,
+          error: null,
+        });
       } catch (err) {
         next(err);
       }

@@ -1,0 +1,28 @@
+@use 'tokens' as tokens;
+
+// Four in a row on a desktop, then two by two, then one.
+$card-min-width: 16rem;
+$two-from: 36rem;
+
+.queues {
+  display: grid;
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    min-width: 0;
+  }
+
+  @media (min-width: #{$two-from}) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: #{tokens.$breakpoint-desktop}) {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, $card-min-width), 1fr)
+    );
+  }
+}

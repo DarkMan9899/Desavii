@@ -305,4 +305,31 @@ describe('Admin transition actions reuse the existing endpoints', () => {
       .set('Authorization', `Bearer ${support.accessToken}`);
     expect(res.status).toBe(403);
   });
+
+  test('staff see who and what a booking is about by name; the customer sees the place and the company only', async () => {
+    const { bookingId } = await createPendingBooking({
+      dateFrom: '2027-11-10',
+      dateTo: '2027-11-11',
+    });
+    const read = async ({ accessToken }) =>
+      (
+        await request(app)
+          .get(`/api/v1/bookings/${bookingId}`)
+          .set('Authorization', `Bearer ${accessToken}`)
+      ).body.data;
+
+    // SUPPORT may open neither the company nor the listing, only the booking.
+    const seenBySupport = await read(support);
+    expect(seenBySupport.customer_display_name).toEqual(expect.any(String));
+    expect(seenBySupport.partner_display_name).toEqual(expect.any(String));
+    expect(seenBySupport.listing_title).toMatch(/^Admin Ops Test /);
+
+    const seenByCustomer = await read(customer);
+    expect(seenByCustomer.id).toBe(bookingId);
+    expect(seenByCustomer).not.toHaveProperty('customer_display_name');
+    expect(seenByCustomer).toMatchObject({
+      partner_display_name: seenBySupport.partner_display_name,
+      listing_title: seenBySupport.listing_title,
+    });
+  });
 });

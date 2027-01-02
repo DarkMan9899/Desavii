@@ -58,13 +58,20 @@ describe('MessagingPageContent (apps/web/src/modules/messaging)', () => {
     expect(await screen.findByText('mock-chat-window-7')).toBeInTheDocument();
   });
 
-  test('variant="operational" (Partner Workspace) applies its own container class, not the customer premium one', () => {
-    renderPage('/hy/account/messages', { variant: 'operational' });
-    const layout = screen
-      .getByText('mock-conversation-list')
-      .closest('[class*="layout"]');
-    expect(layout.className).toMatch(/layout--operational/);
-    expect(layout.className).not.toMatch(/layout--premium/);
+  test('leads back from a thread to the list in a workspace only', async () => {
+    const { unmount } = renderPage('/hy/account/messages/42');
+    expect(
+      screen.queryByRole('button', { name: 'Բոլոր խոսակցությունները' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    renderPage('/hy/account/messages/42', { variant: 'workspace' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Բոլոր խոսակցությունները' }),
+    );
+    expect(
+      await screen.findByText('Ընտրեք խոսակցություն՝ կարդալը սկսելու համար'),
+    ).toBeInTheDocument();
   });
 
   test('breadcrumbs (Admin Sprint 7): renders the passed trail, and renders none when omitted (Customer/Partner unaffected)', () => {

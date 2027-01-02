@@ -20,6 +20,11 @@ to Modal's. `Overlay` also provides its dialog element through
 `PortalContainerContext` (`../../hooks/usePortalContainer.js`), so a
 floating panel opened inside a Modal/Drawer (DatePicker's calendar)
 portals into the dialog rather than beneath it on `document.body`.
+`Drawer` opens from the bottom on a phone and from the right above it;
+`anchor` pins one side, `"left"` included. The focus goes to the element marked `data-initial-focus`, if there is one.
+
+`EmptyState` and `ErrorState` take `headingLevel`, so their title fits the
+page's outline.
 
 Each component, when implemented, follows the full specification in
 `COMPONENT_LIBRARY.md` (Purpose, Props, States, Variants, Accessibility,

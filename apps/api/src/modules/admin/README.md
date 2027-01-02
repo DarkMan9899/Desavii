@@ -8,14 +8,23 @@ Rules, Error Strategy, and Validation Strategy.
 **Endpoint contract:** see `API_SPECIFICATION.md` for this module's exact
 request/response shapes.
 
-**Phase 11 status:** `GET /admin/dashboard` implemented (marketplace
-metrics composed from existing users/partners/listings/bookings/
-audit_logs tables — no new tables needed). Every route in this module
+**Status:** `GET /admin/dashboard` reports the marketplace now (totals and
+waiting work) and one period of business days against the days before it,
+from the existing tables. `AdminService` decides by the caller's
+permissions which parts are read at all; the DTO gives `null` for the
+rest. A waiting count uses the same condition as the list it leads to, so
+the two always agree. Every route in this module
 requires one of the four admin-area roles (ADMIN/SUPER_ADMIN/MODERATOR/
-SUPPORT) via `requireRole`. Later Phase 11 stages add audit-log reads,
-system health, and settings/feature-flags here — per-entity admin
+SUPPORT) via `requireRole`. Audit-log reads, system health, and
+settings/feature-flags live here too — per-entity admin
 actions (suspend a user, verify a partner, moderate a listing) live in
 their own existing modules instead, never duplicated here.
+
+**Moderation overview (Phase 2.4):** `ModerationService` reads how much waits
+for a decision and the decisions already made, for the Moderator Workspace.
+Decisions come from `audit_logs`, limited to moderation actions the reader's
+role takes part in and without network addresses, so they do not need
+`audit.view`. See `API_SPECIFICATION.md` §68.
 
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 

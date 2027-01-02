@@ -14,10 +14,28 @@ via `constants/notificationCopy.js` — the backend stores only `event_type`
 
 - `payload`, never rendered text (Phase 4.2's "i18n owns all labels" rule).
 
+**Phase 2.2:** `NotificationList` is the workspace version of the list, used
+by the Partner Workspace; the Admin and Moderator pages keep `NotificationsPageContent`.
+`utils/notificationHref.js` decides where a notification leads from the
+workspace it is read in, so a partner's notification never opens a customer
+page. What somebody is told as the platform manager of a company carries
+`payload.audience: 'manager'` (`utils/isForManager.js`): it has texts of its own
+that name the company, and always opens in the Manager Workspace. A reported
+review opens in the Moderator or the Admin Workspace, in the one it is read in;
+a moderator's own trips open in their account.
+
+**Phase 2.6 — the Customer Account:** `NotificationCenter` is the page of the
+workspace version, in whatever page frame it is given
+(`CustomerNotificationsPageContent` gives it the account's). A customer is
+offered the subjects that can concern them; `NotificationPreferencesSection`
+leaves out the same ones through `hiddenCategories`. `BookingNewsPanel` is the
+latest booking news on the Overview, to read only (`hasActions={false}`).
+
 ## Folder contents (per FRONTEND_ARCHITECTURE.md §3.2 / §6.2)
 
 - `components/` — `NotificationBell`, `NotificationDropdown`,
-  `NotificationRow`, `NotificationsPageContent`, `NotificationPreferences`
+  `NotificationRow`, `NotificationsPageContent`, `NotificationCenter`,
+  `NotificationPreferences`
 - `queries/` — `useNotificationsQuery`, `useUnreadCountQuery` (this
   codebase's first polling hook), `useNotificationPreferencesQuery` (Ch. 14)
 - `mutations/` — mark-read/mark-all-read/archive/delete/update-preference (Ch. 14)

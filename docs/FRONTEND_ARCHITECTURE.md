@@ -173,8 +173,8 @@ rewrite.
 |---|---|---|---|
 | **Customer Website** | Anonymous + logged-in customers browsing/booking | `/{locale}/` | `PublicLayout`, `CheckoutLayout` |
 | **Customer Account Area** | Logged-in customers managing their own bookings/profile | `/{locale}/account/` | `CustomerAccountLayout` |
-| **Partner Dashboard** | Partner owners/managers/staff managing their listings | `/{locale}/partner/` | `PartnerLayout` |
-| **Admin Panel** | Platform admins/moderators | `/{locale}/admin/` | `AdminLayout` |
+| **Partner Dashboard** | Company Owners and Managers managing their listings | `/{locale}/partner/` | `PartnerLayout` |
+| **Admin Panel** | Platform administrators and support | `/{locale}/admin/` | `AdminLayout` |
 
 Each application is a **feature-module composition**, not a hand-built
 page tree — Chapter 6 defines the reusable modules (`bookings`, `listings`,
@@ -183,15 +183,33 @@ Panel all import from and configure differently (different permission
 scopes, different available actions), rather than each maintaining its own
 copy of, say, booking-detail rendering logic.
 
-**Two more workspaces were added later, on the same pattern:**
+**Four more workspaces were added later, on the same pattern:**
 
 | Workspace | Audience | Route root | Layout and guard |
 |---|---|---|---|
+| **Employee Workspace** | Employees of a company: bookings, the day's schedule, the calendar | `/{locale}/employee/` | `EmployeeLayout`, `RequirePartner` with `workspace="employee"` |
 | **Manager Workspace** | The global MANAGER role, for the companies assigned to that person | `/{locale}/manager/` | `ManagerLayout`, `RequireManager` |
+| **Moderator Workspace** | The MODERATOR role: listings, companies, reviews and reports that wait for a decision | `/{locale}/moderator/` | `ModeratorLayout`, `RequireRole` |
 | **Marketing Workspace** | The roles in `MARKETING_AREA_ROLES` (blog posts) | `/{locale}/marketing/` | `MarketingLayout`, `RequireRole` |
 
 `src/routes/index.jsx` is the current list of routes; the tree in §4.2 is the
 original plan.
+
+**Moderators (Phase 2.4).** Until Phase 2.4 moderators worked in the Admin
+Panel. `resolveMovedAddress` (`src/utils/authDestinations.js`) opens an old
+`/admin` link of theirs at its new place, in the guard (`MovedAddress`)
+and after a sign-in. The decisions themselves exist once, in `modules/admin`
+(`useListingModeration`, `useApplicationReview`, `useReviewModeration`);
+`useStaffWorkspace` tells them which workspace they are in, so links stay
+there.
+
+**Employees (Phase 2.5).** Until Phase 2.5 the Employees of a company worked
+in the Partner Dashboard. `src/utils/companyMemberships.js` now divides a
+person's companies by the role in each: Owner and Manager open the Partner
+Dashboard, every other role the Employee Workspace. Somebody with both kinds
+has both workspaces, and each lists only its own companies. Old `/partner`
+links of an Employee are opened at their new place by the same
+`resolveMovedAddress`. What an Employee may do did not change.
 
 **Moving between workspaces.** The account menu lists every workspace the
 signed-in person may open (`WorkspaceMenuSection`, which asks
@@ -205,6 +223,19 @@ time (`PartnerContext`, `useActiveCompany`). A direct link to a listing of
 another of the person's companies switches to that company first
 (`AlignListingCompany`). The company comes from the listing the API returned,
 never from the address, and only when the person belongs to it.
+
+**Pages the company workspaces share (Phases 2.3 and 2.5).** An assigned manager does a
+company's daily work with the same rights as the company's own Manager, so
+those pages exist once, in `modules/partner`. `routes/companyPages.jsx` lists
+them and gives each workspace its routes; `useCompanyWorkspace` tells a page
+which workspace it is in, and `usePartnerHref` builds every address there, so
+no link leaves the workspace. `ManagerProvider` gives these pages the assigned
+companies, and only them, as their `PartnerContext`: a person who also owns or
+works for a company meets it in the Partner Dashboard alone. The Manager
+Workspace adds its own menu, header and pages about all assigned companies at
+once (`modules/manager`). The Employee Workspace shares only bookings, the
+calendar, messages, notifications and the list of listings, and adds its own
+pages for the rest (`modules/employee`).
 
 
 ## 3. Complete Folder Structure
@@ -554,10 +585,13 @@ explicitly declares as language alternates of one another.
 │   ├── /account/bookings/:id
 │   ├── /account/favorites
 │   ├── /account/reviews
-│   ├── /account/wallet
+│   ├── /account/trip-planner
 │   ├── /account/messages
 │   ├── /account/notifications
-│   └── /account/profile
+│   ├── /account/profile
+│   ├── /account/security                  Password, two-factor, sessions
+│   ├── /account/settings
+│   └── /account/support
 │
 ├── /partner/                              (PartnerLayout — RequireAuth + RequireRole:partner_*)
 │   ├── /partner/                          Dashboard overview

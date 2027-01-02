@@ -14,11 +14,18 @@
  */
 
 import { MySqlPartnerRepository } from './repositories/mysqlPartnerRepository.js';
+import { MySqlPartnerDashboardRepository } from './repositories/mysqlPartnerDashboardRepository.js';
+import { MySqlPartnerScheduleRepository } from './repositories/mysqlPartnerScheduleRepository.js';
 import { MySqlPartnerStaffRepository } from './repositories/mysqlPartnerStaffRepository.js';
+import { PartnerDashboardService } from './services/partnerDashboardService.js';
 import { PartnerService } from './services/partnerService.js';
+import { PartnerScheduleService } from './services/partnerScheduleService.js';
 import { PartnerStaffService } from './services/partnerStaffService.js';
 import { createPartnerController } from './controllers/partnerController.js';
+import { createPartnerDashboardController } from './controllers/partnerDashboardController.js';
+import { createPartnerScheduleController } from './controllers/partnerScheduleController.js';
 import { createPartnerStaffController } from './controllers/partnerStaffController.js';
+import config from '../../config/index.js';
 import { createStorageProvider } from '../../infrastructure/storage/createStorageProvider.js';
 import { createEmailAdapter } from '../notifications/module.container.js';
 
@@ -52,6 +59,20 @@ export default function createPartnersContainer({
     // event pipeline.
     emailAdapter: createEmailAdapter(),
   });
+  const dashboardRepository = new MySqlPartnerDashboardRepository();
+  const partnerDashboardService = new PartnerDashboardService({
+    dashboardRepository,
+    answerWithinHours: config.booking.pendingVendorSlaHours,
+  });
+  const partnerDashboardController = createPartnerDashboardController(
+    partnerDashboardService,
+  );
+  const partnerScheduleController = createPartnerScheduleController(
+    new PartnerScheduleService({
+      scheduleRepository: new MySqlPartnerScheduleRepository(),
+      dashboardRepository,
+    }),
+  );
   const partnerController = createPartnerController(partnerService);
   const partnerStaffController =
     createPartnerStaffController(partnerStaffService);
@@ -63,5 +84,8 @@ export default function createPartnersContainer({
     staffRepository,
     partnerStaffService,
     partnerStaffController,
+    partnerDashboardService,
+    partnerDashboardController,
+    partnerScheduleController,
   };
 }

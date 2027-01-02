@@ -85,7 +85,9 @@ test.describe('Partner company profile — happy path', () => {
     await expect(page).toHaveURL(/\/en\/partner\/profile$/);
 
     const description = `Guided experiences by ${businessName}, updated ${Date.now()}.`;
-    await page.getByLabel('About your business').fill(description);
+    await page
+      .getByRole('textbox', { name: 'About your business' })
+      .fill(description);
     await page
       .getByLabel('Facebook')
       .fill('https://facebook.com/e2e-profile-co');

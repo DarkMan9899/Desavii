@@ -14,14 +14,14 @@
   justify-content: center;
   aspect-ratio: 16 / 9;
   padding: 0;
-  border: 1px dashed tokens.$color-gray-200;
+  border: 1px dashed tokens.color(border);
   border-radius: tokens.$radius-lg;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
   cursor: pointer;
   overflow: hidden;
 
   &:hover {
-    border-color: tokens.$color-royal-blue;
+    border-color: tokens.color(accent);
   }
 }
 
@@ -35,7 +35,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: tokens.$color-gray-400;
+  color: tokens.color(text-subtle);
 }
 
 .overlay {
@@ -44,7 +44,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(255, 255, 255, 0.6);
+  background-color: tokens.color(surface, 0.6);
 }
 
 .input {
@@ -66,6 +66,6 @@
 
 .hint {
   margin: 0;
-  color: tokens.$color-gray-400;
+  color: tokens.color(text-subtle);
   font-size: tokens.$font-size-small;
 }

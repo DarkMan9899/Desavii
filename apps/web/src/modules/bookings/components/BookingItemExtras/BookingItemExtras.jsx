@@ -8,7 +8,7 @@
  * - PENDING_VENDOR — requested, waiting for the partner's confirmation;
  * - CONFIRMED / COMPLETED — the partner confirmed the booking; the extras
  *   are settled at the venue;
- * - REJECTED / CANCELLED — not provided, nothing to settle.
+ * - REJECTED / CANCELLED_BY_* / EXPIRED — not provided, nothing to settle.
  * Never shown as prepaid, prepared or guaranteed. Renders nothing for an
  * item without extras.
  */
@@ -23,7 +23,9 @@ const STATUS_NOTES = Object.freeze({
   CONFIRMED: 'bookings.extras.status.confirmed',
   COMPLETED: 'bookings.extras.status.confirmed',
   REJECTED: 'bookings.extras.status.notProvided',
-  CANCELLED: 'bookings.extras.status.notProvided',
+  CANCELLED_BY_CUSTOMER: 'bookings.extras.status.notProvided',
+  CANCELLED_BY_VENDOR: 'bookings.extras.status.notProvided',
+  EXPIRED: 'bookings.extras.status.notProvided',
 });
 
 export default function BookingItemExtras({

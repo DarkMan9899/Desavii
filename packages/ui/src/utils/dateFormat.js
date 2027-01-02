@@ -42,6 +42,7 @@ export const NUMERIC_DATE_TIME = Object.freeze({
 const PATTERNS = {
   'weekday:short': 'EEE',
   'weekday:long': 'EEEE',
+  'month:short': 'LLL',
   'year:numeric': 'yyyy',
   'month:long|year:numeric': 'LLLL yyyy',
   'day:numeric|month:short|year:numeric': 'PP',

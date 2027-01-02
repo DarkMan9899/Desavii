@@ -1,0 +1,81 @@
+@use 'tokens' as tokens;
+@use 'mixins/visually-hidden' as hidden;
+
+// Tall enough for several records, short enough to keep the buttons in view.
+$options-max-height: 20rem;
+
+.content {
+  display: grid;
+  gap: tokens.$space-4;
+}
+
+.description {
+  margin: 0;
+  color: tokens.color(text-muted);
+}
+
+.options {
+  max-height: $options-max-height;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-md;
+}
+
+.legend {
+  @include hidden.visually-hidden;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  min-height: tokens.$space-12;
+  padding: tokens.$space-2 tokens.$space-4;
+  border-bottom: 1px solid tokens.color(border);
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: tokens.color(surface-muted);
+  }
+
+  &:focus-within {
+    outline: 2px solid tokens.color(accent);
+    outline-offset: -2px;
+  }
+
+  &:has(:disabled) {
+    background: none;
+    cursor: default;
+  }
+}
+
+.radio {
+  flex: 0 0 auto;
+  width: tokens.$space-4;
+  height: tokens.$space-4;
+  margin: 0;
+  accent-color: tokens.color(accent);
+}
+
+.text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  font-weight: 400;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  overflow-wrap: anywhere;
+}

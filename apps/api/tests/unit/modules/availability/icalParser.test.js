@@ -33,6 +33,7 @@ describe('parseIcalEvents', () => {
     expect(stay).toMatchObject({
       dateFrom: '2026-09-10',
       dateTo: '2026-09-12', // DTEND 09-13 exclusive -> last occupied night 09-12
+      departureDate: '2026-09-13',
       status: 'CONFIRMED',
     });
   });

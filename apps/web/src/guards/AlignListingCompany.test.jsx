@@ -80,10 +80,11 @@ function renderListing({
   );
 }
 
-// Manager of A, Employee of B — the TD-071 reproduction account.
-const MANAGER_A_EMPLOYEE_B = [
+// Two companies in one workspace. What the person is an Employee of is in
+// the Employee Workspace since Phase 2.5 (`companyMemberships.js`).
+const MANAGER_OF_BOTH = [
   { partner_id: COMPANY_A, role: 'MANAGER' },
-  { partner_id: COMPANY_B, role: 'BOOKING_MANAGER' },
+  { partner_id: COMPANY_B, role: 'MANAGER' },
 ];
 
 describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
@@ -91,7 +92,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('opens a listing of another company the user manages in that company', async () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_B,
       listing: { id: 114, partner_id: COMPANY_A },
     });
@@ -104,7 +105,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('the analytics listing drill-down (:listingId) aligns to the listing company too', async () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_B,
       listing: { id: 205, partner_id: COMPANY_A },
       route: ANALYTICS_LISTING_ROUTE,
@@ -118,7 +119,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('a listing of the active company opens without any switch', () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_A,
       listing: { id: 114, partner_id: COMPANY_A },
     });
@@ -130,7 +131,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('shows a loader, never Access Restricted, while the listing is loading', () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_B,
       listing: undefined,
       isLoading: true,
@@ -142,7 +143,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('a public-shape listing (no partner_id — the API did not confirm management) switches nothing', () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_B,
       listing: { id: 1, company: { slug: 'ararat' } },
     });
@@ -152,7 +153,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('a listing of a company the user does not belong to never becomes the active company', () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_B,
       listing: { id: 81, partner_id: FOREIGN_COMPANY },
     });
@@ -191,7 +192,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
     'refuses a listing outside the user companies even when the active role would allow listings: %s',
     (_case, listing) => {
       renderListing({
-        partnerships: MANAGER_A_EMPLOYEE_B,
+        partnerships: MANAGER_OF_BOTH,
         activeCompanyId: COMPANY_A,
         listing,
       });
@@ -203,7 +204,7 @@ describe('AlignListingCompany (Phase 1.6, TD-071)', () => {
 
   test('a request that failed (e.g. 404) falls through to the existing checks', () => {
     renderListing({
-      partnerships: MANAGER_A_EMPLOYEE_B,
+      partnerships: MANAGER_OF_BOTH,
       activeCompanyId: COMPANY_A,
       listing: undefined,
     });

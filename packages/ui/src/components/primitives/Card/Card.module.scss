@@ -1,6 +1,6 @@
 // Card — UI_UX_GUIDELINES.md §6.2. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/elevation' as elevation;
@@ -8,7 +8,7 @@
 
 .card {
   display: block;
-  background-color: colors.$color-white;
+  background-color: theme.color(surface);
   border-radius: radius.$radius-lg;
   color: inherit;
   text-decoration: none;
@@ -41,7 +41,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 }

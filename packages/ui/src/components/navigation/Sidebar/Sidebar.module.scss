@@ -1,10 +1,10 @@
 // Sidebar — COMPONENT_LIBRARY.md Part II §3 "Sidebar Navigation". Tokens only.
 
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/motion' as motion;
-@use '../../../tokens/elevation' as elevation;
 @use '../../../tokens/z-index' as z;
 @use '../../../mixins/respond' as respond;
 @use '../../../mixins/focus-ring' as focus;
@@ -15,8 +15,8 @@
   flex-direction: column;
   justify-content: space-between;
   width: 100%;
-  background-color: colors.$color-white;
-  border-inline-end: 1px solid colors.$color-gray-200;
+  background-color: theme.color(surface);
+  border-inline-end: 1px solid theme.color(border);
   transition: width motion.$motion-transition motion.$ease-out;
   @include motion.reduced-motion-safe;
 
@@ -31,14 +31,14 @@
   z-index: z.$z-sticky-header;
   flex-direction: row;
   border-inline-end: none;
-  border-top: 1px solid colors.$color-gray-200;
+  border-top: 1px solid theme.color(border);
   overflow-x: auto;
 
   @include respond.respond(tablet) {
     position: static;
     flex-direction: column;
     border-top: none;
-    border-inline-end: 1px solid colors.$color-gray-200;
+    border-inline-end: 1px solid theme.color(border);
     overflow-x: visible;
     width: 260px;
     height: 100%;
@@ -49,89 +49,6 @@
   @include respond.respond(tablet) {
     width: 72px;
   }
-}
-
-// `variant="premium"` (2026 Customer Account redesign) — an opt-in
-// visual upgrade to a floating panel + softer pill active-state. Purely
-// additive: no existing consumer (PartnerLayout/AdminLayout) passes
-// `variant`, so their rendering is byte-for-byte unchanged by this block.
-.sidebar--premium {
-  border-top-color: rgba(colors.$color-gray-200, 0.7);
-
-  @include respond.respond(tablet) {
-    border-inline-end: none;
-    border-radius: radius.$radius-xl;
-    padding: spacing.$space-2;
-    @include elevation.elevation-1;
-  }
-}
-
-.sidebar--premium .group {
-  @include respond.respond(tablet) {
-    padding: spacing.$space-2;
-  }
-}
-
-.sidebar--premium .item {
-  border-inline-start: none;
-  border-radius: radius.$radius-md;
-
-  @include respond.respond(tablet) {
-    border-radius: radius.$radius-md;
-  }
-}
-
-.sidebar--premium .item:hover {
-  color: colors.$color-royal-blue;
-  background-color: rgba(colors.$color-royal-blue, 0.05);
-}
-
-.sidebar--premium .item--active {
-  color: colors.$color-royal-blue;
-  background-color: rgba(colors.$color-royal-blue, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(colors.$color-royal-blue, 0.14);
-}
-
-.sidebar--premium .icon {
-  color: inherit;
-}
-
-// `variant="compact"` (2026 Admin Workspace redesign) — a denser,
-// operational read: tighter item/group spacing and a smaller icon than
-// the default, no rounded/pill active state (keeps the plain left-
-// border accent — Admin should read as a control system, not a soft
-// consumer surface). Purely additive, same guarantee as `premium` above:
-// no existing consumer renders differently.
-.sidebar--compact .group {
-  @include respond.respond(tablet) {
-    padding: spacing.$space-2 spacing.$space-2;
-  }
-}
-
-.sidebar--compact .groupLabel {
-  margin-bottom: spacing.$space-1;
-}
-
-.sidebar--compact .list {
-  @include respond.respond(tablet) {
-    gap: 1px;
-  }
-}
-
-.sidebar--compact .item {
-  @include respond.respond(tablet) {
-    min-height: 36px;
-    padding: spacing.$space-1 spacing.$space-3;
-  }
-}
-
-.sidebar--compact .icon {
-  width: 18px;
-  height: 18px;
-}
-
-.sidebar--compact .label {
-  font-size: fn.rem(13px);
 }
 
 .nav {
@@ -191,7 +108,7 @@
   // text color (5.78:1 on white — see accessibility.spec.js's header
   // comment for the same verified figure) and reads identically as a
   // muted section label.
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 
   @include respond.respond(tablet) {
     display: block;
@@ -222,7 +139,7 @@
   min-height: 44px;
   padding: spacing.$space-2;
   border-inline-start: 3px solid transparent;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   text-decoration: none;
   white-space: nowrap;
   @include focus.focus-ring;
@@ -239,16 +156,16 @@
   }
 
   &:hover {
-    color: colors.$color-royal-blue;
-    background-color: colors.$color-gray-100;
+    color: theme.color(accent);
+    background-color: theme.color(surface-muted);
   }
 }
 
 .item--active {
-  color: colors.$color-royal-blue;
+  color: theme.color(accent);
   font-weight: 600;
-  border-inline-start-color: colors.$color-royal-blue;
-  background-color: colors.$color-gray-100;
+  border-inline-start-color: theme.color(accent);
+  background-color: theme.color(surface-muted);
 }
 
 .icon {

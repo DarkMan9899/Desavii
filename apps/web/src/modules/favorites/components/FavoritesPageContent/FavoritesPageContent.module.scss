@@ -2,10 +2,15 @@
 
 @use 'tokens' as tokens;
 
+.group {
+  display: grid;
+  gap: tokens.$space-4;
+}
+
 .groupHeading {
   margin: 0;
   font-family: tokens.$font-heading;
-  font-size: tokens.$font-size-h3;
-  line-height: tokens.$line-height-h3;
-  color: tokens.$color-gray-900;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+  color: tokens.color(heading);
 }

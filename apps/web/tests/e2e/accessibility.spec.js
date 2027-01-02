@@ -532,13 +532,13 @@ test.describe.serial('Payments accessibility', () => {
   test('My payments page has no serious/critical accessibility violations', async ({
     page,
   }) => {
-    await page.goto(loginPageReturningTo('/en/account'));
+    // The customer menu has no Payments entry; the page is reached by address.
+    await page.goto(loginPageReturningTo('/en/account/payments'));
     await page.getByLabel('Email').fill('anna.harutyunyan@example.com');
     await page.getByLabel(/^Password/).fill('DemoPass!2024');
     await page.getByRole('button', { name: 'Log in' }).click();
-    await expect(page).toHaveURL(/\/en\/account$/);
+    await expect(page).toHaveURL(/\/en\/account\/payments$/);
 
-    await page.getByRole('link', { name: 'Payments', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'My payments' }),
     ).toBeVisible();
@@ -562,9 +562,9 @@ test.describe.serial('Payments accessibility', () => {
       .first();
     await expect(firstBookingLink).toBeVisible();
     await firstBookingLink.click();
-    await expect(
-      page.getByRole('heading', { level: 1, name: /^Booking BK-/ }),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/^Booking BK-/)).toBeVisible({
+      timeout: 10_000,
+    });
 
     const violations = await seriousOrCriticalViolations(page);
     expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
@@ -651,9 +651,9 @@ test.describe.serial('Admin Sprint 6 pages', () => {
     const listViolations = await seriousOrCriticalViolations(page);
     expect(listViolations, JSON.stringify(listViolations, null, 2)).toEqual([]);
 
-    await page.getByRole('link', { name: 'about', exact: true }).click();
+    await page.getByRole('link', { name: 'About us', exact: true }).click();
     await expect(
-      page.getByRole('heading', { name: 'Page: about' }),
+      page.getByRole('heading', { level: 1, name: 'About us' }),
     ).toBeVisible();
     const detailViolations = await seriousOrCriticalViolations(page);
     expect(detailViolations, JSON.stringify(detailViolations, null, 2)).toEqual(

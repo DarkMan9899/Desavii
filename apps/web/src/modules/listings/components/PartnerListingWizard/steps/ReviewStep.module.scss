@@ -52,14 +52,14 @@
 }
 
 .newTab {
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }
 
 .saving {
   margin: tokens.$space-4 0 0;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // Listing Lifetime / Renewal, Step B3: a compact publication-duration
@@ -70,11 +70,11 @@
 .publicationPeriod {
   margin-block-start: tokens.$space-6;
   padding-block-start: tokens.$space-6;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .publicationPeriodDescription {
   margin: 0 0 tokens.$space-2;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

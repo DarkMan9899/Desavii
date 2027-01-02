@@ -40,6 +40,7 @@ export const listPostsAdminQuerySchema = z.object({
   params: passthroughParams,
   query: z.object({
     limit: z.coerce.number().int().positive().max(200).optional(),
+    cursor: z.string().optional(),
     status: z.enum(['DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED']).optional(),
     categoryId: z.coerce.number().int().positive().optional(),
     authorUserId: z.coerce.number().int().positive().optional(),

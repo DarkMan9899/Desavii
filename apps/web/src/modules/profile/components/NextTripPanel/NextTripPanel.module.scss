@@ -1,96 +1,93 @@
-// NextTripPanel — tokens only. Background/radius/elevation/hover-lift
-// come from the shared `Card` `elevated` primitive; this file owns the
-// photo-backdrop + scrim + overlaid content layout only.
+// NextTripPanel — tokens only, consumed from @desavii/ui.
 
 @use 'tokens' as tokens;
 @use 'mixins/respond' as respond;
 
+$cover-height: 200px;
+$panel-min-height: 320px;
+
 .panel {
-  position: relative;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   overflow: hidden;
-  min-height: 300px;
+  border-radius: tokens.$radius-xl;
+  background: tokens.$gradient-navy-royal;
+  color: tokens.$color-white;
 
   @include respond.respond(tablet) {
-    min-height: 420px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: $panel-min-height;
   }
 }
 
-.backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
+.cover {
+  position: relative;
+  min-height: $cover-height;
 
-.image,
-.imagePlaceholder {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
+  > * {
+    position: absolute;
+    inset: 0;
+  }
 
-.scrim {
-  position: absolute;
-  inset: 0;
-  @include tokens.scrim-navy-bottom;
+  @include respond.respond(tablet) {
+    order: 1;
+  }
 }
 
 .content {
-  position: relative;
-  z-index: 1;
-  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: tokens.$space-2;
+  align-items: flex-start;
+  justify-content: center;
+  gap: tokens.$space-4;
+  min-width: 0;
   padding: tokens.$space-6;
-  color: tokens.$color-white;
+
+  @include respond.respond(desktop) {
+    padding: tokens.$space-8;
+  }
 }
 
 .eyebrow {
-  font-family: tokens.$font-body;
-  font-size: tokens.$font-size-small;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
+  margin: 0;
   color: tokens.$color-gold;
+  font-weight: 600;
 }
 
 .title {
   margin: 0;
-  font-family: tokens.$font-display;
-  font-weight: 700;
-  font-size: clamp(24px, 2vw + 18px, 38px);
-  line-height: 1.15;
-  color: tokens.$color-white;
-  text-shadow: 0 4px 24px rgba(6, 15, 28, 0.45);
-}
-
-.meta {
-  display: flex;
-  align-items: center;
-  gap: tokens.$space-3;
-  flex-wrap: wrap;
-}
-
-.dates {
-  font-size: tokens.$font-size-body;
-  color: rgba(tokens.$color-white, 0.92);
-}
-
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: tokens.$space-4;
-  margin-top: tokens.$space-2;
-}
-
-.cta {
+  color: inherit;
   font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h3;
+  line-height: tokens.$line-height-h3;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  margin: tokens.$space-1 0 0;
   font-size: tokens.$font-size-small;
-  font-weight: 700;
-  color: tokens.$color-white;
-  white-space: nowrap;
+  line-height: tokens.$line-height-small;
+  opacity: 0.9;
+}
+
+.open {
+  display: inline-flex;
+  align-items: center;
+  min-height: tokens.$button-height-md;
+  padding-inline: tokens.$space-6;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.$color-white;
+  color: tokens.$color-navy;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid tokens.$color-white;
+    outline-offset: 2px;
+  }
 }

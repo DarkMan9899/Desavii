@@ -2,8 +2,9 @@
  * Notifications module DI container (BACKEND_ARCHITECTURE.md §17).
  *
  * Takes `userService` as an injected dependency (announcement audience
- * resolution, delivery recipient lookup) — never a second Repository
- * over `users`, the same cross-module rule every other module in this
+ * resolution, delivery recipient lookup) and `managerService` (is a Manager
+ * still assigned when an email leaves) — never a second Repository
+ * over their tables, the same cross-module rule every other module in this
  * codebase follows.
  *
  * `createEmailAdapter()` — P0.3 (Master Roadmap): selects `ResendEmailProvider` when
@@ -64,6 +65,7 @@ export function createEmailOutboxService({
 
 export default function createNotificationsContainer({
   userService,
+  managerService,
   auditLogger,
   emailOutboxService,
 }) {
@@ -80,6 +82,7 @@ export default function createNotificationsContainer({
     notificationRepository,
     preferenceService: notificationPreferenceService,
     userService,
+    managerService,
     emailOutboxService,
     requestDelivery,
   });

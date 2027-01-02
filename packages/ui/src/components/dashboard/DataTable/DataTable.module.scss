@@ -1,13 +1,18 @@
 // DataTable — COMPONENT_LIBRARY.md Part II §5 "Table". Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/typography' as typography;
+@use '../../../tokens/breakpoints' as breakpoints;
+@use '../../../mixins/visually-hidden' as hidden;
 @use '../../../functions' as fn;
 
 .tableWrapper {
   width: 100%;
   overflow-x: auto;
+  // Follows the card it fills, so that no cell covers a rounded corner.
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
 }
 
 .table {
@@ -20,21 +25,70 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: colors.$color-gray-600;
+    color: theme.color(text-muted);
     text-align: left;
-    border-bottom: 1px solid colors.$color-gray-200;
+    border-bottom: 1px solid theme.color(border);
     white-space: nowrap;
   }
 
   td {
     padding: spacing.$space-3 spacing.$space-4;
     font-size: fn.rem(typography.$font-size-body);
-    color: colors.$color-gray-900;
-    border-bottom: 1px solid colors.$color-gray-200;
+    color: theme.color(text);
+    border-bottom: 1px solid theme.color(border);
   }
 
   tbody tr:hover {
-    background-color: colors.$color-gray-100;
+    background-color: theme.color(surface-muted);
+  }
+}
+
+.caption {
+  @include hidden.visually-hidden;
+}
+
+.table--dense {
+  @media (min-width: breakpoints.$breakpoint-tablet) {
+    th,
+    td {
+      padding-right: spacing.$space-3;
+      padding-left: spacing.$space-3;
+
+      // In line with the title and the edge of the card around it.
+      &:first-child {
+        padding-left: spacing.$space-4;
+      }
+
+      &:last-child {
+        padding-right: spacing.$space-4;
+      }
+    }
+  }
+
+  // Long names in Armenian and Russian take two lines, not the row's width,
+  // and stay readable: capitals are wide in both.
+  th {
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: normal;
+  }
+
+  td {
+    font-size: fn.rem(typography.$font-size-small);
+    line-height: fn.rem(typography.$line-height-small);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  // A column's name sits above its values.
+  th.align-right {
+    text-align: right;
+  }
+
+  th.align-center {
+    text-align: center;
   }
 }
 
@@ -50,6 +104,23 @@
   text-align: right;
 }
 
+// Stays at the edge while the rest of a wide table scrolls under it.
+@media (min-width: breakpoints.$breakpoint-tablet) {
+  .pinned {
+    position: sticky;
+    right: 0;
+    background-color: theme.color(surface);
+
+    tr:hover > & {
+      background-color: theme.color(surface-muted);
+    }
+  }
+}
+
+.noWrap {
+  white-space: nowrap;
+}
+
 .clickableRow {
   cursor: pointer;
 }
@@ -58,4 +129,77 @@
   display: flex;
   justify-content: center;
   padding: spacing.$space-6 0;
+}
+
+// Below the tablet breakpoint each row is a card: the first cell is its
+// title, every other cell a "label: value" line, a cell without a header
+// (row actions) takes the full width.
+@media (max-width: #{breakpoints.$breakpoint-tablet - 1px}) {
+  .table--stacked {
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    thead {
+      @include hidden.visually-hidden;
+    }
+
+    tr {
+      padding: spacing.$space-4;
+      border-bottom: 1px solid theme.color(border);
+    }
+
+    tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    td {
+      padding: spacing.$space-1 0;
+      border-bottom: none;
+      text-align: left;
+      overflow-wrap: anywhere;
+
+      // An address is one long word, and a link sets its own wrapping.
+      a {
+        overflow-wrap: inherit;
+      }
+    }
+
+    td[data-label]:not(:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+      gap: spacing.$space-3;
+      align-items: baseline;
+      justify-items: start;
+
+      // The header row already names the column for assistive technology,
+      // so the visible label has an empty text alternative.
+      &::before {
+        content: attr(data-label);
+        content: attr(data-label) / '';
+        color: theme.color(text-muted);
+      }
+    }
+
+    // One line is for columns; a long period may need two on a card.
+    .noWrap {
+      white-space: normal;
+    }
+
+    td:first-child {
+      padding-bottom: spacing.$space-2;
+      font-weight: 600;
+    }
+
+    td:last-child:not([data-label]) {
+      padding-top: spacing.$space-3;
+    }
+
+    td:empty {
+      display: none;
+    }
+  }
 }

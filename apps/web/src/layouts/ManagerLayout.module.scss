@@ -1,31 +1,41 @@
-// ManagerLayout — tokens only, consumed from @desavii/ui. Identical to
-// AdminLayout.module.scss (same layout paradigm, deliberately — no
-// identity-card sidebar column, unlike PartnerLayout).
+// ManagerLayout — tokens only, consumed from @desavii/ui.
 
+@use 'sass:color';
 @use 'tokens' as tokens;
-@use 'mixins/respond' as respond;
 
-.body {
-  display: flex;
-  flex-direction: column;
-  gap: tokens.$space-8;
-  padding-block: tokens.$space-8;
+@function tinted($base, $share) {
+  @return color.mix(tokens.$color-royal-blue, $base, $share);
+}
 
-  @include respond.respond(tablet) {
-    flex-direction: row;
-    align-items: flex-start;
+// The Manager menu is a light tint of the brand's royal blue, with the open
+// section filled. The menu itself is the shared one: it reads the same
+// color roles, which have other values inside this column.
+.menu {
+  @include tokens.roles(
+    (
+      'surface': tinted(tokens.$color-white, 7%),
+      'surface-muted': tinted(tokens.$color-white, 16%),
+      'border': tinted(tokens.$color-white, 24%),
+      'text': tokens.$color-navy,
+      'text-muted': color.mix(tokens.$color-navy, tokens.$color-white, 80%),
+    )
+  );
+
+  a[aria-current='page'],
+  a[aria-current='page']:hover {
+    background-color: tokens.$color-royal-blue;
+    color: tokens.$color-white;
   }
 }
 
-.sidebar {
-  flex-shrink: 0;
-
-  @include respond.respond(tablet) {
-    width: 260px;
-  }
-}
-
-.content {
-  flex: 1;
-  min-width: 0;
+:global(:root[data-workspace-theme='dark']) .menu {
+  @include tokens.roles(
+    (
+      'surface': tinted(tokens.$color-ink, 14%),
+      'surface-muted': tinted(tokens.$color-ink, 30%),
+      'border': tinted(tokens.$color-ink, 40%),
+      'text': tokens.$color-white,
+      'text-muted': color.mix(tokens.$color-white, tokens.$color-navy, 74%),
+    )
+  );
 }

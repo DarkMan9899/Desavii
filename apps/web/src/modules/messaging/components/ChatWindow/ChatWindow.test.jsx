@@ -1,8 +1,12 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
+import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ChatWindow from './ChatWindow.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import {
   getConversation,
@@ -26,7 +30,7 @@ vi.mock('../../../../api/messaging.js', () => ({
   unarchiveConversation: vi.fn(),
 }));
 
-function renderChatWindow() {
+function renderChatWindow({ isWorkspace } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -34,7 +38,16 @@ function renderChatWindow() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/hy']}>
         <Routes>
-          <Route path="/:locale" element={<ChatWindow conversationId={1} />} />
+          <Route
+            path="/:locale"
+            element={
+              <ToastProvider>
+                <ConfirmProvider>
+                  <ChatWindow conversationId={1} isWorkspace={isWorkspace} />
+                </ConfirmProvider>
+              </ToastProvider>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -135,8 +148,12 @@ describe('ChatWindow (apps/web/src/modules/messaging)', () => {
     });
     listMessages.mockResolvedValue({ data: [], meta: { has_more: false } });
     renderChatWindow();
+    // Right below the page's own heading.
     expect(
-      await screen.findByText('Հաղորդագրություններ դեռ չկան'),
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Հաղորդագրություններ դեռ չկան',
+      }),
     ).toBeInTheDocument();
   });
 
@@ -147,6 +164,34 @@ describe('ChatWindow (apps/web/src/modules/messaging)', () => {
     expect(
       await screen.findByRole('button', { name: 'Կրկին փորձել' }),
     ).toBeInTheDocument();
+  });
+
+  test('a workspace says that a conversation is not there, without offering another try', async () => {
+    const missing = Object.assign(new Error('gone'), {
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    getConversation.mockRejectedValue(missing);
+    listMessages.mockRejectedValue(missing);
+    renderChatWindow({ isWorkspace: true });
+
+    expect(
+      await screen.findByText(hy.workspace.common.notFound.title),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('a workspace offers another try after a failed request', async () => {
+    getConversation.mockRejectedValue(new Error('offline'));
+    listMessages.mockRejectedValue(new Error('offline'));
+    renderChatWindow({ isWorkspace: true });
+
+    const retry = await screen.findByRole('button', {
+      name: hy.workspace.common.retry,
+    });
+    getConversation.mockClear();
+    await userEvent.setup().click(retry);
+    expect(getConversation).toHaveBeenCalledOnce();
   });
 
   test('shows the composer and archive control for a real participant', async () => {

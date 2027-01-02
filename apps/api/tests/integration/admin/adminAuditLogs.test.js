@@ -176,6 +176,30 @@ describe('GET /admin/audit-logs', () => {
     });
   });
 
+  test('filters by business days, both of them included', async () => {
+    const list = (query) =>
+      request(app)
+        .get('/api/v1/admin/audit-logs')
+        .query({ actorId: adminUserId, ...query })
+        .set('Authorization', `Bearer ${admin.accessToken}`);
+    // The admin's sign-in, moved to the last second of 10 March in Yerevan.
+    const [{ id }] = (await list({ action: 'user.logged_in' })).body.data;
+    await getMysqlPool().query(
+      `UPDATE audit_logs
+          SET created_at = DATE_SUB('2026-03-10 19:59:59',
+                INTERVAL TIMESTAMPDIFF(MINUTE, NOW(), UTC_TIMESTAMP()) MINUTE)
+        WHERE id = ?`,
+      [id],
+    );
+    const idsIn = async (dateFrom, dateTo) =>
+      (await list({ dateFrom, dateTo })).body.data.map((entry) => entry.id);
+
+    expect(await idsIn('2026-03-10', '2026-03-10')).toEqual([id]);
+    expect(await idsIn('2026-03-11', '2026-03-11')).toEqual([]);
+    expect(await idsIn('2026-03-01', '2026-03-09')).toEqual([]);
+    expect((await list({ dateFrom: 'yesterday' })).status).toBe(422);
+  });
+
   test('cursor pagination: limit=1 returns has_more and a usable next_cursor', async () => {
     const firstPage = await request(app)
       .get('/api/v1/admin/audit-logs')

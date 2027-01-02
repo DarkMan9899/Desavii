@@ -102,6 +102,18 @@ describe('BookableUnitsManager (P2.2A)', () => {
     });
   });
 
+  // What a unit has, not what is free today.
+  test('the compact row says how many there are in total, with a readable price', () => {
+    useBookableUnitsQuery.mockReturnValue({ data: [VEHICLE_UNIT] });
+    render(
+      <BookableUnitsManager listingId={11} profile={CAR_RENTAL} isCompact />,
+    );
+
+    expect(screen.getByText('Ընդամենը՝ 3')).toBeInTheDocument();
+    expect(screen.queryByText('3 հասանելի')).not.toBeInTheDocument();
+    expect(screen.getByText(/30\s?000/)).toBeInTheDocument();
+  });
+
   test('a single-unit property renders exactly one row in the category’s own words', () => {
     useBookableUnitsQuery.mockReturnValue({ data: [APARTMENT_UNIT] });
     render(<BookableUnitsManager listingId={11} profile={APARTMENT} />);

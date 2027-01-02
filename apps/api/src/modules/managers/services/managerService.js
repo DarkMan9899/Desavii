@@ -17,7 +17,8 @@
  *   analytics/company-list reads).
  *
  * Depends on Partners' (`getPartnerAdminDetail`, existence-validate a
- * company before assigning it) and Users' (`findById`/`getRoleCodes`/
+ * company before assigning it; `getCompaniesOverview`, where the assigned
+ * companies stand today) and Users' (`findById`/`getRoleCodes`/
  * `assignRole`, validate + promote a target user) public Service
  * interfaces only — never a second Repository over either module's own
  * tables (BACKEND_ARCHITECTURE.md §4).
@@ -35,6 +36,8 @@ export class ManagerService {
 
   #partnerService;
 
+  #partnerDashboardService;
+
   #userService;
 
   #permissionResolver;
@@ -44,12 +47,14 @@ export class ManagerService {
   constructor({
     managerRepository,
     partnerService,
+    partnerDashboardService,
     userService,
     permissionResolver,
     auditLogger,
   }) {
     this.#managerRepository = managerRepository;
     this.#partnerService = partnerService;
+    this.#partnerDashboardService = partnerDashboardService;
     this.#userService = userService;
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
@@ -154,6 +159,11 @@ export class ManagerService {
     return this.#managerRepository.listManagersAdmin(paginationOpts);
   }
 
+  /**
+   * One Manager with the companies assigned now. Their bookings are counted
+   * by the calculation the Manager reads (`getAnalytics`), so both see the
+   * same number.
+   */
   async getManagerDetail(principal, managerUserId) {
     await this.#assertAdminPermission(principal);
 
@@ -163,22 +173,45 @@ export class ManagerService {
 
     const assignments =
       await this.#managerRepository.listAssignmentsForManager(managerUserId);
-    const partnerIds = assignments.map((row) => row.partner_id);
-
-    const [dashboard, listingsCreatedCount] = await Promise.all([
-      this.#managerRepository.getDashboardStats(partnerIds),
+    const [received, listingsCreatedCount] = await Promise.all([
+      this.#managerRepository.getAnalytics(
+        assignments.map((row) => row.partner_id),
+      ),
       this.#managerRepository.countListingsCreatedByManager(managerUserId),
     ]);
 
-    return { manager, assignments, dashboard, listingsCreatedCount };
+    return {
+      manager,
+      assignments,
+      bookingCount: received.total,
+      listingsCreatedCount,
+    };
   }
 
   /** Admin reviewing one Manager's performance (spec §23) — scoped to the TARGET manager's own assigned companies, not the calling admin's. */
-  async getAdminAnalyticsForManager(principal, managerUserId, filters = {}) {
+  async getAdminAnalyticsForManager(
+    principal,
+    managerUserId,
+    filters = {},
+    languageCode = null,
+  ) {
     await this.#assertAdminPermission(principal);
     const partnerIds =
       await this.#managerRepository.listAssignedPartnerIds(managerUserId);
-    return this.#managerRepository.getAnalytics(partnerIds, filters);
+    return this.#managerRepository.getAnalytics(
+      partnerIds,
+      filters,
+      languageCode,
+    );
+  }
+
+  /**
+   * For other modules that have to tell a company's Managers something: who
+   * may act for it as a platform Manager at this moment.
+   * @returns {Promise<{ companyName: string|null, managerUserIds: number[] }>}
+   */
+  async getActiveManagersOfCompany(partnerId) {
+    return this.#managerRepository.findActiveManagersOfCompany(partnerId);
   }
 
   // --- Manager self-service ---
@@ -188,16 +221,21 @@ export class ManagerService {
     return this.#managerRepository.listAssignmentsForManager(principal.userId);
   }
 
-  async getDashboard(principal) {
+  /**
+   * Today in the companies assigned to this Manager: each one on its own,
+   * and the requests that have waited longest in any of them.
+   */
+  async getDashboard(principal, languageCode) {
     this.#assertIsManager(principal);
-    const partnerIds = await this.#managerRepository.listAssignedPartnerIds(
-      principal.userId,
-    );
-    const [dashboard, listingsCreatedCount] = await Promise.all([
-      this.#managerRepository.getDashboardStats(partnerIds),
+    const [assignments, listingsCreatedCount] = await Promise.all([
+      this.#managerRepository.listAssignmentsForManager(principal.userId),
       this.#managerRepository.countListingsCreatedByManager(principal.userId),
     ]);
-    return { ...dashboard, listingsCreatedCount };
+    const overview = await this.#partnerDashboardService.getCompaniesOverview(
+      assignments.map((row) => row.partner_id),
+      languageCode,
+    );
+    return { ...overview, assignments, listingsCreatedCount };
   }
 
   /**
@@ -206,7 +244,7 @@ export class ManagerService {
    * §31). A guessed companyId the Manager isn't assigned to is rejected
    * outright rather than silently ignored.
    */
-  async getAnalytics(principal, filters = {}) {
+  async getAnalytics(principal, filters = {}, languageCode = null) {
     this.#assertIsManager(principal);
     const partnerIds = await this.#managerRepository.listAssignedPartnerIds(
       principal.userId,
@@ -214,7 +252,11 @@ export class ManagerService {
     if (filters.companyId && !partnerIds.includes(filters.companyId)) {
       throw new NotFoundError('Company not found.');
     }
-    return this.#managerRepository.getAnalytics(partnerIds, filters);
+    return this.#managerRepository.getAnalytics(
+      partnerIds,
+      filters,
+      languageCode,
+    );
   }
 }
 

@@ -1,7 +1,6 @@
-import { useParams } from 'react-router-dom';
-import { PartnerListingRoomsPageContent } from '../../modules/listings/index.js';
+import { LISTING_SECTIONS } from '../../modules/listings/index.js';
+import { PartnerListingSectionContent } from '../../modules/partner/index.js';
 
 export default function PartnerListingRoomsPage() {
-  const { id } = useParams();
-  return <PartnerListingRoomsPageContent listingId={Number(id)} />;
+  return <PartnerListingSectionContent section={LISTING_SECTIONS.UNITS} />;
 }

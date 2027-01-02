@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { syncInventoryConnectionNow } from '../../../api/availability.js';
 import availabilityKeys from '../constants/queryKeys.js';
 
-/** `POST /inventory-connections/:id/sync` — "Sync now". Invalidates the connection, its sync-run history, and every open breakdown/ledger. */
+/** `POST /inventory-connections/:id/sync` — "Sync now". Invalidates the connection, its sync-run history, every open breakdown and the reservations it may have brought. */
 export function useSyncInventoryConnectionMutation(partnerId) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -22,6 +22,9 @@ export function useSyncInventoryConnectionMutation(partnerId) {
       });
       queryClient.invalidateQueries({
         queryKey: [...availabilityKeys.all, 'breakdown'],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [...availabilityKeys.all, 'externalReservations'],
       });
       queryClient.invalidateQueries({
         queryKey: availabilityKeys.adminConnectionsOverview,

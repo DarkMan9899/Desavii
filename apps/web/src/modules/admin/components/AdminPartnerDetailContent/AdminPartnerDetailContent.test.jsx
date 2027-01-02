@@ -48,7 +48,7 @@ function renderPage() {
 describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
   beforeEach(() => {
     useAuth.mockReturnValue({
-      permissions: ['partner.verify', 'partner.moderate'],
+      permissions: ['partner.verify', 'partner.moderate', 'booking.view_all'],
     });
   });
 
@@ -107,6 +107,7 @@ describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
           booking_reference: 'BK-1',
           status: 'CONFIRMED',
           total_amount: '1000.00',
+          currency: 'AMD',
         },
       ],
       isPending: false,
@@ -312,5 +313,55 @@ describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
         reviewNote: 'Please add a valid phone number.',
       });
     });
+  });
+
+  function mockPartner(overrides) {
+    useAdminPartnerDetailQuery.mockReturnValue({
+      data: {
+        id: 5,
+        display_name: 'Dilijan Cabins',
+        verification_status: 'APPROVED',
+        moderation_status: 'APPROVED',
+        total_listing_count: 0,
+        published_listing_count: 0,
+        owner: null,
+        ...overrides,
+      },
+      isPending: false,
+      isError: false,
+    });
+    useAdminPartnerBookingsQuery.mockReturnValue({
+      data: [],
+      isPending: false,
+    });
+    const mutation = { mutateAsync: vi.fn(), isPending: false };
+    useUpdatePartnerVerificationStatusMutation.mockReturnValue(mutation);
+    useUpdatePartnerModerationStatusMutation.mockReturnValue(mutation);
+  }
+
+  test('a decided application offers only the opposite decision', () => {
+    mockPartner();
+    const { unmount } = renderPage();
+    expect(screen.queryByRole('button', { name: 'Հաստատել' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Մերժել' })).toBeVisible();
+    unmount();
+
+    mockPartner({ verification_status: 'REJECTED' });
+    renderPage();
+    expect(screen.getByRole('button', { name: 'Հաստատել' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Մերժել' })).toBeNull();
+  });
+
+  test('a role that may not see bookings neither requests nor sees them', () => {
+    useAuth.mockReturnValue({
+      permissions: ['partner.verify', 'partner.moderate'],
+    });
+    mockPartner();
+    renderPage();
+
+    expect(useAdminPartnerBookingsQuery).toHaveBeenLastCalledWith('1', {
+      enabled: false,
+    });
+    expect(screen.queryByText('Վերջին ամրագրումները')).toBeNull();
   });
 });

@@ -128,6 +128,26 @@ describe('GET /users (admin list)', () => {
       .set('Authorization', `Bearer ${customer.accessToken}`);
     expect(res.status).toBe(403);
   });
+
+  test('the role filter keeps only its holders', async () => {
+    const res = await request(app)
+      .get('/api/v1/users')
+      .query({ role: 'SUPPORT' })
+      .set('Authorization', `Bearer ${admin.accessToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.length).toBeGreaterThan(0);
+    res.body.data.forEach((user) =>
+      expect(user.role_codes).toContain('SUPPORT'),
+    );
+  });
+
+  test('an unknown role is refused', async () => {
+    const res = await request(app)
+      .get('/api/v1/users')
+      .query({ role: 'OWNER' })
+      .set('Authorization', `Bearer ${admin.accessToken}`);
+    expect(res.status).toBe(422);
+  });
 });
 
 describe('GET /users/:id (admin detail)', () => {

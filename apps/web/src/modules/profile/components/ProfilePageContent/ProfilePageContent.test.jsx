@@ -1,114 +1,110 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import ToastProvider from '../../../../providers/ToastProvider.jsx';
+import renderAccountPage, {
+  CUSTOMER,
+} from '../../../../../tests/renderAccountPage.jsx';
+import { updateProfile, uploadAvatar } from '../../../../api/users.js';
 import ProfilePageContent from './ProfilePageContent.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useUpdateProfileMutation } from '../../mutations/useUpdateProfileMutation.js';
-import { useUploadAvatarMutation } from '../../mutations/useUploadAvatarMutation.js';
 
-vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
-vi.mock('../../mutations/useUpdateProfileMutation.js', () => ({
-  useUpdateProfileMutation: vi.fn(),
-  default: vi.fn(),
-}));
-vi.mock('../../mutations/useUploadAvatarMutation.js', () => ({
-  useUploadAvatarMutation: vi.fn(),
-  default: vi.fn(),
+vi.mock('../../../../api/users.js', () => ({
+  updateProfile: vi.fn(),
+  uploadAvatar: vi.fn(),
 }));
 
-const BASE_USER = {
-  id: 1,
-  first_name: 'Ana',
-  last_name: 'Smith',
-  phone: '+37411000000',
-  avatar_url: null,
-  preferred_language_id: 2,
-  preferred_currency_id: 1,
-  is_email_verified: true,
-};
+const SAVE = { name: 'Պահպանել փոփոխությունները' };
 
-function renderPage() {
-  return render(
-    <MemoryRouter initialEntries={['/en/account/profile']}>
-      <ToastProvider>
-        <Routes>
-          <Route
-            path="/:locale/account/profile"
-            element={<ProfilePageContent />}
-          />
-        </Routes>
-      </ToastProvider>
-    </MemoryRouter>,
-  );
-}
-
-describe('ProfilePageContent (apps/web/src/modules/profile)', () => {
-  beforeEach(() => {
-    useAuth.mockReturnValue({ user: BASE_USER });
+const renderPage = (user = {}) =>
+  renderAccountPage(<ProfilePageContent />, {
+    path: '/profile',
+    auth: { user: { ...CUSTOMER, ...user }, refreshUser: vi.fn() },
   });
 
-  test('saving the profile form shows a success toast', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({});
-    useUpdateProfileMutation.mockReturnValue({ mutateAsync, isPending: false });
-    useUploadAvatarMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-    });
+describe('ProfilePageContent', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    updateProfile.mockResolvedValue({ data: CUSTOMER });
+    uploadAvatar.mockResolvedValue({ data: CUSTOMER });
+  });
+
+  test('saves the changes, says so, and has nothing left to save', async () => {
     const user = userEvent.setup();
     renderPage();
+    expect(screen.getByRole('button', SAVE)).toBeDisabled();
 
-    await user.type(screen.getByLabelText(/Անուն/), 'x');
-    await user.click(
-      screen.getByRole('button', { name: 'Պահպանել փոփոխությունները' }),
-    );
+    await user.type(screen.getByLabelText(/^Անուն/), 'x');
+    await user.click(screen.getByRole('button', SAVE));
 
     expect(
       await screen.findByText('Ձեր անձնական տվյալները թարմացվել են։'),
     ).toBeInTheDocument();
-    expect(mutateAsync).toHaveBeenCalledTimes(1);
+    expect(updateProfile).toHaveBeenCalledWith(
+      CUSTOMER.id,
+      expect.objectContaining({ firstName: 'Anax', phone: CUSTOMER.phone }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', SAVE)).toBeDisabled(),
+    );
   });
 
-  test('a failed save shows an error toast', async () => {
-    const mutateAsync = vi.fn().mockRejectedValue(new Error('network'));
-    useUpdateProfileMutation.mockReturnValue({ mutateAsync, isPending: false });
-    useUploadAvatarMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-    });
+  test('a failed save is told, and the change stays in the form', async () => {
+    updateProfile.mockRejectedValue(new Error('network'));
     const user = userEvent.setup();
     renderPage();
 
-    await user.type(screen.getByLabelText(/Անուն/), 'x');
-    await user.click(
-      screen.getByRole('button', { name: 'Պահպանել փոփոխությունները' }),
-    );
+    await user.type(screen.getByLabelText(/^Անուն/), 'x');
+    await user.click(screen.getByRole('button', SAVE));
 
     expect(
       await screen.findByText(
         'Չհաջողվեց պահպանել փոփոխությունները։ Խնդրում ենք կրկին փորձել։',
       ),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Անուն/)).toHaveValue('Anax');
+    expect(screen.getByRole('button', SAVE)).toBeEnabled();
   });
 
-  test('uploading an avatar shows a success toast', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({});
-    useUploadAvatarMutation.mockReturnValue({ mutateAsync, isPending: false });
-    useUpdateProfileMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-    });
+  test('an emptied phone number is taken away', async () => {
     const user = userEvent.setup();
     renderPage();
+    await user.clear(screen.getByLabelText('Հեռախոս'));
+    await user.click(screen.getByRole('button', SAVE));
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        CUSTOMER.id,
+        expect.objectContaining({ phone: null }),
+      ),
+    );
+  });
 
-    const input = document.querySelector('input[type="file"]');
+  test('a phone number too short is refused before it is sent', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const phone = screen.getByLabelText('Հեռախոս');
+    await user.clear(phone);
+    await user.type(phone, '12');
+    await user.click(screen.getByRole('button', SAVE));
+    expect(
+      await screen.findByText('Մուտքագրեք 3-ից 30 նիշ կամ թողեք դատարկ։'),
+    ).toBeInTheDocument();
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  test('shows the email address and that it is confirmed, without a field for it', () => {
+    renderPage();
+    expect(screen.getByText(CUSTOMER.email)).toBeInTheDocument();
+    expect(screen.getByText('Հաստատված')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(CUSTOMER.email)).not.toBeInTheDocument();
+  });
+
+  test('uploading a photo is confirmed', async () => {
+    const user = userEvent.setup();
+    renderPage();
     const file = new File(['x'], 'avatar.png', { type: 'image/png' });
-    await user.upload(input, file);
-
+    await user.upload(document.querySelector('input[type="file"]'), file);
     expect(
       await screen.findByText('Ձեր պրոֆիլի նկարը թարմացվել է։'),
     ).toBeInTheDocument();
-    expect(mutateAsync).toHaveBeenCalledWith(file);
+    expect(uploadAvatar).toHaveBeenCalledWith(CUSTOMER.id, file);
   });
 });

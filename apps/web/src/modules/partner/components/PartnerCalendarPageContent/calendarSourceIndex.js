@@ -1,21 +1,16 @@
 /**
- * Sprint D-2 (Partner Calendar source-aware UX) — a pure, framework-free
- * helper turning the FOUR existing raw row shapes the Calendar already
- * fetches (Desavii bookings, active holds, manual blocks, external
- * reservations — the domain's real source vocabulary, see
- * `inventory_ledger.source_type`) into one date-keyed index of normalized
- * events. Month/Week/Day all read from the SAME index rather than each
- * re-deriving its own per-source date matching — never a parallel
- * availability engine, purely a presentation-layer reshaping of data the
- * backend already returns.
+ * What happens on each day of one unit: the four kinds of rows the calendar
+ * reads (Desavii bookings, active holds, manual blocks, reservations made
+ * elsewhere) as one date-keyed index of events, which the month, the week,
+ * the day and the panel of the chosen dates all read.
  *
- * Day-granularity only (`date_from`/`date_to`, inclusive) — matches every
- * one of these four backend row shapes; no hour-level precision is
- * invented here for a date-only unit. A time-sliced unit's Week/Day
- * rendering (`TimeSlotBlock.jsx`) keeps using the per-day breakdown
- * counts directly, untouched by this module.
+ * An event is on the days it takes, by the same rule as the inventory
+ * itself (`resolveConsumedRange`): a hotel night of 24–25 October is on the
+ * 24th only, and the 25th is free. A booking that was declined, cancelled
+ * or has expired takes nothing and is left out.
  */
 
+import { resolveConsumedRange } from '../../../listings/index.js';
 import { addDays } from './calendarDateGrid.js';
 
 export const SOURCE_TYPES = {
@@ -24,6 +19,13 @@ export const SOURCE_TYPES = {
   BLOCK: 'BLOCK',
   EXTERNAL: 'EXTERNAL',
 };
+
+const OCCUPYING_BOOKING_STATUSES = new Set([
+  'PENDING_VENDOR',
+  'CONFIRMED',
+  'COMPLETED',
+  'NO_SHOW',
+]);
 
 /** Inclusive `[from, to]` -> `["2027-07-01", "2027-07-02", ...]`, clamped to `windowFrom`/`windowTo` when given. */
 function datesInRange(from, to, windowFrom, windowTo) {
@@ -45,91 +47,91 @@ function addEvent(index, date, event) {
   }
 }
 
+const fromBooking = (booking) => ({
+  sourceType: SOURCE_TYPES.BOOKING,
+  id: booking.id,
+  dateFrom: booking.date_from,
+  dateTo: booking.date_to,
+  status: booking.status,
+  bookingReference: booking.booking_reference,
+  customerDisplayName: booking.customer_display_name ?? null,
+});
+
+const fromHold = (hold) => ({
+  sourceType: SOURCE_TYPES.HOLD,
+  id: hold.id,
+  dateFrom: hold.date_from,
+  dateTo: hold.date_to,
+  expiresAt: hold.expires_at,
+});
+
+const fromBlock = (block) => ({
+  sourceType: SOURCE_TYPES.BLOCK,
+  id: block.id,
+  dateFrom: block.date_from,
+  dateTo: block.date_to,
+  quantity: block.quantity,
+  reasonCode: block.reason_code,
+  notes: block.notes,
+});
+
+const fromExternal = (reservation) => ({
+  sourceType: SOURCE_TYPES.EXTERNAL,
+  id: reservation.id,
+  dateFrom: reservation.date_from,
+  dateTo: reservation.date_to,
+  quantity: reservation.quantity,
+  sourceCode: reservation.source_code,
+  guestName: reservation.guest_name,
+  externalReference: reservation.external_reference,
+  connectionId: reservation.connection_id,
+});
+
 /**
  * @param {object} raw
- * @param {Array} raw.bookings - `GET /bookings?partnerId&unitId&from&to` summary rows.
- * @param {Array} raw.holds - `GET /availability/units/:id/holds` rows.
- * @param {Array} raw.blocks - `GET /availability/blocks?listingId=` rows, unfiltered by unit/released.
- * @param {Array} raw.externalReservations - `GET /availability/external-reservations?listingId=` rows, unfiltered by unit/cancelled.
- * @param {number} unitId - narrows blocks/externalReservations (listing-wide fetches) to this unit.
+ * @param {Array} [raw.bookings] - `GET /bookings?partnerId&unitId&from&to` summary rows.
+ * @param {Array} [raw.holds] - `GET /availability/units/:id/holds` rows.
+ * @param {Array} [raw.blocks] - `GET /availability/blocks?listingId=` rows, unfiltered by unit/released.
+ * @param {Array} [raw.externalReservations] - `GET /availability/external-reservations?listingId=` rows, unfiltered by unit/cancelled.
+ * @param {{id: number, bookable_unit_type: string}} unit - blocks and outside reservations of the listing's other units are left out.
  * @param {{from?: string, to?: string}} [window] - clamps date iteration to the visible range.
- * @returns {Map<string, Array<object>>} date (ISO) -> array of normalized events, each `{ sourceType, id, dateFrom, dateTo, ...sourceFields }`.
+ * @returns {Map<string, Array<object>>} date (ISO) -> its events, each `{ sourceType, id, dateFrom, dateTo, ...sourceFields }`.
  */
 export function buildDaySourceIndex(
   { bookings = [], holds = [], blocks = [], externalReservations = [] },
-  unitId,
+  unit,
   { from: windowFrom, to: windowTo } = {},
 ) {
+  const isOfUnit = (row) => row.bookable_unit_id === unit.id;
+  const events = [
+    ...bookings
+      .filter(
+        (booking) =>
+          booking.date_from &&
+          booking.date_to &&
+          OCCUPYING_BOOKING_STATUSES.has(booking.status),
+      )
+      .map(fromBooking),
+    ...holds.filter(isOfUnit).map(fromHold),
+    ...blocks
+      .filter((block) => isOfUnit(block) && !block.released_at)
+      .map(fromBlock),
+    ...externalReservations
+      .filter((row) => isOfUnit(row) && !row.cancelled_at)
+      .map(fromExternal),
+  ];
+
   const index = new Map();
-
-  bookings
-    .filter((b) => b.date_from && b.date_to)
-    .forEach((b) => {
-      const event = {
-        sourceType: SOURCE_TYPES.BOOKING,
-        id: b.id,
-        dateFrom: b.date_from,
-        dateTo: b.date_to,
-        status: b.status,
-        bookingReference: b.booking_reference,
-        customerDisplayName: b.customer_display_name ?? null,
-      };
-      datesInRange(b.date_from, b.date_to, windowFrom, windowTo).forEach(
-        (date) => addEvent(index, date, event),
-      );
-    });
-
-  holds
-    .filter((h) => h.bookable_unit_id === unitId)
-    .forEach((h) => {
-      const event = {
-        sourceType: SOURCE_TYPES.HOLD,
-        id: h.id,
-        dateFrom: h.date_from,
-        dateTo: h.date_to,
-        expiresAt: h.expires_at,
-      };
-      datesInRange(h.date_from, h.date_to, windowFrom, windowTo).forEach(
-        (date) => addEvent(index, date, event),
-      );
-    });
-
-  blocks
-    .filter((bl) => bl.bookable_unit_id === unitId && !bl.released_at)
-    .forEach((bl) => {
-      const event = {
-        sourceType: SOURCE_TYPES.BLOCK,
-        id: bl.id,
-        dateFrom: bl.date_from,
-        dateTo: bl.date_to,
-        quantity: bl.quantity,
-        reasonCode: bl.reason_code,
-        notes: bl.notes,
-      };
-      datesInRange(bl.date_from, bl.date_to, windowFrom, windowTo).forEach(
-        (date) => addEvent(index, date, event),
-      );
-    });
-
-  externalReservations
-    .filter((ext) => ext.bookable_unit_id === unitId && !ext.cancelled_at)
-    .forEach((ext) => {
-      const event = {
-        sourceType: SOURCE_TYPES.EXTERNAL,
-        id: ext.id,
-        dateFrom: ext.date_from,
-        dateTo: ext.date_to,
-        quantity: ext.quantity,
-        sourceCode: ext.source_code,
-        guestName: ext.guest_name,
-        externalReference: ext.external_reference,
-        connectionId: ext.connection_id,
-      };
-      datesInRange(ext.date_from, ext.date_to, windowFrom, windowTo).forEach(
-        (date) => addEvent(index, date, event),
-      );
-    });
-
+  events.forEach((event) => {
+    const taken = resolveConsumedRange(
+      unit.bookable_unit_type,
+      event.dateFrom,
+      event.dateTo,
+    );
+    datesInRange(taken.dateFrom, taken.dateTo, windowFrom, windowTo).forEach(
+      (date) => addEvent(index, date, event),
+    );
+  });
   return index;
 }
 
@@ -137,4 +139,13 @@ export function getDaySources(index, date) {
   return index.get(date) ?? [];
 }
 
-export default { SOURCE_TYPES, buildDaySourceIndex, getDaySources };
+/** The events of a period, each once however many days it takes. */
+export function getPeriodSources(index, from, to) {
+  const events = new Map();
+  datesInRange(from, to).forEach((date) =>
+    getDaySources(index, date).forEach((event) =>
+      events.set(`${event.sourceType}-${event.id}`, event),
+    ),
+  );
+  return [...events.values()];
+}

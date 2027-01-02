@@ -7,7 +7,7 @@
  * only when there is something to choose between (two or more workspaces),
  * so a single-workspace account sees the menu exactly as before.
  *
- * Choosing Customer Account or Partner Dashboard still records the choice
+ * Choosing the Customer, Partner or Employee one still records the choice
  * (`setLastWorkspace`), which "My Account" keeps honouring. Switching never
  * touches the session: the same identity stays signed in, and every
  * workspace's own guard and the API still authorize each page and request.
@@ -27,7 +27,9 @@ import styles from './UserMenu.module.scss';
 const WORKSPACE_LABEL_KEYS = Object.freeze({
   customer: 'nav.customerAccount',
   partner: 'nav.partnerDashboard',
+  employee: 'nav.employeeDashboard',
   manager: 'nav.managerDashboard',
+  moderator: 'nav.moderatorDashboard',
   admin: 'nav.adminDashboard',
   marketing: 'nav.marketingDashboard',
 });

@@ -24,196 +24,15 @@
  * left them (RHF's `reset()` is only ever called on success).
  */
 
-import { useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Mail, Clock, MessageCircle } from 'lucide-react';
-import { Input, Select, Textarea } from '@desavii/ui/components/form-controls';
-import { Button } from '@desavii/ui/components/primitives';
-import { Alert } from '@desavii/ui/components/feedback-overlays';
-import { Stack } from '@desavii/ui/components/layout';
 import EditorialPageHero from '../../../../components/EditorialPageHero/EditorialPageHero.jsx';
 import useSeo from '../../../../seo/useSeo.js';
 import { buildBreadcrumbListSchema } from '../../../../seo/structuredData.js';
 import { useCmsPageQuery } from '../../queries/useCmsPageQuery.js';
-import { useSubmitContactInquiryMutation } from '../../../contact/index.js';
+import { ContactInquiryForm, SUPPORT_EMAIL } from '../../../contact/index.js';
 import styles from './ContactPageContent.module.scss';
-
-const MESSAGE_MAX_LENGTH = 5000;
-const INQUIRY_TYPE_CODES = [
-  'GENERAL',
-  'BOOKING_SUPPORT',
-  'PARTNER_BUSINESS',
-  'TECHNICAL',
-];
-
-function ContactForm() {
-  const { t } = useTranslation();
-  const [sentToEmail, setSentToEmail] = useState(null);
-  const { mutateAsync, isPending, isError } = useSubmitContactInquiryMutation();
-
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm({
-    defaultValues: {
-      inquiryType: 'GENERAL',
-      name: '',
-      email: '',
-      subject: '',
-      message: '',
-    },
-  });
-
-  const inquiryTypeOptions = INQUIRY_TYPE_CODES.map((code) => ({
-    value: code,
-    label: t(`contact.inquiryTypes.${code}`),
-  }));
-
-  async function onSubmit(values) {
-    try {
-      await mutateAsync(values);
-      setSentToEmail(values.email);
-      reset();
-    } catch {
-      // Surfaced below via the mutation's `isError` state; the typed
-      // values are deliberately left in place (spec §28).
-    }
-  }
-
-  if (sentToEmail) {
-    return (
-      <Stack gap="3">
-        <Alert variant="success" title={t('cms.contact.form.successTitle')}>
-          {t('cms.contact.form.successBody', { email: sentToEmail })}
-        </Alert>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => setSentToEmail(null)}
-        >
-          {t('cms.contact.form.sendAnotherAction')}
-        </Button>
-      </Stack>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      <Stack gap="4">
-        {isError && (
-          <Alert variant="danger" title={t('cms.contact.form.errorTitle')}>
-            {t('cms.contact.form.errorBody')}
-          </Alert>
-        )}
-
-        <Controller
-          name="name"
-          control={control}
-          rules={{ required: t('cms.contact.form.validation.nameRequired') }}
-          render={({ field }) => (
-            <Input
-              label={t('cms.contact.form.nameLabel')}
-              required
-              error={errors.name?.message}
-              // eslint-disable-next-line react/jsx-props-no-spreading
-              {...field}
-            />
-          )}
-        />
-
-        <Controller
-          name="email"
-          control={control}
-          rules={{
-            required: t('cms.contact.form.validation.emailRequired'),
-            pattern: {
-              value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-              message: t('cms.contact.form.validation.emailInvalid'),
-            },
-          }}
-          render={({ field }) => (
-            <Input
-              type="email"
-              label={t('cms.contact.form.emailLabel')}
-              required
-              error={errors.email?.message}
-              // eslint-disable-next-line react/jsx-props-no-spreading
-              {...field}
-            />
-          )}
-        />
-
-        <Controller
-          name="inquiryType"
-          control={control}
-          render={({ field }) => (
-            <Select
-              label={t('cms.contact.form.inquiryTypeLabel')}
-              options={inquiryTypeOptions}
-              value={field.value}
-              onChange={field.onChange}
-            />
-          )}
-        />
-
-        <Controller
-          name="subject"
-          control={control}
-          rules={{
-            required: t('cms.contact.form.validation.subjectRequired'),
-          }}
-          render={({ field }) => (
-            <Input
-              label={t('cms.contact.form.subjectLabel')}
-              required
-              error={errors.subject?.message}
-              // eslint-disable-next-line react/jsx-props-no-spreading
-              {...field}
-            />
-          )}
-        />
-
-        <Controller
-          name="message"
-          control={control}
-          rules={{
-            required: t('cms.contact.form.validation.messageRequired'),
-            maxLength: {
-              value: MESSAGE_MAX_LENGTH,
-              message: t('cms.contact.form.validation.messageTooLong', {
-                max: MESSAGE_MAX_LENGTH,
-              }),
-            },
-          }}
-          render={({ field }) => (
-            <Textarea
-              label={t('cms.contact.form.messageLabel')}
-              required
-              rows={6}
-              error={errors.message?.message}
-              // eslint-disable-next-line react/jsx-props-no-spreading
-              {...field}
-            />
-          )}
-        />
-
-        <Button type="submit" variant="primary" loading={isPending}>
-          {isPending
-            ? t('cms.contact.form.submitting')
-            : t('cms.contact.form.submitAction')}
-        </Button>
-
-        <p className={styles.responseNote}>
-          {t('cms.contact.form.responseNote')}
-        </p>
-      </Stack>
-    </form>
-  );
-}
 
 export default function ContactPageContent() {
   const { t, i18n } = useTranslation();
@@ -246,12 +65,12 @@ export default function ContactPageContent() {
         lead={lead}
       />
       <div className={styles.methods}>
-        <a href="mailto:support@desavii.com" className={styles.emailCard}>
+        <a href={`mailto:${SUPPORT_EMAIL}`} className={styles.emailCard}>
           <span className={styles.methodIcon} aria-hidden="true">
             <Mail size={22} />
           </span>
           <span className={styles.methodBody}>
-            <span className={styles.methodLabel}>support@desavii.com</span>
+            <span className={styles.methodLabel}>{SUPPORT_EMAIL}</span>
           </span>
         </a>
         <div className={styles.hoursCard}>
@@ -268,7 +87,7 @@ export default function ContactPageContent() {
         <p className={styles.formDescription}>
           {t('cms.contact.formDescription')}
         </p>
-        <ContactForm />
+        <ContactInquiryForm />
       </section>
     </div>
   );

@@ -35,6 +35,9 @@ export function toAdvertisementResponse(ad) {
     updated_at: ad.updatedAt,
     created_by: ad.createdBy,
     updated_by: ad.updatedBy,
+    // Only the Admin list resolves the names.
+    listing_title: ad.listingTitle,
+    partner_display_name: ad.partnerDisplayName,
   };
 }
 

@@ -1,0 +1,16 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+.link {
+  color: tokens.color(accent);
+  font-weight: 600;
+  text-decoration: none;
+  // Not `anywhere`: that lets a table squeeze a name to one letter a line.
+  overflow-wrap: break-word;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  @include focus.focus-ring;
+}

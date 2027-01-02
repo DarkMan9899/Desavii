@@ -36,6 +36,10 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+// Marks the control a dialog opens on when that is not its first one, e.g.
+// the field of a search dialog rather than its Close button.
+const INITIAL_FOCUS_SELECTOR = '[data-initial-focus]';
+
 /**
  * Whether the browser's own Tab order stops on `element` — the trap must
  * wrap from the real last stop, or focus escapes behind the dialog:
@@ -80,7 +84,8 @@ export default function useFocusTrap({
         (element) => isTabbable(element, container),
       );
     const [firstFocusable] = getFocusable();
-    (firstFocusable || container).focus();
+    const initialFocus = container.querySelector(INITIAL_FOCUS_SELECTOR);
+    (initialFocus || firstFocusable || container).focus();
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {

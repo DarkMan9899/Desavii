@@ -1,0 +1,102 @@
+// The account's bottom bar — tokens only, consumed from @desavii/ui.
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+$mark-size: 8px;
+$bar-max-width: 560px;
+// Below this, five names no longer fit side by side in Armenian.
+$names-min-width: 360px;
+
+.bar {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: tokens.$z-sticky-header;
+  container-type: inline-size;
+  border-block-start: 1px solid tokens.color(border);
+  background-color: tokens.color(surface);
+  padding-block-end: env(safe-area-inset-bottom);
+}
+
+.tabs {
+  display: flex;
+  justify-content: space-between;
+  max-width: $bar-max-width;
+  height: var(--account-tab-bar-height);
+  margin: 0 auto;
+  padding: 0 tokens.$space-1;
+  list-style: none;
+}
+
+.item {
+  flex: 1 1 auto;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: tokens.$button-height-md;
+  height: 100%;
+  padding: 0 2px;
+  border: none;
+  border-radius: tokens.$radius-sm;
+  background: none;
+  color: tokens.color(text-muted);
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  svg {
+    display: block;
+    width: tokens.$icon-size-md;
+    height: tokens.$icon-size-md;
+  }
+}
+
+.tab[aria-current='page'],
+.tabActive {
+  color: tokens.color(accent);
+
+  .label {
+    font-weight: 700;
+  }
+}
+
+.iconBox {
+  position: relative;
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  width: $mark-size;
+  height: $mark-size;
+  border: 1px solid tokens.color(surface);
+  border-radius: 50%;
+  background-color: tokens.color(danger);
+}
+
+.label {
+  font-size: tokens.$font-size-micro;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: tokens.$line-height-micro;
+  white-space: nowrap;
+}
+
+// The names of the others stay for assistive technology.
+@container (max-width: #{$names-min-width - 1px}) {
+  .tab:not([aria-current='page'], .tabActive) .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

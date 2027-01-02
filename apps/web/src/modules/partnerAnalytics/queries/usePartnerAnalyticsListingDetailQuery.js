@@ -6,6 +6,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { getPartnerAnalyticsListingDetail } from '../api/partnerAnalytics.js';
 import partnerAnalyticsKeys from '../constants/queryKeys.js';
 
@@ -14,11 +15,13 @@ export function usePartnerAnalyticsListingDetailQuery({
   listingId,
   rangeDays,
 }) {
+  const { i18n } = useTranslation();
   return useQuery({
     queryKey: partnerAnalyticsKeys.listingDetail(
       partnerId,
       listingId,
       rangeDays,
+      i18n.language,
     ),
     queryFn: async () => {
       const { data } = await getPartnerAnalyticsListingDetail({

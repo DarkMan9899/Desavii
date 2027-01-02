@@ -1,9 +1,0 @@
-// PartnerListingsList — tokens only, consumed from @desavii/ui.
-
-@use 'tokens' as tokens;
-
-.loadMore {
-  display: flex;
-  justify-content: center;
-  margin-block-start: tokens.$space-4;
-}

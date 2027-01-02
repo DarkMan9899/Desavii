@@ -55,6 +55,7 @@ import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.j
 import { findCurrencyByCode } from '../../../infrastructure/database/repositories/currencyRepository.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { Money } from '../../../core/domain/money.js';
+import { resolveAnswerDeadline } from '../../../core/domain/bookingAnswerDeadline.js';
 import { isAcceptedQuoteCurrent } from '../../../core/domain/bookingQuote.js';
 import {
   pricePreorder,
@@ -178,6 +179,8 @@ export class BookingService {
 
   #eventBus;
 
+  #answerWithinHours;
+
   #paymentService;
 
   #exchangeRateService;
@@ -205,6 +208,8 @@ export class BookingService {
     permissionResolver,
     auditLogger,
     eventBus = createNoOpEventBus(),
+    // How long a request waits for the company before it expires.
+    answerWithinHours,
   }) {
     this.#listingCatalogService = listingCatalogService;
     this.#bookingRepository = bookingRepository;
@@ -216,6 +221,7 @@ export class BookingService {
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
     this.#eventBus = eventBus;
+    this.#answerWithinHours = answerWithinHours;
   }
 
   /**
@@ -1089,7 +1095,7 @@ export class BookingService {
   }
 
   /** 404-masked: visible to the booking's own customer, the listing's partner owner/staff, or `booking.view_all`. */
-  async getBooking(principal, id) {
+  async getBooking(principal, id, { languageCode = null } = {}) {
     const booking = await this.#bookingRepository.findById(id);
     if (!booking) throw new NotFoundError('Booking not found.');
     if (!principal) throw new NotFoundError('Booking not found.');
@@ -1104,7 +1110,29 @@ export class BookingService {
       );
       if (!allowed) throw new NotFoundError('Booking not found.');
     }
-    return this.#hydrate(booking);
+    const [hydrated, names, listing, isStaff] = await Promise.all([
+      this.#hydrate(booking),
+      this.#bookingRepository.findRecordNames(id, { languageCode }),
+      this.#bookingRepository.findListingPreview(id),
+      isCustomer
+        ? this.#permissionResolver.hasPermission(
+            principal.roles,
+            VIEW_ALL_PERMISSION,
+          )
+        : true,
+    ]);
+    const { customerFirstName, customerLastName, ...placeNames } = names;
+    return {
+      ...hydrated,
+      ...placeNames,
+      // Who booked is news to the company and the staff, not to the customer.
+      ...(isStaff && { customerFirstName, customerLastName }),
+      ...listing,
+      answerBy:
+        booking.statusCode === 'PENDING_VENDOR'
+          ? resolveAnswerDeadline(booking.requestedAt, this.#answerWithinHours)
+          : null,
+    };
   }
 
   /**
@@ -1129,7 +1157,15 @@ export class BookingService {
       );
       if (!allowed) throw new NotFoundError('Booking not found.');
     }
-    return this.#bookingRepository.findStatusHistoryForBooking(id);
+    const history =
+      await this.#bookingRepository.findStatusHistoryForBooking(id);
+    if (!isCustomer) return history;
+    // Which member of the company answered is the company's own matter.
+    return history.map((entry) => ({
+      ...entry,
+      changed_by:
+        entry.changed_by === principal.userId ? entry.changed_by : null,
+    }));
   }
 
   /**
@@ -1150,6 +1186,12 @@ export class BookingService {
       unitId,
       from,
       to,
+      keyword,
+      createdFrom,
+      createdTo,
+      listingId,
+      group,
+      languageCode,
     } = filters;
 
     if (partnerId !== undefined) {
@@ -1159,7 +1201,7 @@ export class BookingService {
         PARTNER_CAPABILITIES.VIEW_BOOKINGS,
         VIEW_ALL_PERMISSION,
       );
-      // Sprint D-2: `unitId`/`from`/`to` only ever narrow WITHIN this
+      // Sprint D-2: every other filter only ever narrows WITHIN this
       // already-ownership-checked partner's own bookings (the repository
       // still ANDs `b.partner_id = ?`) — never a way to discover another
       // partner's bookings by guessing a unit id.
@@ -1169,9 +1211,14 @@ export class BookingService {
           statusCode: status,
           refundStatus,
           includeNames: true,
+          languageCode,
           unitId,
           dateFrom: from,
           dateTo: to,
+          listingId,
+          keyword,
+          createdFrom,
+          createdTo,
         },
         paginationOpts,
       );
@@ -1192,6 +1239,7 @@ export class BookingService {
           statusCode: status,
           refundStatus,
           includeNames: true,
+          languageCode,
         },
         paginationOpts,
       );
@@ -1203,12 +1251,21 @@ export class BookingService {
       );
       if (!isAdmin) throw new AuthorizationError();
       return this.#bookingRepository.list(
-        { statusCode: status, refundStatus, includeNames: true },
+        {
+          statusCode: status,
+          refundStatus,
+          keyword,
+          createdFrom,
+          createdTo,
+          includeNames: true,
+          languageCode,
+        },
         paginationOpts,
       );
     }
-    return this.#bookingRepository.list(
-      { customerUserId: principal.userId, statusCode: status, refundStatus },
+    return this.#bookingRepository.listForCustomer(
+      principal.userId,
+      { group, statusCode: status, refundStatus, languageCode },
       paginationOpts,
     );
   }
@@ -1321,6 +1378,7 @@ export class BookingService {
         resourceId: booking.id,
         payload: {
           bookingReference: booking.bookingReference,
+          listingId: booking.listingId,
           partnerId: booking.partnerId,
           customerUserId: booking.customerUserId,
           ...details,

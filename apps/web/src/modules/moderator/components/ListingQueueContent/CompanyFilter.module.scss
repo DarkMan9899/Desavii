@@ -1,0 +1,10 @@
+@use 'tokens' as tokens;
+
+// In line with the fields beside it, whose labels stand above them.
+.filter {
+  display: flex;
+  align-items: end;
+  gap: tokens.$space-1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

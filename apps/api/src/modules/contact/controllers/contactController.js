@@ -33,15 +33,15 @@ export function createContactController(contactService) {
 
     async list(req, res, next) {
       try {
-        const { limit, status } = req.validated.query;
-        const rows = await contactService.listInquiries(req.principal, {
-          limit,
-          statusCode: status,
-        });
+        const { status, sort, cursor, limit } = req.validated.query;
+        const { rows, meta } = await contactService.listInquiries(
+          req.principal,
+          { statusCode: status, sort, cursor, limit },
+        );
         res.status(200).json({
           success: true,
           data: rows.map(toContactInquiryResponse),
-          meta: null,
+          meta,
           error: null,
         });
       } catch (err) {

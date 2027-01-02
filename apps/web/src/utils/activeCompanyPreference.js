@@ -1,7 +1,7 @@
 /**
  * "Active company" persistence (Phase 1.5, multi-company context): which
- * of a user's authorized companies the Partner or Manager Workspace last
- * acted for, so a refresh, a new tab or a direct link reopens that company
+ * of a user's authorized companies the Partner, Employee or Manager
+ * Workspace last acted for, so a refresh, a new tab or a direct link reopens that company
  * instead of always the first one. Same shape as `workspacePreference.js`
  * and `currencyPreference.js`: a plain, try/catch-guarded `localStorage`
  * helper with a versioned key, not a Context.
@@ -14,7 +14,7 @@
  */
 
 const STORAGE_PREFIX = 'desavii:activeCompany:v1';
-const WORKSPACES = ['partner', 'manager'];
+const WORKSPACES = ['partner', 'employee', 'manager'];
 
 function storageKey(workspace, userId) {
   if (!WORKSPACES.includes(workspace) || userId == null) return null;

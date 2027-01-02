@@ -80,6 +80,8 @@ describe('AdminSystemHealthPageContent (apps/web/src/modules/admin)', () => {
         environment: 'test',
         version: '0.1.0',
       },
+      dataUpdatedAt: Date.parse('2026-09-01T08:00:00Z'),
+      isFetching: false,
       isPending: false,
       isError: false,
       refetch: vi.fn(),
@@ -90,6 +92,9 @@ describe('AdminSystemHealthPageContent (apps/web/src/modules/admin)', () => {
     expect(
       within(databaseLabel.parentElement).getByText('Աշխատում է'),
     ).toBeInTheDocument();
+
+    expect(databaseLabel.parentElement).toHaveTextContent('4 մվ');
+    expect(screen.getByText(/^Ստուգվել է՝/)).toBeInTheDocument();
 
     const cacheLabel = screen.getByText('Քեշ');
     expect(

@@ -1,11 +1,11 @@
 // Divider — thin rule separator. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 
 .divider {
   border: none;
-  background-color: colors.$color-gray-200;
+  background-color: theme.color(surface-strong);
   margin: 0;
   flex-shrink: 0;
 }

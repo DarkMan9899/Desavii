@@ -224,6 +224,14 @@ async function chooseOption(scope, page, label, option) {
 }
 
 /** Opens checkout for an API-created hold exactly as the widget hands it over. */
+/** What the booking's page says of the booked room: a term and its value. */
+const factOf = (page, term) =>
+  page
+    .getByRole('main')
+    .locator('dl > div')
+    .filter({ has: page.getByText(term, { exact: true }) })
+    .locator('dd');
+
 async function openCheckout(page, state) {
   await page.goto('/en');
   await page.evaluate((usr) => {
@@ -381,8 +389,8 @@ test.describe('Step L6.3B — optional hourly hotel room booking', () => {
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+$/, {
       timeout: 15_000,
     });
-    await expect(page.getByText('Nights: 2')).toBeVisible();
-    await expect(page.getByText(/Booking type:/)).toHaveCount(0);
+    await expect(factOf(page, 'Nights')).toHaveText('2');
+    await expect(factOf(page, 'Booking type')).toHaveCount(0);
 
     const booking = (
       await apiCall(
@@ -455,13 +463,13 @@ test.describe('Step L6.3B — optional hourly hotel room booking', () => {
       timeout: 15_000,
     });
     hourlyBookingId = page.url().split('/').pop();
-    await expect(page.getByText('Booking type: Hourly stay')).toBeVisible();
-    await expect(page.getByText('Start: 14:00')).toBeVisible();
-    await expect(page.getByText('End: 17:00')).toBeVisible();
-    await expect(page.getByText('Duration: 3 hours')).toBeVisible();
-    await expect(page.getByText('Rooms: 2')).toBeVisible();
-    await expect(page.getByText('Guests: 3')).toBeVisible();
-    await expect(page.getByText(/Nights:/)).toHaveCount(0);
+    await expect(factOf(page, 'Booking type')).toHaveText('Hourly stay');
+    await expect(factOf(page, 'Start')).toHaveText('14:00');
+    await expect(factOf(page, 'End')).toHaveText('17:00');
+    await expect(factOf(page, 'Duration')).toHaveText('3 hours');
+    await expect(factOf(page, 'Rooms')).toHaveText('2');
+    await expect(factOf(page, 'Guests')).toHaveText('3');
+    await expect(factOf(page, 'Nights')).toHaveCount(0);
 
     const booking = (
       await apiCall('get', `bookings/${hourlyBookingId}`, customerToken)
@@ -479,13 +487,13 @@ test.describe('Step L6.3B — optional hourly hotel room booking', () => {
     await page.evaluate(() => window.localStorage.clear());
     await login(page, VENDOR, /\/en\/partner$/);
     await page.goto(`/en/partner/bookings/${hourlyBookingId}`);
-    await expect(page.getByText('Booking type: Hourly stay')).toBeVisible({
+    await expect(factOf(page, 'Booking type')).toHaveText('Hourly stay', {
       timeout: 15_000,
     });
-    await expect(page.getByText('Start: 14:00')).toBeVisible();
-    await expect(page.getByText('End: 17:00')).toBeVisible();
-    await expect(page.getByText('Rooms: 2')).toBeVisible();
-    await expect(page.getByText('Guests: 3')).toBeVisible();
+    await expect(factOf(page, 'Start')).toHaveText('14:00');
+    await expect(factOf(page, 'End')).toHaveText('17:00');
+    await expect(factOf(page, 'Rooms')).toHaveText('2');
+    await expect(factOf(page, 'Guests')).toHaveText('3');
   });
 
   test('C: an hourly-rate change during checkout is re-quoted and booked only after acceptance', async ({
@@ -705,9 +713,9 @@ test.describe('Step L6.3B — optional hourly hotel room booking', () => {
     await expect(page.getByText('Hourly booking available')).toHaveCount(0);
 
     await page.goto(`/en/account/bookings/${hourlyBookingId}`);
-    await expect(page.getByText('Booking type: Hourly stay')).toBeVisible({
+    await expect(factOf(page, 'Booking type')).toHaveText('Hourly stay', {
       timeout: 15_000,
     });
-    await expect(page.getByText('Start: 14:00')).toBeVisible();
+    await expect(factOf(page, 'Start')).toHaveText('14:00');
   });
 });

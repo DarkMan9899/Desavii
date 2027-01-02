@@ -158,7 +158,7 @@ export class RestaurantMenuService {
    * Partner editor reads `getMenusForManagement` instead.
    */
   async getMenusForListing(principal, listingId, localeCode) {
-    await this.#listingService.getListing(principal, listingId);
+    await this.#listingService.getListingForContentRead(principal, listingId);
     const { localeId } = await resolveLocaleIds(localeCode);
     return this.#restaurantMenuRepository.listMenuTreeForListing(
       listingId,

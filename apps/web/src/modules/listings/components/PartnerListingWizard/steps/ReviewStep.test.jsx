@@ -487,6 +487,20 @@ describe('ReviewStep (PartnerListingWizard)', () => {
     });
   });
 
+  test('names the listing in the language of the page', () => {
+    renderReviewStep({
+      listing: {
+        ...LISTING,
+        translations: [
+          { language_code: 'en', title: 'Boutique Yerevan Hotel' },
+          { language_code: 'hy', title: 'Բուտիկ հյուրանոց' },
+        ],
+      },
+    });
+    expect(screen.getByText('Բուտիկ հյուրանոց')).toBeInTheDocument();
+    expect(screen.queryByText('Boutique Yerevan Hotel')).toBeNull();
+  });
+
   // 2026 Partner Workspace redesign (Sprint 3 closeout).
   describe('translation completeness', () => {
     test('shows a per-locale status distinct from the required-to-publish widget, using real authored data', () => {

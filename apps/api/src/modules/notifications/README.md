@@ -30,8 +30,9 @@ every user-facing label (Phase 4.2).
   `notification_preferences` (migration 0021)
 - `dto/` — request/response shapes (Ch. 9)
 - `validators/` — Layer 2 structural validation (Ch. 10)
-- `events/` — `notificationListener.js`, this module's `DomainEventBus`
-  subscriber registration — the only place this module reacts to events
+- `events/` — `notificationListener.js` and, for what platform Managers are
+  told, `managerBookingListener.js`: this module's `DomainEventBus`
+  subscriber registrations — the only place this module reacts to events
   published elsewhere
 - `channels/` — delivery-channel adapters (`emailChannelAdapter.js` port +
   `consoleEmailProvider.js` default implementation, swappable for a real
@@ -67,6 +68,26 @@ its dates and publishes `booking.expired`: a notice and an email to the
 customer that the booking was **not confirmed**, with the same details but no
 price or extras, as nothing is owed. The sweep locks each booking first, so
 several API processes expire it, free it and tell the customer only once.
+
+## What platform Managers are told (TD-170)
+
+`events/managerBookingListener.js` tells the Managers assigned to a company
+about a new booking request, a confirmation, a rejection, a cancellation and a
+request that expired, by the same notices, emails and `BOOKING` preferences as everybody
+else. Their payload has `audience: 'manager'`, the company's id and name, the
+booking number and the listing, and nothing about the guest. It selects the
+texts of `channels/managerBookingEmailTemplates.js` and links to
+`/manager/bookings/:id`, where the website selects the booking's company.
+
+- **Who:** `getActiveManagersOfCompany` of the `managers` module, read when the
+  event happens: a live assignment, the `MANAGER` role, an account that is not
+  blocked. It is read again before an email leaves, so someone removed
+  meanwhile does not get it (`OBSOLETE`), and neither does anyone get "awaiting
+  confirmation" about a request that has been answered.
+- **Once per person:** not about their own action, and not when they are told
+  of the same event as the guest or as the company's owner. The unique key on
+  event and recipient stands behind that rule.
+- The owner and the guest are told exactly as without Managers.
 
 ## Emails are not lost (TD-096)
 

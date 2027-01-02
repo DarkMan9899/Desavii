@@ -61,6 +61,46 @@ export function buildPageMeta(rows, limit, getCursorValue) {
   };
 }
 
+/** How an id-ordered list may be sorted: ids grow with creation time. */
+export const SORT_ORDERS = Object.freeze(['newest', 'oldest']);
+
+/**
+ * The `ORDER BY` of an id-ordered list and, past its first page, the
+ * condition that continues after the cursor's row — always in the same
+ * direction, so the two can never disagree.
+ *
+ * @param {string} column - a trusted column reference, e.g. `u.id`
+ * @param {{cursor?: string|null, sort?: string}} [options]
+ * @returns {{orderBy: string, condition: string|null, params: any[]}}
+ */
+export function idKeyset(column, { cursor = null, sort = 'newest' } = {}) {
+  const isOldestFirst = sort === 'oldest';
+  const decoded = decodeCursor(cursor);
+  return {
+    orderBy: `${column} ${isOldestFirst ? 'ASC' : 'DESC'}`,
+    condition: decoded?.id ? `${column} ${isOldestFirst ? '>' : '<'} ?` : null,
+    params: decoded?.id ? [decoded.id] : [],
+  };
+}
+
+/**
+ * The same for a list ordered by a day, the earliest first; rows of one
+ * day are told apart by their id.
+ *
+ * @param {string} dateColumn - a trusted `DATE` reference, never `NULL`
+ * @param {string} idColumn - a trusted reference
+ * @param {{cursor?: string|null}} [options] - a cursor of `{ date, id }`
+ */
+export function dateKeyset(dateColumn, idColumn, { cursor = null } = {}) {
+  const decoded = decodeCursor(cursor);
+  const continues = Boolean(decoded?.id && decoded?.date);
+  return {
+    orderBy: `${dateColumn} ASC, ${idColumn} ASC`,
+    condition: continues ? `(${dateColumn}, ${idColumn}) > (?, ?)` : null,
+    params: continues ? [decoded.date, decoded.id] : [],
+  };
+}
+
 export const PAGINATION_DEFAULTS = Object.freeze({
   DEFAULT_LIMIT,
   MAX_LIMIT,

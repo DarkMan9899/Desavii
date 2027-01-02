@@ -20,6 +20,7 @@ export { default as AdminBookingDetailContent } from './components/AdminBookingD
 export { default as AdminMarketplaceConfigPageContent } from './components/AdminMarketplaceConfigPageContent/AdminMarketplaceConfigPageContent.jsx';
 export { default as AdminCmsPageContent } from './components/AdminCmsPageContent/AdminCmsPageContent.jsx';
 export { default as AdminCmsDetailContent } from './components/AdminCmsDetailContent/AdminCmsDetailContent.jsx';
+export { default as AdminBlogPageContent } from './components/AdminBlogPageContent/AdminBlogPageContent.jsx';
 export { default as AdminAuditLogsPageContent } from './components/AdminAuditLogsPageContent/AdminAuditLogsPageContent.jsx';
 export { default as AdminInventoryPageContent } from './components/AdminInventoryPageContent/AdminInventoryPageContent.jsx';
 export { default as AdminSystemHealthPageContent } from './components/AdminSystemHealthPageContent/AdminSystemHealthPageContent.jsx';
@@ -35,3 +36,30 @@ export { default as AdminContactInquiriesPageContent } from './components/AdminC
 export { default as AdminPaymentDetailContent } from './components/AdminPaymentDetailContent/AdminPaymentDetailContent.jsx';
 export { default as AdminReviewModerationPageContent } from './components/AdminReviewModerationPageContent/AdminReviewModerationPageContent.jsx';
 export { default as AdminReviewDetailContent } from './components/AdminReviewDetailContent/AdminReviewDetailContent.jsx';
+
+// What the Moderator Workspace (`modules/moderator`) shares with this one:
+// the same records, decisions and parts of a record's page. Links and the
+// way back follow the workspace on screen (`useStaffWorkspace`).
+export { default as StaffPage } from './components/shared/AdminPage.jsx';
+export { default as StaffRecordFallback } from './components/shared/AdminRecordFallback.jsx';
+export { default as RecordLink } from './components/shared/RecordLink.jsx';
+export { default as RecordPickerDialog } from './components/shared/RecordPickerDialog.jsx';
+export { default as StatusChange } from './components/shared/StatusChange.jsx';
+export { default as GuestSections } from './components/shared/GuestSections.jsx';
+export { default as ListingContentPanels } from './components/AdminListingDetailContent/ListingContentPanels.jsx';
+export { default as ListingStatePanel } from './components/AdminListingDetailContent/ListingStatePanel.jsx';
+export { default as ModerationHistoryPanel } from './components/AdminListingDetailContent/ModerationHistoryPanel.jsx';
+export { default as PartnerReviewPanel } from './components/AdminPartnerDetailContent/PartnerReviewPanel.jsx';
+export { default as CompanyDetailsPanel } from './components/AdminPartnerDetailContent/CompanyDetailsPanel.jsx';
+export { default as CompanyVisibilityPanel } from './components/AdminPartnerDetailContent/CompanyVisibilityPanel.jsx';
+export { default as ReviewContentPanel } from './components/AdminReviewDetailContent/ReviewContentPanel.jsx';
+export { default as ReviewReportsPanel } from './components/AdminReviewDetailContent/ReviewReportsPanel.jsx';
+export { default as useListingModeration } from './hooks/useListingModeration.jsx';
+export { default as useReviewModeration } from './hooks/useReviewModeration.jsx';
+export { MODERATION_KEY } from './hooks/useDecisionRefresh.js';
+export { default as useAdminListingsQuery } from './queries/useAdminListingsQuery.js';
+export { default as useAdminListingDetailQuery } from './queries/useAdminListingDetailQuery.js';
+export { default as useAdminPartnersQuery } from './queries/useAdminPartnersQuery.js';
+export { default as useAdminPartnerDetailQuery } from './queries/useAdminPartnerDetailQuery.js';
+export { default as useAdminReviewsQuery } from './queries/useAdminReviewsQuery.js';
+export { default as useAdminReviewDetailQuery } from './queries/useAdminReviewDetailQuery.js';

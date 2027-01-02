@@ -14,9 +14,8 @@ vi.mock('../contexts/AuthContext.jsx', () => ({
   }),
 }));
 
-// PartnerWorkspaceIdentity (2026 Partner Workspace redesign) reads the
-// active partner via `usePartnerContext`, so this layout can no longer
-// render without a provider for it — mocked here the same way
+// The layout reads the active company via `usePartnerContext` — mocked
+// here the same way
 // `PartnerDashboardOverviewContent.test.jsx` mocks it, rather than
 // wrapping every `renderAt` call in a real `PartnerProvider` (which
 // would also need a real `partnerships` array from `useAuth`).
@@ -47,8 +46,7 @@ vi.mock('../contexts/PartnerContext.jsx', () => ({
 }));
 
 // Avoids a real (jsdom-cross-origin-rejected) network attempt for the
-// identity card's logo lookup — this layout test only cares about nav
-// highlighting, not the company-profile fetch.
+// company's logo lookup — this test only cares about the frame.
 vi.mock('../modules/partner/queries/useMyCompanyProfileQuery.js', () => ({
   useMyCompanyProfileQuery: () => ({ data: undefined }),
 }));
@@ -68,6 +66,7 @@ function renderAt(path) {
             <Route path="bookings" element={<p>bookings list</p>} />
             <Route path="bookings/:id" element={<p>booking detail</p>} />
             <Route path="calendar" element={<p>calendar</p>} />
+            <Route path="analytics/*" element={<p>analytics</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -107,10 +106,10 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
     ).toBeInTheDocument();
   });
 
-  test('highlights "Օրացույց" (Calendar) on the calendar route', () => {
+  test('highlights "Օրացույց և գներ" (Calendar and prices) on the calendar route', () => {
     renderAt('/hy/partner/calendar');
     expect(
-      screen.getByRole('link', { name: 'Օրացույց', current: 'page' }),
+      screen.getByRole('link', { name: 'Օրացույց և գներ', current: 'page' }),
     ).toBeInTheDocument();
   });
 
@@ -118,6 +117,24 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
   // is discoverable only to a role whose capability matrix grants
   // VIEW_ANALYTICS — UI-only convenience, never the real authority (the
   // server 403s independently either way).
+  test('the figures of one promotion belong to Promotions, those of a listing to Analytics', () => {
+    const currentAt = (url) => {
+      const { unmount } = renderAt(url);
+      const [current] = screen
+        .getAllByRole('link', { current: 'page' })
+        .map((link) => link.getAttribute('href'));
+      unmount();
+      return current;
+    };
+
+    expect(currentAt('/hy/partner/analytics/promotions/7')).toBe(
+      '/hy/partner/promotions',
+    );
+    expect(currentAt('/hy/partner/analytics/listings/7')).toBe(
+      '/hy/partner/analytics',
+    );
+  });
+
   test('shows the Analytics nav item for an OWNER (always granted, brief §4/§62)', () => {
     mockUsePartnerContext.mockReturnValue({
       activePartner: {
@@ -156,7 +173,7 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
   const EVERY_ROLE_ITEMS = [
     'Ընդհանուր տեսք',
     'Ամրագրումներ',
-    'Օրացույց',
+    'Օրացույց և գներ',
     'Ընկերության պրոֆիլ',
     'Անձնակազմ',
     'Հաղորդագրություններ',
@@ -167,12 +184,17 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
       'OWNER',
       [
         'Հայտարարություններ',
+        'Կարծիքներ',
         'Վերլուծություն',
+        'Առաջխաղացումներ',
         'Կապակցումներ',
         'AI օգտագործում',
       ],
     ],
-    ['MANAGER', ['Հայտարարություններ', 'Վերլուծություն']],
+    [
+      'MANAGER',
+      ['Հայտարարություններ', 'Կարծիքներ', 'Վերլուծություն', 'Առաջխաղացումներ'],
+    ],
     ['BOOKING_MANAGER', []],
     ['EDITOR', []],
     ['ANALYTICS_VIEWER', []],
@@ -213,9 +235,12 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
       verification_status: 'APPROVED',
     };
 
-    test('a one-company workspace shows no company selector', () => {
+    test('a one-company workspace names the company and the role, with no selector', () => {
       mockUsePartnerContext.mockReturnValue({ activePartner: ARARAT });
       renderAt('/hy/partner');
+      const company = screen.getByRole('link', { name: /Ararat Travel/ });
+      expect(company).toHaveAttribute('href', '/hy/partner/profile');
+      expect(company).toHaveTextContent('Սեփականատեր');
       expect(
         screen.queryByRole('combobox', { name: SWITCHER_LABEL }),
       ).not.toBeInTheDocument();

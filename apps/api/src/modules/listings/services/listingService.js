@@ -40,6 +40,7 @@ import { withTransaction } from '../../../infrastructure/database/transaction.js
 import { slugify, MAX_SLUG_LENGTH } from '../../../core/domain/slugify.js';
 import { isoDateSchema } from '../../../validation/isoDate.js';
 import { isValidListingStatusTransition } from '../../../core/domain/listingStatusTransitions.js';
+import { assertUnchangedSince } from '../../../core/domain/decisionGuard.js';
 import { resolveModerationDecision } from '../../../core/domain/listingModerationDecisions.js';
 import { deriveListingTypeCodeFromCategorySlug } from '../../../core/domain/categoryListingTypeMapping.js';
 import { getCatalogApplicability } from '../../../core/domain/listingCatalog.js';
@@ -299,11 +300,17 @@ export class ListingService {
   /** No owner fallback — Stage 11.3's admin moderation methods are inherently "act on someone else's listing." */
   async #assertPermission(principal, permissionKey) {
     if (!principal) throw new AuthenticationError();
-    const granted = await this.#permissionResolver.hasPermission(
+    if (!(await this.#hasPermission(principal, permissionKey))) {
+      throw new AuthorizationError();
+    }
+  }
+
+  async #hasPermission(principal, permissionKey) {
+    if (!principal) return false;
+    return this.#permissionResolver.hasPermission(
       principal.roles,
       permissionKey,
     );
-    if (!granted) throw new AuthorizationError();
   }
 
   async #assertUniqueSlug(slug, excludeId = null) {
@@ -988,6 +995,23 @@ export class ListingService {
   }
 
   /**
+   * The listing whose content (units, menu, catalog, opening hours) the
+   * principal wants to read as a guest would see it. A moderator decides on
+   * listings nobody else can see yet, so `listing.moderate` reads any of
+   * them; everyone else gets `getListing`'s rules. For reading only — what
+   * may be booked or changed is still `getListing`'s and the management
+   * checks' business.
+   */
+  async getListingForContentRead(principal, id) {
+    if (!(await this.#hasPermission(principal, 'listing.moderate'))) {
+      return this.getListing(principal, id);
+    }
+    const listing = await this.#listingRepository.findById(id);
+    if (!listing) throw new NotFoundError('Listing not found.');
+    return listing;
+  }
+
+  /**
    * Listing Detail redesign — the one read behind `GET /listings/:idOrSlug`:
    * the visible listing (`getListing`'s rules) and whether this principal
    * may manage it, which decides whether the response is the management
@@ -1556,7 +1580,13 @@ export class ListingService {
    * moderation attempt racing a Partner submission, safely serialize
    * instead of one silently clobbering the other's decision.
    */
-  async updateModerationStatus(principal, id, statusCode, notes = null) {
+  async updateModerationStatus(
+    principal,
+    id,
+    statusCode,
+    notes = null,
+    { seenUpdatedAt } = {},
+  ) {
     if (!LISTING_MODERATION_STATUSES.includes(statusCode)) {
       throw new ValidationError('Invalid moderation status.');
     }
@@ -1579,6 +1609,7 @@ export class ListingService {
           'LISTING_DELETED',
         );
       }
+      assertUnchangedSince(locked, seenUpdatedAt);
 
       const moderationDecision = resolveModerationDecision(
         locked.statusCode,

@@ -1,0 +1,37 @@
+@use 'tokens' as tokens;
+
+.preview {
+  display: grid;
+  gap: tokens.$space-4;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: tokens.$space-1 tokens.$space-4;
+}
+
+.title {
+  margin: 0;
+  color: tokens.color(heading);
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+}
+
+.description {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.list {
+  display: grid;
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

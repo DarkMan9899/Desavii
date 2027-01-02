@@ -10,6 +10,7 @@ import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
+import { assertUnchangedSince } from '../../../core/domain/decisionGuard.js';
 import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import {
   assertIsPartnerMember,
@@ -46,6 +47,13 @@ const VERIFICATION_STATUSES = [
 // itself is only ever reachable from PENDING, since it didn't exist
 // before and has no legacy behavior to preserve.
 const UNREVIEWABLE_STATUSES = ['DRAFT', 'NEEDS_CHANGES'];
+// What the applicant is told. Going back to PENDING is not a decision, so
+// nobody is told about it.
+const APPLICATION_DECISION_EVENTS = Object.freeze({
+  APPROVED: EVENT_TYPES.PARTNER_APPROVED,
+  REJECTED: EVENT_TYPES.PARTNER_REJECTED,
+  NEEDS_CHANGES: EVENT_TYPES.PARTNER_NEEDS_CHANGES,
+});
 // An owner may only edit/submit their OWN application while it's
 // actually theirs to change — never once it's under review or already
 // resolved.
@@ -598,7 +606,11 @@ export class PartnerService {
    * `004_roles_and_permissions.js`'s `ROLE_PERMISSIONS`.
    *
    * @param {string} statusCode APPROVED|REJECTED|NEEDS_CHANGES
-   * @param {{reviewNote?: string}} [opts] required, non-empty for
+   * Two decisions about one company happen one after the other (the row is
+   * locked), and the decision, its audit record and the check that the
+   * company is still as the reviewer saw it are one transaction.
+   *
+   * @param {{reviewNote?: string, seenUpdatedAt?: string}} [opts] `reviewNote`: required, non-empty for
    *   NEEDS_CHANGES (the applicant needs to know what to fix); optional
    *   for REJECTED (a reason, if the admin wants to give one); ignored
    *   for APPROVED.
@@ -609,8 +621,45 @@ export class PartnerService {
     }
     await this.#assertPermission(principal, 'partner.verify');
 
-    const before = await this.#partnerRepository.findByIdAdmin(partnerId);
-    if (!before) throw new NotFoundError('Partner not found.');
+    const updated = await withTransaction((connection) =>
+      this.#decideOnApplication(
+        principal,
+        partnerId,
+        statusCode,
+        opts,
+        connection,
+      ),
+    );
+
+    const eventType = APPLICATION_DECISION_EVENTS[statusCode];
+    if (eventType) {
+      await this.#eventBus.publish(
+        createDomainEvent({
+          eventType,
+          actorId: principal.userId,
+          resourceType: 'partner',
+          resourceId: partnerId,
+          payload: {
+            partnerId,
+            partnerName: updated.displayName,
+            reviewNote: updated.reviewNote,
+          },
+        }),
+      );
+    }
+
+    return updated;
+  }
+
+  async #decideOnApplication(
+    principal,
+    partnerId,
+    statusCode,
+    { reviewNote, seenUpdatedAt },
+    connection,
+  ) {
+    const before = await this.#lockPartner(partnerId, connection);
+    assertUnchangedSince(before, seenUpdatedAt);
 
     // See UNREVIEWABLE_STATUSES's own comment — this preserves the
     // pre-existing, tested free transition among PENDING/APPROVED/
@@ -631,7 +680,6 @@ export class PartnerService {
       );
     }
 
-    const { reviewNote } = opts;
     if (statusCode === 'NEEDS_CHANGES' && !reviewNote?.trim()) {
       throw new ValidationError(
         'A note explaining what needs to change is required.',
@@ -652,40 +700,37 @@ export class PartnerService {
           statusCode === 'APPROVED' ? null : (reviewNote?.trim() ?? null),
         alsoApproveModerationStatus: statusCode === 'APPROVED',
       },
+      connection,
     );
 
-    await this.#auditLogger.record({
-      actorId: principal.userId,
-      action: 'partner.verification_status_changed',
-      targetType: 'partner',
-      targetId: partnerId,
-      beforeSnapshot: { verificationStatusCode: before.verificationStatusCode },
-      afterSnapshot: {
-        verificationStatusCode: statusCode,
-        reviewNote: reviewNote ?? null,
-      },
-    });
-
-    const eventTypeByStatus = {
-      APPROVED: EVENT_TYPES.PARTNER_APPROVED,
-      REJECTED: EVENT_TYPES.PARTNER_REJECTED,
-      NEEDS_CHANGES: EVENT_TYPES.PARTNER_NEEDS_CHANGES,
-    };
-    await this.#eventBus.publish(
-      createDomainEvent({
-        eventType: eventTypeByStatus[statusCode],
+    await this.#auditLogger.record(
+      {
         actorId: principal.userId,
-        resourceType: 'partner',
-        resourceId: partnerId,
-        payload: {
-          partnerId,
-          partnerName: updated.displayName,
-          reviewNote: updated.reviewNote,
+        action: 'partner.verification_status_changed',
+        targetType: 'partner',
+        targetId: partnerId,
+        beforeSnapshot: {
+          verificationStatusCode: before.verificationStatusCode,
         },
-      }),
+        afterSnapshot: {
+          verificationStatusCode: statusCode,
+          reviewNote: reviewNote ?? null,
+        },
+      },
+      connection,
     );
 
     return updated;
+  }
+
+  /** The company as it is now, held until the transaction ends. */
+  async #lockPartner(partnerId, connection) {
+    const exists = await this.#partnerRepository.lockById(
+      partnerId,
+      connection,
+    );
+    if (!exists) throw new NotFoundError('Partner not found.');
+    return this.#partnerRepository.findByIdAdmin(partnerId, connection);
   }
 
   /**
@@ -693,30 +738,41 @@ export class PartnerService {
    * suspend (FLAGGED) or restore (APPROVED) an already-verified
    * partner's public visibility. Requires `partner.moderate`.
    */
-  async updateModerationStatus(principal, partnerId, statusCode) {
+  async updateModerationStatus(
+    principal,
+    partnerId,
+    statusCode,
+    { seenUpdatedAt } = {},
+  ) {
     if (!MODERATION_STATUSES.includes(statusCode)) {
       throw new ValidationError('Invalid moderation status.');
     }
     await this.#assertPermission(principal, 'partner.moderate');
 
-    const before = await this.#partnerRepository.findByIdAdmin(partnerId);
-    if (!before) throw new NotFoundError('Partner not found.');
+    return withTransaction(async (connection) => {
+      const before = await this.#lockPartner(partnerId, connection);
+      assertUnchangedSince(before, seenUpdatedAt);
 
-    const updated = await this.#partnerRepository.updateModerationStatus(
-      partnerId,
-      statusCode,
-    );
+      const updated = await this.#partnerRepository.updateModerationStatus(
+        partnerId,
+        statusCode,
+        connection,
+      );
 
-    await this.#auditLogger.record({
-      actorId: principal.userId,
-      action: 'partner.moderation_status_changed',
-      targetType: 'partner',
-      targetId: partnerId,
-      beforeSnapshot: { moderationStatusCode: before.moderationStatusCode },
-      afterSnapshot: { moderationStatusCode: statusCode },
+      await this.#auditLogger.record(
+        {
+          actorId: principal.userId,
+          action: 'partner.moderation_status_changed',
+          targetType: 'partner',
+          targetId: partnerId,
+          beforeSnapshot: { moderationStatusCode: before.moderationStatusCode },
+          afterSnapshot: { moderationStatusCode: statusCode },
+        },
+        connection,
+      );
+
+      return updated;
     });
-
-    return updated;
   }
 }
 

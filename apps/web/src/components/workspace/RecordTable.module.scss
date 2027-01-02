@@ -1,0 +1,5 @@
+@use 'mixins/visually-hidden' as hidden;
+
+.hidden {
+  @include hidden.visually-hidden;
+}

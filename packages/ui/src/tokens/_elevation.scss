@@ -2,11 +2,11 @@
 // Source of truth: UI_UX_GUIDELINES.md §6.2. Always cool-neutral black,
 // never colored.
 
-@use 'colors';
+@use 'theme';
 
 @mixin elevation-0 {
   box-shadow: none;
-  border: 1px solid colors.$color-gray-200;
+  border: 1px solid theme.color(border);
 }
 
 @mixin elevation-1 {

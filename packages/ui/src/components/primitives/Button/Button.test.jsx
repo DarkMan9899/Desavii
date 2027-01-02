@@ -122,4 +122,27 @@ describe('Button (COMPONENT_LIBRARY.md Part II §1)', () => {
       'aria-haspopup',
     );
   });
+
+  test('says whether it is pressed only when asked to', () => {
+    const { rerender } = render(<Button>Room A</Button>);
+    expect(screen.getByRole('button')).not.toHaveAttribute('aria-pressed');
+    rerender(<Button ariaPressed={false}>Room A</Button>);
+    expect(screen.getByRole('button', { pressed: false })).toBeInTheDocument();
+    rerender(<Button ariaPressed>Room A</Button>);
+    expect(screen.getByRole('button', { pressed: true })).toBeInTheDocument();
+  });
+
+  test('submits the form it names from outside of it', async () => {
+    const onSubmit = vi.fn((event) => event.preventDefault());
+    render(
+      <>
+        <form id="details" onSubmit={onSubmit} aria-label="Details" />
+        <Button type="submit" formId="details">
+          Save
+        </Button>
+      </>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
 });

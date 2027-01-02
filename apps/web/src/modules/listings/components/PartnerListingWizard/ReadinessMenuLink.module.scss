@@ -6,7 +6,7 @@
 .link {
   font-size: tokens.$font-size-small;
   font-weight: 600;
-  color: tokens.$color-royal-blue;
+  color: tokens.color(accent);
   white-space: nowrap;
 
   @include focus.focus-ring;

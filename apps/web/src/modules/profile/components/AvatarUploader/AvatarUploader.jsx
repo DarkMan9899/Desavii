@@ -1,5 +1,5 @@
 /**
- * AvatarUploader — click-the-avatar-to-replace-it pattern (no drag/drop —
+ * AvatarUploader — the photo with a button to replace it (no drag/drop —
  * `FileDropzone` is built for the Listing Wizard's multi-photo gallery
  * flow, a mismatched shape for a single profile picture). Client-side
  * mirrors `POST /users/:id/avatar`'s own MIME/size policy
@@ -11,8 +11,7 @@
 import { useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
-import { Avatar } from '@desavii/ui/components/primitives';
-import { Spinner } from '@desavii/ui/components/feedback-overlays';
+import { Avatar, Button } from '@desavii/ui/components/primitives';
 import styles from './AvatarUploader.module.scss';
 
 const ACCEPTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -47,20 +46,15 @@ export default function AvatarUploader({
 
   return (
     <div className={styles.uploader}>
-      <button
-        type="button"
-        className={styles.trigger}
+      <Avatar name={name} userId={userId} src={src} size="xl" />
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => inputRef.current?.click()}
-        disabled={isUploading}
-        aria-label={t('profile.avatar.changeAction')}
+        loading={isUploading}
       >
-        <Avatar name={name} userId={userId} src={src} size="xl" />
-        {isUploading && (
-          <span className={styles.overlay}>
-            <Spinner size="sm" decorative />
-          </span>
-        )}
-      </button>
+        {t('profile.avatar.changeAction')}
+      </Button>
       <input
         ref={inputRef}
         type="file"

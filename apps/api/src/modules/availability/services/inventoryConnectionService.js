@@ -19,6 +19,9 @@ import {
   NotFoundError,
   ValidationError,
 } from '../../../errors/AppError.js';
+import { isAccommodationUnitType } from '../../../core/domain/accommodationDateSemantics.js';
+import { toBusinessDateTime } from '../../../core/domain/bookingTimebase.js';
+import { shiftDay } from '../../../core/domain/dashboardPeriod.js';
 import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import { assertCompanyCapabilityOrPermission } from '../../partners/authorization/partnerAuthorization.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
@@ -29,6 +32,7 @@ import { ConnectorRegistry } from '../connectors/connectorRegistry.js';
 import { ManualConnector } from '../connectors/manualConnector.js';
 import { IcalConnector } from '../connectors/icalConnector.js';
 import { buildIcsExport } from '../connectors/icalExport.js';
+import { DEFAULT_MAPPING_KEY } from '../constants/connectionMapping.js';
 
 export const CONNECTOR_TYPES = Object.freeze([
   'MANUAL',
@@ -42,7 +46,8 @@ export const CONNECTION_DIRECTIONS = Object.freeze([
   'EXPORT',
   'BOTH',
 ]);
-const DEFAULT_MAPPING_KEY = 'default';
+/** How far ahead a shared calendar reaches. */
+const SHARED_CALENDAR_DAYS = 365;
 
 function buildDefaultRegistry() {
   return new ConnectorRegistry()
@@ -121,11 +126,53 @@ export class InventoryConnectionService {
     return connection;
   }
 
+  /**
+   * Sprint D-1 (P0-2): a connection may only ever be mapped to a bookable
+   * unit whose listing is controlled by the SAME partner that owns the
+   * connection — without this, any partner authorized to manage their own
+   * connection could point it at another partner's inventory, and a later
+   * sync would drive real capacity mutations against that partner's unit.
+   */
+  async #assertUnitOfCompany(principal, unitId, partnerId) {
+    const unit = await this.#bookableUnitService.findById(unitId);
+    if (!unit) throw new NotFoundError('Bookable unit not found.');
+    const listing = await this.#listingService.getListing(
+      principal,
+      unit.listingId,
+    );
+    if (listing.partnerId !== partnerId) {
+      throw new NotFoundError('Bookable unit not found.');
+    }
+  }
+
+  /**
+   * The dates an imported event takes, as the unit's own reservations store
+   * them: check-in to check-out for lodging, first to last day otherwise.
+   */
+  async #toReservationDates(event, unitId) {
+    const unit = await this.#bookableUnitService.findById(unitId);
+    return {
+      dateFrom: event.dateFrom,
+      dateTo: isAccommodationUnitType(unit?.bookableUnitTypeCode)
+        ? event.departureDate
+        : event.dateTo,
+    };
+  }
+
   async createConnection(
     principal,
-    { partnerId, listingId, connectorType, direction, name, config },
+    {
+      partnerId,
+      listingId,
+      bookableUnitId,
+      connectorType,
+      direction,
+      name,
+      config,
+    },
   ) {
-    if (!CONNECTOR_TYPES.includes(connectorType)) {
+    // A type nothing implements yet could never be tested or synced.
+    if (!this.#registry.has(connectorType)) {
       throw new ValidationError('Unknown connector type.', [
         { field: 'connectorType', issue: 'UNKNOWN_CONNECTOR_TYPE' },
       ]);
@@ -142,7 +189,17 @@ export class InventoryConnectionService {
       'inventory.manage_all',
     );
     if (listingId !== undefined && listingId !== null) {
-      await this.#listingService.getListing(principal, listingId);
+      // Any published listing can be read, so reading it proves nothing.
+      const listing = await this.#listingService.getListing(
+        principal,
+        listingId,
+      );
+      if (listing.partnerId !== partnerId) {
+        throw new NotFoundError('Listing not found.');
+      }
+    }
+    if (bookableUnitId !== undefined) {
+      await this.#assertUnitOfCompany(principal, bookableUnitId, partnerId);
     }
 
     const exportToken =
@@ -150,15 +207,31 @@ export class InventoryConnectionService {
         ? randomBytes(24).toString('hex')
         : null;
 
-    const created = await this.#inventoryConnectionRepository.create({
-      partnerId,
-      listingId: listingId ?? null,
-      connectorType,
-      direction,
-      name,
-      config: config ?? {},
-      exportToken,
-      createdBy: principal.userId,
+    const created = await withTransaction(async (dbConnection) => {
+      const { id } = await this.#inventoryConnectionRepository.create(
+        {
+          partnerId,
+          listingId: listingId ?? null,
+          connectorType,
+          direction,
+          name,
+          config: config ?? {},
+          exportToken,
+          createdBy: principal.userId,
+        },
+        dbConnection,
+      );
+      if (bookableUnitId !== undefined) {
+        await this.#inventoryConnectionRepository.upsertMapping(
+          {
+            connectionId: id,
+            externalResourceId: DEFAULT_MAPPING_KEY,
+            bookableUnitId,
+          },
+          dbConnection,
+        );
+      }
+      return this.#inventoryConnectionRepository.findById(id, dbConnection);
     });
     await this.#auditLogger.record({
       actorId: principal.userId,
@@ -266,28 +339,16 @@ export class InventoryConnectionService {
       PARTNER_CAPABILITIES.MANAGE_CONNECTIONS,
       'inventory.manage_all',
     );
-    const unit = await this.#bookableUnitService.findById(bookableUnitId);
-    if (!unit) throw new NotFoundError('Bookable unit not found.');
-    // Sprint D-1 (P0-2): a connection may only ever be mapped to a
-    // bookable unit whose listing is controlled by the SAME partner that
-    // owns the connection — without this, any partner authorized to
-    // manage their own connection could point it at another partner's
-    // inventory, and a later sync would drive real capacity mutations
-    // against that partner's unit. Same "load the unit's listing, compare
-    // partner ownership" shape `AvailabilityService#loadUnitForCapability`
-    // already uses for every other cross-entity unit access.
-    const unitListing = await this.#listingService.getListing(
+    await this.#assertUnitOfCompany(
       principal,
-      unit.listingId,
+      bookableUnitId,
+      connection.partnerId,
     );
-    if (unitListing.partnerId !== connection.partnerId) {
-      throw new NotFoundError('Bookable unit not found.');
-    }
     return this.#inventoryConnectionRepository.upsertMapping({
       connectionId: connection.id,
       externalResourceId: externalResourceId ?? DEFAULT_MAPPING_KEY,
       externalResourceName,
-      bookableUnitId: unit.id,
+      bookableUnitId,
     });
   }
 
@@ -298,8 +359,8 @@ export class InventoryConnectionService {
       PARTNER_CAPABILITIES.MANAGE_CONNECTIONS,
       'inventory.manage_all',
     );
-    const connector = this.#registry.resolve(connection.connectorType);
     try {
+      const connector = this.#registry.resolve(connection.connectorType);
       return await connector.testConnection(connection);
     } catch (err) {
       return { ok: false, message: err.message ?? 'Connection test failed.' };
@@ -357,7 +418,6 @@ export class InventoryConnectionService {
   }
 
   async #executeSync(connection, { triggerCode, actorId }) {
-    const connector = this.#registry.resolve(connection.connectorType);
     const attemptedAt = new Date();
     await this.#inventoryConnectionRepository.update(connection.id, {
       lastAttemptedSyncAt: attemptedAt,
@@ -370,6 +430,7 @@ export class InventoryConnectionService {
     });
 
     try {
+      const connector = this.#registry.resolve(connection.connectorType);
       const mappings = await this.#inventoryConnectionRepository.listMappings(
         connection.id,
       );
@@ -396,14 +457,14 @@ export class InventoryConnectionService {
           // propagates and aborts the whole run — only the specific,
           // expected "not enough capacity" case is caught here.
           applyReservation: async (event, unitId) => {
+            const dates = await this.#toReservationDates(event, unitId);
             await dbConnection.query('SAVEPOINT sync_event');
             try {
               const applied =
                 await this.#availabilityService.applySystemExternalReservation(
                   {
                     unitId,
-                    dateFrom: event.dateFrom,
-                    dateTo: event.dateTo,
+                    ...dates,
                     quantity: 1,
                     connectionId: connection.id,
                     externalEventUid: event.uid,
@@ -423,8 +484,7 @@ export class InventoryConnectionService {
                     conflictType: 'CAPACITY_CONFLICT',
                     details: {
                       message: err.message,
-                      dateFrom: event.dateFrom,
-                      dateTo: event.dateTo,
+                      ...dates,
                     },
                   },
                 };
@@ -452,7 +512,21 @@ export class InventoryConnectionService {
         }),
       );
 
-      for (const conflict of result.conflicts) {
+      // A conflict that lasts is met again on every sync; it is recorded,
+      // and its owner told, once.
+      const openConflicts =
+        await this.#inventoryConnectionRepository.listUnresolvedForConnection(
+          connection.id,
+        );
+      const newConflicts = result.conflicts.filter(
+        (conflict) =>
+          !openConflicts.some(
+            (open) =>
+              open.externalEventUid === conflict.externalEventUid &&
+              open.conflictType === conflict.conflictType,
+          ),
+      );
+      for (const conflict of newConflicts) {
         // eslint-disable-next-line no-await-in-loop
         await this.#inventoryConnectionRepository.createConflict({
           syncRunId: syncRun.id,
@@ -476,13 +550,14 @@ export class InventoryConnectionService {
       await this.#inventoryConnectionRepository.update(connection.id, {
         lastSuccessfulSyncAt: new Date(),
         lastError: null,
-        status: 'ACTIVE',
+        // Synced by hand while paused, it stays paused.
+        status: connection.status === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
       });
 
       await this.#eventBus.publish(
         createDomainEvent({
           eventType:
-            result.conflicts.length > 0
+            newConflicts.length > 0
               ? EVENT_TYPES.INVENTORY_SYNC_CONFLICT
               : EVENT_TYPES.INVENTORY_SYNC_COMPLETED,
           actorId,
@@ -592,10 +667,12 @@ export class InventoryConnectionService {
       PARTNER_CAPABILITIES.MANAGE_CONNECTIONS,
       'inventory.manage_all',
     );
-    await this.#inventoryConnectionRepository.resolveConflict(conflictId, {
-      resolvedBy: principal.userId,
-      resolutionNote,
-    });
+    const isResolved =
+      await this.#inventoryConnectionRepository.resolveConflict(
+        { id: conflictId, connectionId },
+        { resolvedBy: principal.userId, resolutionNote },
+      );
+    if (!isResolved) throw new NotFoundError('Sync conflict not found.');
     await this.#auditLogger.record({
       actorId: principal.userId,
       action: 'inventory_sync_conflict.resolved',
@@ -606,9 +683,11 @@ export class InventoryConnectionService {
 
   /**
    * Public, unauthenticated, opaque-token-gated iCal export feed (spec
-   * §20) — never exposes guest names/contact details, only occupied
-   * date ranges, regardless of what `external_reservations`/`bookings`
-   * carry internally.
+   * §20) — the coming days on which nothing of the connection's unit (or,
+   * without one, of its whole listing) is left to book, whatever took them.
+   * Never says who or why. Days taken only by this connection's own import
+   * are left out: the other site already knows them, and hearing them back
+   * would keep them occupied after it frees them.
    */
   async getExportFeed(token) {
     const connection =
@@ -616,38 +695,20 @@ export class InventoryConnectionService {
     if (!connection || connection.status === 'DISCONNECTED') {
       throw new NotFoundError('Export feed not found.');
     }
-    const mappings = await this.#inventoryConnectionRepository.listMappings(
-      connection.id,
-    );
-    const unitIds =
-      mappings.length > 0
-        ? mappings.map((m) => m.bookableUnitId)
-        : (
-            await this.#bookableUnitService.listUnitsForListing(
-              connection.listingId,
-            )
-          ).map((u) => u.id);
-
-    const ranges = [];
-    for (const unitId of unitIds) {
-      const externalReservations =
-        // eslint-disable-next-line no-await-in-loop -- small, bounded per-connection unit count.
-        await this.#externalReservationRepository.listActiveForUnit(unitId, {
-          from: '1970-01-01',
-          to: '2100-01-01',
-        });
-      externalReservations.forEach((r) =>
-        ranges.push({
-          dateFrom: r.dateFrom,
-          dateTo: r.dateTo,
-          reference: `res-${r.id}`,
-        }),
-      );
-    }
-
+    const generatedAt = new Date();
+    const from = toBusinessDateTime(generatedAt).date;
+    const occupiedRanges = await this.#availabilityService.listSoldOutRanges({
+      listingId: connection.listingId,
+      unitId: connection.bookableUnitId,
+      from,
+      to: shiftDay(from, SHARED_CALENDAR_DAYS),
+      ignoredConnectionId: connection.id,
+    });
     return buildIcsExport({
       calendarName: connection.name,
-      occupiedRanges: ranges,
+      calendarId: connection.id,
+      occupiedRanges,
+      generatedAt,
     });
   }
 }

@@ -12,6 +12,7 @@
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { listPartnerAnalyticsListings } from '../api/partnerAnalytics.js';
 import partnerAnalyticsKeys from '../constants/queryKeys.js';
 
@@ -22,8 +23,14 @@ export function usePartnerAnalyticsListingsQuery({
   rangeDays,
   sort,
 }) {
+  const { i18n } = useTranslation();
   return useInfiniteQuery({
-    queryKey: partnerAnalyticsKeys.listings(partnerId, rangeDays, sort),
+    queryKey: partnerAnalyticsKeys.listings(
+      partnerId,
+      rangeDays,
+      sort,
+      i18n.language,
+    ),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listPartnerAnalyticsListings({
         partnerId,

@@ -1,0 +1,7 @@
+@use 'tokens' as tokens;
+
+.responseNote {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.color(text-muted);
+}

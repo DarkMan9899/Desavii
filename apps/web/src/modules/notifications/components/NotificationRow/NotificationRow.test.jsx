@@ -17,6 +17,7 @@ function renderRow(notification, overrides = {}) {
                 onMarkRead={overrides.onMarkRead ?? vi.fn()}
                 onArchive={overrides.onArchive ?? vi.fn()}
                 onDelete={overrides.onDelete ?? vi.fn()}
+                hasActions={overrides.hasActions}
               />
             </ul>
           }
@@ -40,6 +41,36 @@ describe('NotificationRow (apps/web/src/modules/notifications)', () => {
   test('renders the mapped copy for a known event type', () => {
     renderRow(BASE_NOTIFICATION);
     expect(screen.getByText(/BK-42/)).toBeInTheDocument();
+  });
+
+  test('has its three actions, or none where it is only read', () => {
+    const { unmount } = renderRow(BASE_NOTIFICATION);
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+    unmount();
+    renderRow(BASE_NOTIFICATION, { hasActions: false });
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText(/BK-42/)).toBeInTheDocument();
+  });
+
+  test('a platform manager reads which company it is about and opens the booking there', () => {
+    renderRow(
+      {
+        ...BASE_NOTIFICATION,
+        resource_type: 'booking',
+        resource_id: 7,
+        payload: {
+          bookingReference: 'BK-42',
+          audience: 'manager',
+          companyName: 'Sevan & Sons',
+        },
+      },
+      { audience: 'customer' },
+    );
+    expect(
+      screen.getByRole('link', {
+        name: 'Sevan & Sons՝ BK-42 ամրագրումը հաստատվել է',
+      }),
+    ).toHaveAttribute('href', '/hy/manager/bookings/7');
   });
 
   test('an unrecognized event type never renders its raw code in the DOM', () => {
@@ -115,6 +146,7 @@ describe('NotificationRow (apps/web/src/modules/notifications)', () => {
     renderRow(
       {
         ...BASE_NOTIFICATION,
+        event_type: 'booking.created',
         resource_type: 'booking',
         resource_id: 42,
       },

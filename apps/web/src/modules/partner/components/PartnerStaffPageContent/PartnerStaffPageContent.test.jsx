@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
@@ -12,6 +12,7 @@ import { useInviteStaffMutation } from '../../mutations/useInviteStaffMutation.j
 import { useRevokeInvitationMutation } from '../../mutations/useRevokeInvitationMutation.js';
 import { useUpdateStaffRoleMutation } from '../../mutations/useUpdateStaffRoleMutation.js';
 import { useRemoveStaffMutation } from '../../mutations/useRemoveStaffMutation.js';
+import hy from '../../../../../public/locales/hy/common.json';
 
 vi.mock('../../../../contexts/PartnerContext.jsx', () => ({
   usePartnerContext: vi.fn(),
@@ -67,12 +68,9 @@ const INVITATIONS = [
   },
 ];
 
-// This app's default/fallback i18next language is Armenian ('hy') — a
-// bare component test never runs the URL-driven `changeLanguage` effect
-// (that's wired at the route-tree/LanguageSwitcher level), so `hy` is
-// what actually renders regardless of the route param, same convention
-// every other page-content test in this codebase already follows (e.g.
-// `AdminUsersPageContent.test.jsx`, `PartnerProfilePageContent.test.jsx`).
+// The tests run in the default language, Armenian.
+const texts = hy.partner.staff;
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/hy/partner/staff']}>
@@ -90,174 +88,206 @@ function renderPage() {
   );
 }
 
-describe('PartnerStaffPageContent (apps/web/src/modules/partner)', () => {
-  let inviteMutateAsync;
-  let removeMutateAsync;
-  let revokeMutateAsync;
+const rowOf = (text) => screen.getByText(text).closest('tr');
+const signInAs = (role) =>
+  usePartnerContext.mockReturnValue({
+    activePartnerId: 3,
+    activePartner: { role, display_name: 'Sevan Tours' },
+  });
+const idle = (mutateAsync) => ({ mutateAsync, isPending: false });
+
+describe('PartnerStaffPageContent', () => {
+  let invite;
+  let remove;
+  let revoke;
+  let updateRole;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    inviteMutateAsync = vi.fn().mockResolvedValue({ is_email_sent: true });
-    removeMutateAsync = vi.fn().mockResolvedValue({});
-    revokeMutateAsync = vi.fn().mockResolvedValue({});
-
+    invite = vi.fn().mockResolvedValue({ is_email_sent: true });
+    remove = vi.fn().mockResolvedValue({});
+    revoke = vi.fn().mockResolvedValue({});
+    updateRole = vi.fn().mockResolvedValue({});
+    signInAs('OWNER');
     useStaffQuery.mockReturnValue({ data: STAFF, isPending: false });
     useStaffInvitationsQuery.mockReturnValue({
       data: INVITATIONS,
       isPending: false,
     });
-    useInviteStaffMutation.mockReturnValue({
-      mutateAsync: inviteMutateAsync,
-      isPending: false,
-    });
-    useRevokeInvitationMutation.mockReturnValue({
-      mutateAsync: revokeMutateAsync,
-      isPending: false,
-    });
-    useUpdateStaffRoleMutation.mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-    });
-    useRemoveStaffMutation.mockReturnValue({
-      mutateAsync: removeMutateAsync,
-      isPending: false,
-    });
+    useInviteStaffMutation.mockReturnValue(idle(invite));
+    useRevokeInvitationMutation.mockReturnValue(idle(revoke));
+    useUpdateStaffRoleMutation.mockReturnValue(idle(updateRole));
+    useRemoveStaffMutation.mockReturnValue(idle(remove));
   });
 
-  test('an OWNER sees the roster, pending invitations, and can invite a new staff member', async () => {
-    usePartnerContext.mockReturnValue({
-      activePartnerId: 3,
-      activePartner: { role: 'OWNER' },
+  async function inviteSomebody(user, email) {
+    await user.click(screen.getByRole('button', { name: texts.inviteAction }));
+    if (email) {
+      await user.type(
+        screen.getByLabelText(new RegExp(texts.inviteModal.emailLabel)),
+        email,
+      );
+    }
+    await user.click(
+      screen.getByRole('button', { name: texts.inviteModal.submitAction }),
+    );
+  }
+
+  test('shows the owner the team and the open invitations', () => {
+    renderPage();
+    const team = screen.getByRole('table', { name: texts.membersHeading });
+    expect(within(team).getByText('owner@example.com')).toBeVisible();
+    expect(within(team).getByText('editor@example.com')).toBeVisible();
+    const invitations = screen.getByRole('table', {
+      name: texts.pendingInvitationsHeading,
     });
+    expect(within(invitations).getByText('pending@example.com')).toBeVisible();
+  });
+
+  test('shows the invitations after the team, never pushed down by it', () => {
+    useStaffQuery.mockReturnValue({ data: undefined, isPending: true });
+    renderPage();
+    expect(
+      screen.queryByText(texts.pendingInvitationsHeading),
+    ).not.toBeInTheDocument();
+  });
+
+  test('sends an invitation, as an employee unless said otherwise', async () => {
     const user = userEvent.setup();
     renderPage();
-
-    // Sprint 4: each row now renders twice in the DOM — once in the
-    // desktop `DataTable` (a real `<table>`), once in an aria-labeled
-    // mobile card `<ul>` — CSS-toggled by breakpoint, not conditionally
-    // mounted. jsdom's default viewport doesn't match the `tablet`
-    // breakpoint, so only the mobile lists are accessible here; scope to
-    // them by their aria-label so assertions don't ambiguously match
-    // both renderings (and don't depend on jsdom's media-query fidelity).
-    const staffList = screen.getByRole('list', { name: 'Թիմի անդամներ' });
-    const invitationsList = screen.getByRole('list', {
-      name: 'Սպասող հրավերներ',
+    await inviteSomebody(user, 'newperson@example.com');
+    expect(invite).toHaveBeenCalledWith({
+      email: 'newperson@example.com',
+      // Phase 1.4 (D24): an employee is stored as BOOKING_MANAGER.
+      roleCode: 'BOOKING_MANAGER',
+      locale: 'hy',
     });
+    expect(await screen.findByText(texts.inviteSuccess)).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-    expect(
-      within(staffList).getByText('owner@example.com'),
-    ).toBeInTheDocument();
-    expect(
-      within(staffList).getByText('editor@example.com'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Սպասող հրավերներ')).toBeInTheDocument();
-    expect(
-      within(invitationsList).getByText('pending@example.com'),
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Հրավիրել աշխատակցի' }),
-    );
+  test('sends nothing without a proper email address', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await inviteSomebody(user);
+    expect(screen.getByText(texts.inviteModal.emailRequired)).toBeVisible();
     await user.type(
-      screen.getByLabelText(/Էլ\. փոստի հասցե/),
-      'newperson@example.com',
+      screen.getByLabelText(new RegExp(texts.inviteModal.emailLabel)),
+      'somebody',
     );
-    await user.click(screen.getByRole('button', { name: 'Ուղարկել հրավերը' }));
-
-    await waitFor(() => {
-      expect(inviteMutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          email: 'newperson@example.com',
-          // Phase 1.4 (D24): the default invite role is Employee
-          // (stored as BOOKING_MANAGER); EDITOR is no longer offered.
-          roleCode: 'BOOKING_MANAGER',
-          locale: 'hy',
-        }),
-      );
-    });
-    expect(await screen.findByText('Հրավերն ուղարկվել է։')).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: texts.inviteModal.submitAction }),
+    );
+    expect(screen.getByText(texts.inviteModal.emailInvalid)).toBeVisible();
+    expect(invite).not.toHaveBeenCalled();
   });
 
   test('says so when the invitation exists but its email was not sent', async () => {
-    usePartnerContext.mockReturnValue({
-      activePartnerId: 3,
-      activePartner: { role: 'OWNER' },
-    });
-    inviteMutateAsync.mockResolvedValue({ is_email_sent: false });
+    invite.mockResolvedValue({ is_email_sent: false });
+    const user = userEvent.setup();
+    renderPage();
+    await inviteSomebody(user, 'newperson@example.com');
+    expect(await screen.findByText(texts.inviteEmailFailed)).toBeVisible();
+    expect(screen.queryByText(texts.inviteSuccess)).not.toBeInTheDocument();
+  });
+
+  test('keeps the dialog open when the invitation fails', async () => {
+    invite.mockRejectedValue(new Error('refused'));
+    const user = userEvent.setup();
+    renderPage();
+    await inviteSomebody(user, 'newperson@example.com');
+    expect(await screen.findByText(texts.inviteError)).toBeVisible();
+    expect(screen.getByRole('dialog')).toBeVisible();
+  });
+
+  test('changes a role once another one is chosen and saved', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(
-      screen.getByRole('button', { name: 'Հրավիրել աշխատակցի' }),
+      within(rowOf('editor@example.com')).getByRole('button', {
+        name: texts.changeRoleAction,
+      }),
     );
-    await user.type(
-      screen.getByLabelText(/Էլ\. փոստի հասցե/),
-      'newperson@example.com',
+    const save = screen.getByRole('button', { name: texts.roleDialog.save });
+    expect(save).toBeDisabled();
+    await user.click(
+      screen.getByRole('radio', { name: new RegExp(texts.roles.MANAGER) }),
     );
-    await user.click(screen.getByRole('button', { name: 'Ուղարկել հրավերը' }));
-
-    expect(await screen.findByText(/նամակը չհաջողվեց ուղարկել/)).toBeVisible();
-    expect(screen.queryByText('Հրավերն ուղարկվել է։')).not.toBeInTheDocument();
+    expect(updateRole).not.toHaveBeenCalled();
+    await user.click(save);
+    expect(updateRole).toHaveBeenCalledWith({
+      employeeId: 2,
+      roleCode: 'MANAGER',
+    });
+    expect(await screen.findByText(texts.roleChangeSuccess)).toBeVisible();
   });
 
-  test('a non-manager (EDITOR) sees the roster but no invite action and no pending invitations section', () => {
-    usePartnerContext.mockReturnValue({
-      activePartnerId: 3,
-      activePartner: { role: 'EDITOR' },
-    });
+  test('offers nothing to do with the owner', () => {
     renderPage();
-
-    // No MANAGE_STAFF capability → no invitations section renders at all.
-    const staffList = screen.getByRole('list', { name: 'Թիմի անդամներ' });
     expect(
-      within(staffList).getByText('owner@example.com'),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Հրավիրել աշխատակցի' }),
+      within(rowOf('owner@example.com')).queryByRole('button'),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText('Սպասող հրավերներ')).not.toBeInTheDocument();
   });
 
-  test('removing a staff member asks for confirmation, then calls the mutation on confirm', async () => {
-    usePartnerContext.mockReturnValue({
-      activePartnerId: 3,
-      activePartner: { role: 'OWNER' },
+  test('removes a member only after asking', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(
+      within(rowOf('editor@example.com')).getByRole('button', {
+        name: texts.removeAction,
+      }),
+    );
+    expect(
+      screen.getByText(texts.removeConfirmTitle.replace('{{name}}', 'Ed Itor')),
+    ).toBeVisible();
+    expect(remove).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole('button', { name: texts.removeConfirmAction }),
+    );
+    expect(remove).toHaveBeenCalledWith(2);
+  });
+
+  test('revokes an invitation only after asking', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(
+      within(rowOf('pending@example.com')).getByRole('button', {
+        name: texts.revokeAction,
+      }),
+    );
+    expect(revoke).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole('button', { name: texts.revokeConfirmAction }),
+    );
+    expect(revoke).toHaveBeenCalledWith(5);
+  });
+
+  test('shows an employee the team, and nothing to change', () => {
+    signInAs('EDITOR');
+    renderPage();
+    expect(screen.getByText('owner@example.com')).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(texts.pendingInvitationsHeading),
+    ).not.toBeInTheDocument();
+    expect(useStaffInvitationsQuery).toHaveBeenCalledWith(3, {
+      enabled: false,
+    });
+  });
+
+  test('says so, with a way to retry, when the team cannot be loaded', async () => {
+    const refetch = vi.fn();
+    useStaffQuery.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      refetch,
     });
     const user = userEvent.setup();
     renderPage();
-
-    const staffList = screen.getByRole('list', { name: 'Թիմի անդամներ' });
     await user.click(
-      within(staffList).getByRole('button', { name: 'Հեռացնել' }),
+      screen.getByRole('button', { name: hy.workspace.common.retry }),
     );
-    expect(screen.getByText('Հեռացնե՞լ Ed Itor֊ին։')).toBeInTheDocument();
-
-    const removeButtons = screen.getAllByRole('button', {
-      name: 'Այո, հեռացնել',
-    });
-    await user.click(removeButtons[removeButtons.length - 1]);
-
-    expect(removeMutateAsync).toHaveBeenCalledWith(2);
-  });
-
-  test('revoking a pending invitation asks for confirmation, then calls the mutation on confirm', async () => {
-    usePartnerContext.mockReturnValue({
-      activePartnerId: 3,
-      activePartner: { role: 'OWNER' },
-    });
-    const user = userEvent.setup();
-    renderPage();
-
-    const invitationsList = screen.getByRole('list', {
-      name: 'Սպասող հրավերներ',
-    });
-    await user.click(
-      within(invitationsList).getByRole('button', { name: 'Չեղարկել' }),
-    );
-    const revokeButtons = screen.getAllByRole('button', {
-      name: 'Այո, չեղարկել',
-    });
-    await user.click(revokeButtons[revokeButtons.length - 1]);
-
-    expect(revokeMutateAsync).toHaveBeenCalledWith(5);
+    expect(refetch).toHaveBeenCalled();
   });
 });

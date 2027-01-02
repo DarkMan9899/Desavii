@@ -354,7 +354,9 @@ custom-styled (never the native browser `<select>`), per
 `UI_UX_GUIDELINES.md` §9.2.
 **Props:** `options` · `value` · `onChange` · `multiple` (boolean) ·
 `searchable` (auto-enabled above 8 options, per the UI guideline) ·
-`label` · `error` · `size` (sm/md/lg) · `disabled`.
+`label` · `error` · `size` (sm/md/lg) · `disabled` ·
+`isCompact` (boolean — small text on at most two lines, for a tight place
+such as a workspace header).
 **States:** closed, open, focus, error, disabled.
 **Variants:** single-select, multi-select (renders selected items as
 Tags within the field), searchable.

@@ -1,137 +1,126 @@
 /**
- * AdminSystemHealthPageContent — `/:locale/admin/system-health` (Stage
- * 11.8: System Health). Status tiles for Database/Cache/Environment/
- * Version via the shared `StatCard` (same primitive
- * `AdminDashboardOverviewContent` uses), plus a `DataTable` for the
- * BullMQ queues (`booking-holds.expiry-sweep`,
- * `bookings.pending-vendor-sla-sweep`, `notifications.delivery` — see
- * `systemHealthService.js`'s `QUEUE_NAMES`) — no pagination needed for
- * this small a fixed list, but `DataTable` is still the right primitive
- * for its table semantics; the list is data-driven from the response,
- * not hardcoded to a row count here.
- *
- * View-only: no actions, no mutations, matches `useAdminSystemHealthQuery`'s
- * short `staleTime` + refetch-on-focus so this page stays close to live.
+ * AdminSystemHealthPageContent — `/:locale/admin/system-health`. Whether
+ * the database, the cache and the background queues answer, and when that
+ * was last checked. Nothing here changes anything.
  */
 
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Grid } from '@desavii/ui/components/layout';
-import { StatCard, DataTable } from '@desavii/ui/components/dashboard';
-import { Card } from '@desavii/ui/components/primitives';
-import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
+import { RefreshCw } from 'lucide-react';
+import { Button, Card } from '@desavii/ui/components/primitives';
+import useAdminFormat, { EMPTY_VALUE } from '../../hooks/useAdminFormat.js';
 import { useAdminSystemHealthQuery } from '../../queries/useAdminSystemHealthQuery.js';
+import AdminDetailState from '../shared/AdminDetailState.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminPanel from '../shared/AdminPanel.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import DetailList from '../shared/DetailList.jsx';
 
-const STATUS_VARIANT = { up: 'success', down: 'danger' };
+const PREFIX = 'admin.systemHealth';
+const JOB_COUNTS = ['waiting', 'active', 'delayed', 'failed'];
+const ICON_SIZE = 16;
 
 export default function AdminSystemHealthPageContent() {
   const { t } = useTranslation();
-  const { locale } = useParams();
-  const { data, isPending, isError, refetch } = useAdminSystemHealthQuery();
+  const { formatDateTime, formatNumber } = useAdminFormat();
+  const query = useAdminSystemHealthQuery();
+  const { data, dataUpdatedAt, isFetching, refetch } = query;
 
-  const statusLabel = (status) =>
-    t(`admin.systemHealth.status.${status}`, { defaultValue: status });
+  const describeService = (service) => (
+    <>
+      <AdminStatusBadge kind="service" status={service.status} />
+      {service.latency_ms !== null && (
+        <>
+          {' '}
+          {t(`${PREFIX}.latency`, { value: formatNumber(service.latency_ms) })}
+        </>
+      )}
+    </>
+  );
 
   const columns = [
     {
       key: 'name',
-      header: t('admin.systemHealth.queues.table.name'),
+      header: t(`${PREFIX}.queues.table.name`),
       render: (queue) =>
-        t(`admin.systemHealth.queues.name.${queue.name}`, {
-          defaultValue: queue.name,
-        }),
+        t(`${PREFIX}.queues.name.${queue.name}`, { defaultValue: queue.name }),
     },
     {
       key: 'status',
-      header: t('admin.systemHealth.queues.table.status'),
-      render: (queue) => statusLabel(queue.status),
+      header: t(`${PREFIX}.queues.table.status`),
+      render: (queue) => (
+        <AdminStatusBadge kind="service" status={queue.status} />
+      ),
     },
-    {
-      key: 'waiting',
-      header: t('admin.systemHealth.queues.table.waiting'),
-      render: (queue) => queue.waiting ?? '—',
-    },
-    {
-      key: 'active',
-      header: t('admin.systemHealth.queues.table.active'),
-      render: (queue) => queue.active ?? '—',
-    },
-    {
-      key: 'delayed',
-      header: t('admin.systemHealth.queues.table.delayed'),
-      render: (queue) => queue.delayed ?? '—',
-    },
-    {
-      key: 'failed',
-      header: t('admin.systemHealth.queues.table.failed'),
-      render: (queue) => queue.failed ?? '—',
-    },
+    ...JOB_COUNTS.map((key) => ({
+      key,
+      header: t(`${PREFIX}.queues.table.${key}`),
+      align: 'right',
+      render: (queue) =>
+        queue[key] === null ? EMPTY_VALUE : formatNumber(queue[key]),
+    })),
   ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.systemHealth.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.systemHealth.heading'),
-            href: `/${locale}/admin/system-health`,
-          },
-        ]}
-      />
-
-      {isError ? (
-        <ErrorState
-          title={t('admin.systemHealth.error.title')}
-          retryLabel={t('admin.systemHealth.error.retry')}
-          onRetry={refetch}
-        />
-      ) : (
-        <Stack gap="8">
-          <Grid columns={4} gap="4">
-            <StatCard
-              label={t('admin.systemHealth.tiles.database')}
-              value={data ? statusLabel(data.database.status) : undefined}
-              variant={STATUS_VARIANT[data?.database.status] ?? 'neutral'}
-              isLoading={isPending}
+    <AdminPage
+      title={t(`${PREFIX}.heading`)}
+      description={
+        data
+          ? t(`${PREFIX}.checkedAt`, {
+              time: formatDateTime(new Date(dataUpdatedAt).toISOString()),
+            })
+          : undefined
+      }
+      actions={
+        <Button
+          variant="secondary"
+          onClick={() => refetch()}
+          loading={isFetching}
+          iconLeft={<RefreshCw size={ICON_SIZE} aria-hidden="true" />}
+        >
+          {t(`${PREFIX}.refresh`)}
+        </Button>
+      }
+    >
+      {data ? (
+        <>
+          <Card padding="lg">
+            <DetailList
+              items={[
+                {
+                  label: t(`${PREFIX}.tiles.database`),
+                  value: describeService(data.database),
+                },
+                {
+                  label: t(`${PREFIX}.tiles.cache`),
+                  value: describeService(data.cache),
+                },
+                {
+                  label: t(`${PREFIX}.tiles.environment`),
+                  value: data.environment,
+                },
+                { label: t(`${PREFIX}.tiles.version`), value: data.version },
+              ]}
             />
-            <StatCard
-              label={t('admin.systemHealth.tiles.cache')}
-              value={data ? statusLabel(data.cache.status) : undefined}
-              variant={STATUS_VARIANT[data?.cache.status] ?? 'neutral'}
-              isLoading={isPending}
-            />
-            <StatCard
-              label={t('admin.systemHealth.tiles.environment')}
-              value={data?.environment}
-              variant="neutral"
-              isLoading={isPending}
-            />
-            <StatCard
-              label={t('admin.systemHealth.tiles.version')}
-              value={data?.version}
-              variant="neutral"
-              isLoading={isPending}
-            />
-          </Grid>
-
-          <Card as="div" padding="lg">
-            <Stack gap="3">
-              <h2>{t('admin.systemHealth.queues.heading')}</h2>
-              <DataTable
-                columns={columns}
-                rows={data?.queues ?? []}
-                rowKey={(queue) => queue.name}
-                isLoading={isPending}
-                emptyTitle={t('admin.systemHealth.queues.empty')}
-              />
-            </Stack>
           </Card>
-        </Stack>
+          <AdminPanel title={t(`${PREFIX}.queues.heading`)} isFlush>
+            <AdminTable
+              caption={t(`${PREFIX}.queues.heading`)}
+              columns={columns}
+              rows={data.queues}
+              rowKey="name"
+              query={{ isPending: false }}
+              emptyTitle={t(`${PREFIX}.queues.empty`)}
+              isFramed={false}
+            />
+          </AdminPanel>
+        </>
+      ) : (
+        <AdminDetailState
+          query={query}
+          errorTitle={t(`${PREFIX}.error.title`)}
+        />
       )}
-    </Section>
+    </AdminPage>
   );
 }

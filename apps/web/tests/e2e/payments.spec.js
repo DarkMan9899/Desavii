@@ -30,31 +30,15 @@
  */
 
 import { test, expect } from './fixtures.js';
+import { requestHotelNight } from './bookingFixtures.js';
 import { loginPageReturningTo } from './loginReturn.js';
 import { ADMIN, apiAccessToken, passSecondFactor } from './secondFactor.js';
 
 const API_BASE_URL = 'http://localhost:4000/api/v1';
 const DEMO_PASSWORD = 'DemoPass!2024';
 
-// A reliably high-capacity, always-available unit — never depleted by
-// other specs (inventory.spec.js's own capacity-consuming flows use the
-// tour/fleet/guide fixtures, never this hotel).
-const HOTEL_SLUG = 'demo-vendor-boutique-yerevan-hotel';
-
-// A per-process salt (mirrors `inventory.spec.js`'s identical fix) so
-// repeated runs land on different dates instead of repeatedly booking
-// the same day — confirmed: without this, a handful of successive local
-// runs exhausted the Standard Room's 5-unit capacity for one fixed date,
-// reintroducing the exact finite-resource problem this helper exists to
-// avoid, just self-inflicted instead of seed-inflicted.
-const RUN_SALT_DAYS = Date.now() % 200;
-
-function futureISO(daysFromNow) {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + daysFromNow + RUN_SALT_DAYS);
-  return d.toISOString().slice(0, 10);
-}
+// Far from the date-specific fixtures other specs have on the hotel.
+const DAYS_AHEAD = 140;
 
 // Logs in as the given demo customer, capturing the access token from
 // the UI login's own `POST /auth/login` network response, then creates
@@ -90,68 +74,11 @@ async function loginAndCreateConfirmedBooking(page, request, email) {
   await expect(page).toHaveURL(/\/en\/account$/, { timeout: 10_000 });
 
   const { data: authData } = await loginResponse.json();
-  const headers = { Authorization: `Bearer ${authData.access_token}` };
-
-  const searchResponse = await request.get(
-    `${API_BASE_URL}/search?keyword=${encodeURIComponent(HOTEL_SLUG)}`,
-  );
-  const { data: searchResults } = await searchResponse.json();
-  const listing = (searchResults ?? []).find((l) => l.slug === HOTEL_SLUG);
-  if (!listing) {
-    throw new Error(`Fixture listing "${HOTEL_SLUG}" not found via search.`);
-  }
-  const unitsResponse = await request.get(
-    `${API_BASE_URL}/availability/${listing.id}/units`,
-  );
-  const { data: units } = await unitsResponse.json();
-  const unit = units.find((u) => u.unit_label === 'Standard Room');
-  if (!unit) {
-    throw new Error(`"Standard Room" unit not found on listing ${listing.id}.`);
-  }
-
-  // A 1-night stay, comfortably far out to avoid any other spec's
-  // date-specific fixtures on this same listing.
-  const dateFrom = futureISO(140);
-  const dateTo = futureISO(141);
-
-  const holdResponse = await request.post(`${API_BASE_URL}/booking-holds`, {
-    headers,
-    data: {
-      items: [{ bookableUnitId: unit.id, dateFrom, dateTo, quantity: 1 }],
-    },
+  const booking = await requestHotelNight(request, {
+    accessToken: authData.access_token,
+    guest: { fullName: 'Elena Simonyan', email },
+    daysAhead: DAYS_AHEAD,
   });
-  if (!holdResponse.ok()) {
-    throw new Error(
-      `Creating a reservation hold failed: ${holdResponse.status()} ${await holdResponse.text()}`,
-    );
-  }
-  const { data: holdBatch } = await holdResponse.json();
-  const { hold_ids: holdIds, quote } = holdBatch.items[0];
-
-  const bookingResponse = await request.post(`${API_BASE_URL}/bookings`, {
-    headers,
-    data: {
-      items: [
-        {
-          holdIds,
-          guests: [{ fullName: 'Elena Simonyan' }],
-          // Step L6.2H4: the customer accepts the hold's server quote.
-          expectedTotalAmount: quote.total_amount,
-          expectedCurrency: quote.currency,
-        },
-      ],
-      guestContactSnapshot: {
-        fullName: 'Elena Simonyan',
-        email,
-      },
-    },
-  });
-  if (!bookingResponse.ok()) {
-    throw new Error(
-      `Creating the booking failed: ${bookingResponse.status()} ${await bookingResponse.text()}`,
-    );
-  }
-  const { data: booking } = await bookingResponse.json();
 
   // Confirmed via the same `booking.confirm` permission the real vendor-
   // confirmation UI relies on (`admin.spec.js`'s own confirm flow uses
@@ -260,8 +187,8 @@ test.describe('Payments switched on (simulated provider)', () => {
     ).toHaveCount(0);
 
     // Same login, same session — the customer payment-history page shows
-    // this same payment, reached via client-side nav (no extra login).
-    await page.getByRole('link', { name: 'Payments', exact: true }).click();
+    // this same payment. The menu has no Payments entry, so by address.
+    await page.goto('/en/account/payments');
     await expect(
       page.getByRole('heading', { name: 'My payments' }),
     ).toBeVisible();
@@ -316,7 +243,7 @@ test.describe('Payments switched on (simulated provider)', () => {
     // `payments.status.SUCCEEDED`) so the first row is guaranteed
     // refundable (`AdminPaymentDetailContent`'s own `REFUNDABLE_STATUSES`
     // is `['SUCCEEDED', 'PARTIALLY_REFUNDED']`).
-    await page.getByTestId('select-trigger').click();
+    await page.getByRole('combobox', { name: 'Status', exact: true }).click();
     await page.getByRole('option', { name: 'Paid', exact: true }).click();
 
     const firstReferenceLink = page
@@ -337,7 +264,9 @@ test.describe('Payments switched on (simulated provider)', () => {
     await expect(page.getByText('Refund issued.')).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText('Refunds')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: 'Refunds' })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 });
 

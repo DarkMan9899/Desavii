@@ -1,0 +1,14 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-2;
+}
+
+.actions--end {
+  @include respond.respond(tablet) {
+    justify-content: flex-end;
+  }
+}

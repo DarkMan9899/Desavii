@@ -11,6 +11,7 @@ import { describe, test, expect } from '@jest/globals';
 import {
   enumerateDates,
   expandCalendarDays,
+  toDayRanges,
 } from '../../../../src/core/domain/calendarExpansion.js';
 
 describe('enumerateDates', () => {
@@ -92,5 +93,20 @@ describe('expandCalendarDays', () => {
     expect(() => expandCalendarDays('2026-08-05', '2026-08-01')).toThrow(
       RangeError,
     );
+  });
+});
+
+describe('toDayRanges', () => {
+  test('joins consecutive days, across the end of a month too', () => {
+    expect(
+      toDayRanges(['2026-08-30', '2026-08-31', '2026-09-01', '2026-09-05']),
+    ).toEqual([
+      { dateFrom: '2026-08-30', dateTo: '2026-09-01' },
+      { dateFrom: '2026-09-05', dateTo: '2026-09-05' },
+    ]);
+  });
+
+  test('has no ranges without days', () => {
+    expect(toDayRanges([])).toEqual([]);
   });
 });

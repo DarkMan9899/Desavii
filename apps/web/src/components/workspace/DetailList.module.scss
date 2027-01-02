@@ -1,0 +1,33 @@
+@use 'tokens' as tokens;
+
+$fact-min-width: 13rem;
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, $fact-min-width), 1fr)
+  );
+  gap: tokens.$space-4 tokens.$space-6;
+  margin: 0;
+}
+
+.item {
+  min-width: 0;
+}
+
+.item--wide {
+  grid-column: 1 / -1;
+}
+
+.label {
+  margin-bottom: tokens.$space-1;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.color(text-muted);
+}
+
+.value {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

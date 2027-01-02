@@ -1,7 +1,6 @@
 /**
- * CompanySwitcher (Phase 1.5): the one company selector both workspaces
- * use, extracted unchanged from Sprint F's `ManagerCompanySwitcher` (same
- * `Select`, same restraint). It renders nothing when there is no real
+ * CompanySwitcher (Phase 1.5): the one company selector the Partner and
+ * the Manager Workspace use in their header. It renders nothing when there is no real
  * choice (zero or one company). Purely presentational: the caller passes
  * the authorized `companies` and the active id, and `onSelect` goes to
  * `useActiveCompany#selectCompany`, which ignores any id outside that list.
@@ -32,6 +31,7 @@ export default function CompanySwitcher({
       searchPlaceholder={selectTexts.searchPlaceholder}
       noOptionsMessage={selectTexts.noOptionsMessage}
       ariaLabel={label}
+      isCompact
       options={options}
       value={String(activeCompanyId ?? '')}
       onChange={(value) => onSelect(Number(value))}

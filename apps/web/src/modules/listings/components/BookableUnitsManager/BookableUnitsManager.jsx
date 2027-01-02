@@ -6,7 +6,7 @@
  * made a real multi-room-type hotel impossible to build through the UI.
  *
  * Used both inline in the Partner Listing Wizard's `AvailabilityStep`
- * AND standalone on the post-publish `PartnerListingRoomsPageContent` —
+ * AND standalone on the listing's own Rooms and units page (`isCompact`) —
  * the same component, so a partner never has to re-enter the wizard just
  * to manage rooms after publishing.
  *
@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, Button } from '@desavii/ui/components/primitives';
 import { Stack, Inline } from '@desavii/ui/components/layout';
 import { Spinner, ErrorState } from '@desavii/ui/components/feedback-overlays';
+import { createNumberFormatter } from '@desavii/ui/utils/numberFormat';
 import {
   useBookableUnitsQuery,
   useRegisterBookableUnitMutation,
@@ -31,11 +32,52 @@ import { bookableUnitProfileShape } from '../../utils/resolveBookableUnitProfile
 import { formatBedConfiguration } from '../../utils/bedConfigurationDisplay.js';
 import { formatMealPlan } from '../ListingDetailPageContent/ListingRoomsSection/roomAttributeLabels.js';
 import BookableUnitForm from './BookableUnitForm.jsx';
+import styles from './BookableUnitsManager.module.scss';
 
-function UnitSummaryRow({ unit, profile, onEdit }) {
-  const { t } = useTranslation();
+function UnitSummaryRow({ unit, profile, onEdit, isCompact }) {
+  const { t, i18n } = useTranslation();
   const bedSummary = formatBedConfiguration(t, unit.bed_configuration);
   const mealLabel = formatMealPlan(t, unit.meal_plan);
+
+  const amountOf = (value) =>
+    isCompact ? createNumberFormatter(i18n.language).format(value) : value;
+  const facts = (
+    <>
+      <span>
+        {t(
+          `partner.listingWizard.availability.${isCompact ? 'capacityTotal' : 'capacitySummary'}`,
+          { count: unit.capacity },
+        )}
+      </span>
+      {unit.max_guests != null && (
+        <span>
+          {t('partner.listingWizard.availability.maxGuestsSummary', {
+            count: unit.max_guests,
+          })}
+        </span>
+      )}
+      {bedSummary && <span>{bedSummary}</span>}
+      {mealLabel && <span>{mealLabel}</span>}
+      {unit.hourly_enabled && (
+        <span>
+          {t('partner.listingWizard.availability.hourlySummary', {
+            amount: amountOf(unit.hourly_price_amount),
+            currency: unit.hourly_price_currency,
+            from: unit.hourly_available_from,
+            until: unit.hourly_available_until,
+          })}
+        </span>
+      )}
+      {unit.base_price_amount != null && (
+        <span className={isCompact ? styles.price : undefined}>
+          {t(`partner.listingWizard.unitPriceSummary.${profile.priceBasis}`, {
+            amount: amountOf(unit.base_price_amount),
+            currency: unit.base_price_currency,
+          })}
+        </span>
+      )}
+    </>
+  );
 
   return (
     // Phase A1: a readiness "Fix" for this unit's price focuses its Edit.
@@ -51,41 +93,7 @@ function UnitSummaryRow({ unit, profile, onEdit }) {
               {t('partner.listingWizard.availability.editUnit')}
             </Button>
           </Inline>
-          <span>
-            {t('partner.listingWizard.availability.capacitySummary', {
-              count: unit.capacity,
-            })}
-          </span>
-          {unit.max_guests != null && (
-            <span>
-              {t('partner.listingWizard.availability.maxGuestsSummary', {
-                count: unit.max_guests,
-              })}
-            </span>
-          )}
-          {bedSummary && <span>{bedSummary}</span>}
-          {mealLabel && <span>{mealLabel}</span>}
-          {unit.hourly_enabled && (
-            <span>
-              {t('partner.listingWizard.availability.hourlySummary', {
-                amount: unit.hourly_price_amount,
-                currency: unit.hourly_price_currency,
-                from: unit.hourly_available_from,
-                until: unit.hourly_available_until,
-              })}
-            </span>
-          )}
-          {unit.base_price_amount != null && (
-            <span>
-              {t(
-                `partner.listingWizard.unitPriceSummary.${profile.priceBasis}`,
-                {
-                  amount: unit.base_price_amount,
-                  currency: unit.base_price_currency,
-                },
-              )}
-            </span>
-          )}
+          {isCompact ? <div className={styles.facts}>{facts}</div> : facts}
         </Stack>
       </Card>
     </div>
@@ -116,12 +124,14 @@ UnitSummaryRow.propTypes = {
   }).isRequired,
   profile: bookableUnitProfileShape.isRequired,
   onEdit: PropTypes.func.isRequired,
+  isCompact: PropTypes.bool.isRequired,
 };
 
 export default function BookableUnitsManager({
   listingId,
   categoryId = null,
   profile,
+  isCompact = false,
 }) {
   const { t } = useTranslation();
   const unitsQuery = useBookableUnitsQuery(listingId);
@@ -241,6 +251,7 @@ export default function BookableUnitsManager({
                 unit={unit}
                 profile={profile}
                 onEdit={() => startEditing(unit.id)}
+                isCompact={isCompact}
               />
             ),
           )}
@@ -277,4 +288,6 @@ BookableUnitsManager.propTypes = {
   // resolved.
   categoryId: PropTypes.number,
   profile: bookableUnitProfileShape.isRequired,
+  // The facts of each unit side by side, instead of one under another.
+  isCompact: PropTypes.bool,
 };

@@ -15,7 +15,7 @@
   justify-content: space-between;
   gap: tokens.$space-3;
   padding-block: tokens.$space-4;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .device {
@@ -24,12 +24,12 @@
   align-items: center;
   gap: tokens.$space-2;
   margin: 0;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .lastUsed {
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

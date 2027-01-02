@@ -1,35 +1,27 @@
 /**
- * AdminPaymentsPageContent — `/:locale/admin/payments` (Phase 16 spec
- * §22). Same orchestrator shape as `AdminBookingsPageContent`: a
- * URL-synced `status` filter over `useAdminPaymentsQuery`'s infinite
- * query (`GET /payments?viewAll=true`), rendered via the shared
- * `DataTable` primitive. Gated server-side by `payment.view`
- * (`requireAuth` + `requireRole(ADMIN_AREA_ROLES)` at the admin route
- * group, `payment.view` inside `PaymentService.listPayments`) and
- * client-side by the same nav-filter every other admin page uses.
+ * AdminPaymentsPageContent — `/:locale/admin/payments`. Every payment on
+ * the marketplace, with the booking it belongs to. While online payments
+ * are switched off the page says so above the records.
  */
 
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { Select } from '@desavii/ui/components/form-controls';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import { Alert, ErrorState } from '@desavii/ui/components/feedback-overlays';
-import { createNumberFormatter } from '@desavii/ui/utils/numberFormat';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
+import { usePaymentsConfigQuery } from '../../../payments/index.js';
 import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
+import useAdminFormat from '../../hooks/useAdminFormat.js';
 import { useAdminPaymentsQuery } from '../../queries/useAdminPaymentsQuery.js';
-import {
-  PaymentStatusBadge,
-  usePaymentsConfigQuery,
-} from '../../../payments/index.js';
-import useSelectTexts from '../../../../hooks/useSelectTexts.js';
+import { statusOptions } from '../../utils/adminStatus.js';
+import AdminFilters from '../shared/AdminFilters.jsx';
+import AdminFilterSelect from '../shared/AdminFilterSelect.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminSortSelect, { DEFAULT_SORT } from '../shared/AdminSortSelect.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import PaymentsPausedNotice from '../shared/PaymentsPausedNotice.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
 
-const DEFAULT_FILTERS = { status: '' };
-
-const STATUS_CODES = [
+const DEFAULT_FILTERS = { status: '', sort: DEFAULT_SORT };
+const STATUSES = [
   'CREATED',
   'REQUIRES_ACTION',
   'PROCESSING',
@@ -42,64 +34,42 @@ const STATUS_CODES = [
 ];
 
 export default function AdminPaymentsPageContent() {
-  const selectTexts = useSelectTexts();
-  const { t, i18n } = useTranslation();
-  const { locale } = useParams();
-
-  const { filters, updateFilters } = useAdminListFilters(DEFAULT_FILTERS);
+  const { t } = useTranslation();
+  const { formatAmount, formatDate } = useAdminFormat();
+  const { filters, updateFilters, activeCount, clearFilters } =
+    useAdminListFilters(DEFAULT_FILTERS);
   const { data: paymentsConfig } = usePaymentsConfigQuery();
-
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useAdminPaymentsQuery({ status: filters.status });
-
+  const query = useAdminPaymentsQuery(filters);
   const payments = useMemo(
-    () => data?.pages.flatMap((page) => page.results) ?? [],
-    [data],
-  );
-
-  const statusOptions = [
-    { value: '', label: t('admin.payments.filters.statusAll') },
-    ...STATUS_CODES.map((code) => ({
-      value: code,
-      label: t(`payments.status.${code}`, { defaultValue: code }),
-    })),
-  ];
-
-  const amountFormatter = useMemo(
-    () => createNumberFormatter(i18n.language),
-    [i18n.language],
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data],
   );
 
   const columns = [
     {
       key: 'reference',
       header: t('admin.payments.table.reference'),
+      isNoWrap: true,
       render: (payment) => (
-        <RouterLink href={`/${locale}/admin/payments/${payment.id}`}>
+        <RecordLink kind="payment" id={payment.id}>
           {payment.payment_reference}
-        </RouterLink>
+        </RecordLink>
       ),
     },
     {
       key: 'booking',
       header: t('admin.payments.table.booking'),
       render: (payment) => (
-        <RouterLink href={`/${locale}/admin/bookings/${payment.booking_id}`}>
+        <RecordLink kind="booking" id={payment.booking_id}>
           {t('admin.payments.table.bookingLink', { id: payment.booking_id })}
-        </RouterLink>
+        </RecordLink>
       ),
     },
     {
-      key: 'status',
-      header: t('admin.payments.table.status'),
-      render: (payment) => <PaymentStatusBadge status={payment.status} />,
+      key: 'created',
+      header: t('admin.payments.table.created'),
+      isNoWrap: true,
+      render: (payment) => formatDate(payment.created_at),
     },
     {
       key: 'provider',
@@ -110,69 +80,50 @@ export default function AdminPaymentsPageContent() {
         }),
     },
     {
+      key: 'status',
+      header: t('admin.payments.table.status'),
+      render: (payment) => (
+        <AdminStatusBadge kind="payment" status={payment.status} />
+      ),
+    },
+    {
       key: 'total',
       header: t('admin.payments.table.total'),
-      render: (payment) =>
-        `${amountFormatter.format(payment.total_amount)} ${payment.currency}`,
+      align: 'right',
+      isNoWrap: true,
+      render: (payment) => formatAmount(payment.total_amount, payment.currency),
     },
   ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.payments.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.payments.heading'),
-            href: `/${locale}/admin/payments`,
-          },
-        ]}
-      />
+    <AdminPage
+      title={t('admin.payments.heading')}
+      description={t('admin.payments.description')}
+    >
+      {paymentsConfig && !paymentsConfig.enabled && <PaymentsPausedNotice />}
 
-      {isError ? (
-        <ErrorState
-          title={t('admin.payments.error.title')}
-          retryLabel={t('admin.payments.error.retry')}
-          onRetry={refetch}
+      <AdminFilters activeCount={activeCount} onClear={clearFilters}>
+        <AdminFilterSelect
+          label={t('admin.payments.filters.statusLabel')}
+          allLabel={t('admin.payments.filters.statusAll')}
+          options={statusOptions(t, 'payment', STATUSES)}
+          value={filters.status}
+          onChange={(status) => updateFilters({ status })}
         />
-      ) : (
-        <Stack gap="4">
-          {paymentsConfig && !paymentsConfig.enabled && (
-            <Alert
-              variant="info"
-              title={t('admin.payments.pausedBanner.title')}
-            >
-              {t('admin.payments.pausedBanner.description')}
-            </Alert>
-          )}
+        <AdminSortSelect
+          value={filters.sort}
+          onChange={(sort) => updateFilters({ sort })}
+        />
+      </AdminFilters>
 
-          <Inline gap="3" wrap>
-            <Select
-              placeholder={selectTexts.placeholder}
-              searchPlaceholder={selectTexts.searchPlaceholder}
-              noOptionsMessage={selectTexts.noOptionsMessage}
-              ariaLabel={t('admin.payments.filters.statusLabel')}
-              options={statusOptions}
-              value={filters.status}
-              onChange={(value) => updateFilters({ status: value })}
-            />
-          </Inline>
-
-          <DataTable
-            columns={columns}
-            rows={payments}
-            isLoading={isPending}
-            emptyTitle={t('admin.payments.empty.title')}
-            emptyDescription={t('admin.payments.empty.description')}
-            hasMore={Boolean(hasNextPage)}
-            isLoadingMore={isFetchingNextPage}
-            onLoadMore={fetchNextPage}
-            loadMoreLabel={t('admin.payments.loadMore')}
-          />
-        </Stack>
-      )}
-    </Section>
+      <AdminTable
+        caption={t('admin.payments.heading')}
+        columns={columns}
+        rows={payments}
+        query={query}
+        emptyTitle={t('admin.payments.empty.title')}
+        emptyDescription={t('admin.payments.empty.description')}
+      />
+    </AdminPage>
   );
 }

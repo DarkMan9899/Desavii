@@ -5,12 +5,12 @@
   margin: 0 0 tokens.$space-1;
   font-family: tokens.$font-heading;
   font-size: tokens.$font-size-h4;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .description {
   margin: 0 0 tokens.$space-4;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }
 
@@ -19,7 +19,7 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding: tokens.$space-3;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
 
   @include respond.respond(tablet) {
@@ -32,10 +32,11 @@
 .categoryName {
   margin: 0;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .switches {
   display: flex;
-  gap: tokens.$space-6;
+  flex-wrap: wrap;
+  gap: tokens.$space-2 tokens.$space-6;
 }

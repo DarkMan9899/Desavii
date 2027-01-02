@@ -5,7 +5,8 @@
  * surfaces, mirroring `AdminCmsDetailContent.jsx`'s own split exactly:
  * a settings card (slug/category/tags/cover) and a `Tabs`-per-locale
  * content editor (title/excerpt/body/SEO), each locale saved via its
- * own `PUT .../translations/:languageCode` call so switching tabs never
+ * own `PUT .../translations/:languageCode` call. What is typed is kept
+ * outside the tabs (`useLocaleDrafts`), so switching between them never
  * discards an unsaved edit in another locale. `body` is authored as
  * plain Markdown text (spec §11's "smallest safe format" — no rich-text
  * editor framework) — Preview renders it through the same
@@ -15,14 +16,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { Section, Stack, Inline } from '@desavii/ui/components/layout';
 import { Input, Select, Textarea } from '@desavii/ui/components/form-controls';
 import { Button, Card, Badge } from '@desavii/ui/components/primitives';
 import { Tabs } from '@desavii/ui/components/navigation';
 import {
   Spinner,
-  ErrorState,
   Alert,
   Modal,
 } from '@desavii/ui/components/feedback-overlays';
@@ -47,7 +47,11 @@ import { usePublishPostMutation } from '../../mutations/usePublishPostMutation.j
 import { useUnpublishPostMutation } from '../../mutations/useUnpublishPostMutation.js';
 import { useSchedulePostMutation } from '../../mutations/useSchedulePostMutation.js';
 import { useUnschedulePostMutation } from '../../mutations/useUnschedulePostMutation.js';
+import useLocaleDrafts from '../../../../hooks/useLocaleDrafts.js';
 import useSelectTexts from '../../../../hooks/useSelectTexts.js';
+import describeFailure from '../../utils/describeFailure.js';
+import BlogPostLoadError from '../BlogPostLoadError/BlogPostLoadError.jsx';
+import blogWorkspaceRoot from '../../utils/blogWorkspaceRoot.js';
 import styles from './BlogPostEditorContent.module.scss';
 
 function useCategoryOptions(locale) {
@@ -164,57 +168,55 @@ TagsEditor.propTypes = {
   disabled: PropTypes.bool,
 };
 
+const EMPTY_TEXT = {
+  title: '',
+  excerpt: '',
+  body: '',
+  seo_title: '',
+  seo_description: '',
+};
+
 function TranslationEditor({
   postId,
   languageCode,
   translation = undefined,
+  draft = undefined,
+  onChange,
+  onSaved,
   canWrite,
 }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const upsertMutation = useUpsertPostTranslationMutation(postId);
-  const [title, setTitle] = useState(translation?.title ?? '');
-  const [excerpt, setExcerpt] = useState(translation?.excerpt ?? '');
-  const [body, setBody] = useState(translation?.body ?? '');
-  const [seoTitle, setSeoTitle] = useState(translation?.seo_title ?? '');
-  const [seoDescription, setSeoDescription] = useState(
-    translation?.seo_description ?? '',
-  );
   const [isPreview, setIsPreview] = useState(false);
+  const saved = Object.fromEntries(
+    Object.entries(EMPTY_TEXT).map(([field, empty]) => [
+      field,
+      translation?.[field] ?? empty,
+    ]),
+  );
+  const text = { ...saved, ...draft };
+  const change = (field) => (event) =>
+    onChange({ [field]: event.target.value });
 
-  useEffect(() => {
-    setTitle(translation?.title ?? '');
-    setExcerpt(translation?.excerpt ?? '');
-    setBody(translation?.body ?? '');
-    setSeoTitle(translation?.seo_title ?? '');
-    setSeoDescription(translation?.seo_description ?? '');
-  }, [translation]);
-
-  const handleSave = useCallback(async () => {
+  const handleSave = async () => {
     try {
       await upsertMutation.mutateAsync({
         languageCode,
-        title,
-        excerpt,
-        body,
-        seoTitle,
-        seoDescription,
+        title: text.title,
+        excerpt: text.excerpt,
+        body: text.body,
+        seoTitle: text.seo_title,
+        seoDescription: text.seo_description,
       });
+      await onSaved();
       showToast(t('marketing.editor.saveSuccess'), { variant: 'success' });
-    } catch {
-      showToast(t('marketing.editor.saveError'), { variant: 'danger' });
+    } catch (error) {
+      showToast(describeFailure(t, error, 'marketing.editor.saveError'), {
+        variant: 'danger',
+      });
     }
-  }, [
-    upsertMutation,
-    languageCode,
-    title,
-    excerpt,
-    body,
-    seoTitle,
-    seoDescription,
-    showToast,
-    t,
-  ]);
+  };
 
   return (
     <Stack gap="4">
@@ -227,28 +229,31 @@ function TranslationEditor({
       )}
       <Input
         label={t('marketing.editor.titleLabel')}
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        value={text.title}
+        onChange={change('title')}
         required
         disabled={!canWrite}
       />
       <Textarea
         label={t('marketing.editor.excerptLabel')}
         helperText={t('marketing.editor.excerptHint')}
-        value={excerpt}
-        onChange={(event) => setExcerpt(event.target.value)}
+        value={text.excerpt}
+        onChange={change('excerpt')}
         rows={2}
         disabled={!canWrite}
       />
 
-      <Inline justify="space-between" align="center">
-        <span className={styles.bodyLabel}>
-          {t('marketing.editor.bodyLabel')}
-        </span>
+      <Inline justify={isPreview ? 'space-between' : 'flex-end'} align="center">
+        {isPreview && (
+          <span className={styles.bodyLabel}>
+            {t('marketing.editor.bodyLabel')}
+          </span>
+        )}
         <Button
           type="button"
           variant="ghost"
           size="sm"
+          ariaPressed={isPreview}
           onClick={() => setIsPreview((current) => !current)}
         >
           {t('marketing.editor.previewAction')}
@@ -256,14 +261,14 @@ function TranslationEditor({
       </Inline>
       {isPreview ? (
         <div className={styles.previewBox}>
-          <MarkdownContent>{body || ' '}</MarkdownContent>
+          <MarkdownContent>{text.body || ' '}</MarkdownContent>
         </div>
       ) : (
         <Textarea
-          label=""
+          label={t('marketing.editor.bodyLabel')}
           helperText={t('marketing.editor.bodyHint')}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
+          value={text.body}
+          onChange={change('body')}
           rows={16}
           disabled={!canWrite}
         />
@@ -275,14 +280,14 @@ function TranslationEditor({
           <p className={styles.seoHint}>{t('marketing.editor.seoHint')}</p>
           <Input
             label={t('marketing.editor.seoTitleLabel')}
-            value={seoTitle}
-            onChange={(event) => setSeoTitle(event.target.value)}
+            value={text.seo_title}
+            onChange={change('seo_title')}
             disabled={!canWrite}
           />
           <Textarea
             label={t('marketing.editor.seoDescriptionLabel')}
-            value={seoDescription}
-            onChange={(event) => setSeoDescription(event.target.value)}
+            value={text.seo_description}
+            onChange={change('seo_description')}
             rows={2}
             disabled={!canWrite}
           />
@@ -294,6 +299,7 @@ function TranslationEditor({
           <Button
             variant="primary"
             onClick={handleSave}
+            disabled={!text.title.trim()}
             loading={upsertMutation.isPending}
           >
             {t('marketing.editor.saveAction')}
@@ -314,6 +320,10 @@ TranslationEditor.propTypes = {
     seo_title: PropTypes.string,
     seo_description: PropTypes.string,
   }),
+  // What is typed for this language and not saved yet.
+  draft: PropTypes.objectOf(PropTypes.string),
+  onChange: PropTypes.func.isRequired,
+  onSaved: PropTypes.func.isRequired,
   canWrite: PropTypes.bool.isRequired,
 };
 
@@ -321,7 +331,6 @@ export default function BlogPostEditorContent({ basePath }) {
   const selectTexts = useSelectTexts();
   const { t, i18n } = useTranslation();
   const { locale, id } = useParams();
-  const navigate = useNavigate();
   const { showToast } = useToast();
   const { permissions } = useAuth();
   const canPublish = permissions.includes('blog.publish');
@@ -349,7 +358,8 @@ export default function BlogPostEditorContent({ basePath }) {
   const [slug, setSlug] = useState('');
   const [categorySlug, setCategorySlug] = useState('');
   const [tagNames, setTagNames] = useState([]);
-  const [activeLocale, setActiveLocale] = useState(SUPPORTED_LOCALES[0]);
+  const { drafts, changeDraft, clearDraft } = useLocaleDrafts();
+  const [chosenLocale, setChosenLocale] = useState(null);
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [scheduleDate, setScheduleDate] = useState('');
 
@@ -377,7 +387,7 @@ export default function BlogPostEditorContent({ basePath }) {
       });
       showToast(t('marketing.editor.saveSuccess'), { variant: 'success' });
     } catch (err) {
-      showToast(err.message || t('marketing.editor.saveError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.saveError'), {
         variant: 'danger',
       });
     }
@@ -388,7 +398,7 @@ export default function BlogPostEditorContent({ basePath }) {
       try {
         await attachCoverMutation.mutateAsync({ file, altText: post?.slug });
       } catch (err) {
-        showToast(err.message || t('marketing.editor.saveError'), {
+        showToast(describeFailure(t, err, 'marketing.editor.saveError'), {
           variant: 'danger',
         });
       }
@@ -400,7 +410,7 @@ export default function BlogPostEditorContent({ basePath }) {
     try {
       await removeCoverMutation.mutateAsync();
     } catch (err) {
-      showToast(err.message || t('marketing.editor.saveError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.saveError'), {
         variant: 'danger',
       });
     }
@@ -411,7 +421,7 @@ export default function BlogPostEditorContent({ basePath }) {
       await publishMutation.mutateAsync();
       showToast(t('marketing.editor.publishSuccess'), { variant: 'success' });
     } catch (err) {
-      showToast(err.message || t('marketing.editor.publishError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.publishError'), {
         variant: 'danger',
       });
     }
@@ -424,7 +434,7 @@ export default function BlogPostEditorContent({ basePath }) {
         variant: 'success',
       });
     } catch (err) {
-      showToast(err.message || t('marketing.editor.unpublishError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.unpublishError'), {
         variant: 'danger',
       });
     }
@@ -437,7 +447,7 @@ export default function BlogPostEditorContent({ basePath }) {
       showToast(t('marketing.editor.scheduleSuccess'), { variant: 'success' });
       setIsScheduleOpen(false);
     } catch (err) {
-      showToast(err.message || t('marketing.editor.scheduleError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.scheduleError'), {
         variant: 'danger',
       });
     }
@@ -450,7 +460,7 @@ export default function BlogPostEditorContent({ basePath }) {
         variant: 'success',
       });
     } catch (err) {
-      showToast(err.message || t('marketing.editor.saveError'), {
+      showToast(describeFailure(t, err, 'marketing.editor.saveError'), {
         variant: 'danger',
       });
     }
@@ -475,23 +485,8 @@ export default function BlogPostEditorContent({ basePath }) {
   }
 
   if (isError) {
-    if (error?.status === 404) {
-      return (
-        <ErrorState
-          title={t('errors.notFound.title')}
-          retryLabel={t('marketing.posts.error.retry')}
-          onRetry={() => navigate(`/${locale}${basePath}`)}
-        />
-      );
-    }
     return (
-      <Section>
-        <ErrorState
-          title={t('marketing.posts.error.title')}
-          retryLabel={t('marketing.posts.error.retry')}
-          onRetry={refetch}
-        />
-      </Section>
+      <BlogPostLoadError error={error} onRetry={refetch} basePath={basePath} />
     );
   }
 
@@ -501,6 +496,14 @@ export default function BlogPostEditorContent({ basePath }) {
       translation,
     ]),
   );
+
+  // Opens on a language the post is written in, the reader's own if it can.
+  const activeLocale =
+    chosenLocale ??
+    [locale, ...SUPPORTED_LOCALES].find((code) =>
+      translationByLocale.has(code),
+    ) ??
+    SUPPORTED_LOCALES[0];
 
   const categoryOptions = [
     { value: '', label: t('marketing.editor.categoryNone') },
@@ -519,6 +522,12 @@ export default function BlogPostEditorContent({ basePath }) {
         postId={postId}
         languageCode={code}
         translation={translationByLocale.get(code)}
+        draft={drafts[code]}
+        onChange={(fields) => changeDraft(code, fields)}
+        onSaved={async () => {
+          await refetch();
+          clearDraft(code);
+        }}
         canWrite
       />
     ),
@@ -529,7 +538,7 @@ export default function BlogPostEditorContent({ basePath }) {
       <PageHeader
         title={post.slug}
         breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
+          blogWorkspaceRoot(t, locale, basePath),
           {
             label: t('marketing.posts.heading'),
             href: `/${locale}${basePath}`,
@@ -655,7 +664,7 @@ export default function BlogPostEditorContent({ basePath }) {
             <Tabs
               tabs={tabs}
               activeTabId={activeLocale}
-              onChange={setActiveLocale}
+              onChange={setChosenLocale}
               ariaLabel={t('marketing.editor.translationsHeading')}
             />
           </Stack>

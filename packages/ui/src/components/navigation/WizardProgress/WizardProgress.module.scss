@@ -23,6 +23,7 @@
 // the current step into view.
 
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/typography' as typography;
 @use '../../../functions' as fn;
@@ -49,7 +50,7 @@ $fitted-min-width: bp.$breakpoint-laptop;
   margin: 0;
   font-size: fn.rem(typography.$font-size-small);
   font-weight: 600;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .steps {
@@ -101,7 +102,7 @@ $fitted-min-width: bp.$breakpoint-laptop;
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 
@@ -123,8 +124,8 @@ $fitted-min-width: bp.$breakpoint-laptop;
   width: $step-number-size;
   height: $step-number-size;
   border-radius: 50%;
-  background-color: colors.$color-gray-100;
-  color: colors.$color-gray-600;
+  background-color: theme.color(surface-muted);
+  color: theme.color(text-muted);
   font-size: fn.rem(typography.$font-size-small);
   font-weight: 600;
 
@@ -148,9 +149,9 @@ $fitted-min-width: bp.$breakpoint-laptop;
 // both the current and the completed step, and the icon carries the
 // meaning without colour.
 .stepButton--attention .stepNumber {
-  background-color: colors.$color-white;
-  color: colors.$color-warning-strong;
-  box-shadow: inset 0 0 0 2px colors.$color-warning-strong;
+  background-color: theme.color(surface);
+  color: theme.color(warning-strong);
+  box-shadow: inset 0 0 0 2px theme.color(warning-strong);
 }
 
 .stepButton--current.stepButton--attention .stepNumber {
@@ -162,7 +163,7 @@ $fitted-min-width: bp.$breakpoint-laptop;
 .stepLabel {
   font-size: fn.rem(typography.$font-size-small);
   font-weight: 600;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   white-space: nowrap;
 
   @include fitted {
@@ -178,7 +179,7 @@ $fitted-min-width: bp.$breakpoint-laptop;
 }
 
 .stepButton--current .stepLabel {
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .connector {
@@ -189,7 +190,7 @@ $fitted-min-width: bp.$breakpoint-laptop;
   flex: 0 0 32px;
   height: 2px;
   margin: 0 spacing.$space-2;
-  background-color: colors.$color-gray-200;
+  background-color: theme.color(surface-strong);
 
   // Between this step's number and the next one's, centred on the numbers.
   @include fitted {

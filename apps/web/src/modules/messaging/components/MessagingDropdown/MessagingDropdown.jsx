@@ -19,7 +19,10 @@ import styles from './MessagingDropdown.module.scss';
 
 const DROPDOWN_LIMIT = 6;
 
-export default function MessagingDropdown({ onNavigate = undefined }) {
+export default function MessagingDropdown({
+  workspace = 'account',
+  onNavigate = undefined,
+}) {
   const { t } = useTranslation();
   const { locale } = useParams();
   const navigate = useNavigate();
@@ -28,10 +31,11 @@ export default function MessagingDropdown({ onNavigate = undefined }) {
   });
 
   const conversations = data?.pages[0]?.results ?? [];
+  const messagesPath = `/${locale}/${workspace}/messages`;
 
   function openConversation(conversationId) {
     onNavigate?.();
-    navigate(`/${locale}/account/messages/${conversationId}`);
+    navigate(`${messagesPath}/${conversationId}`);
   }
 
   return (
@@ -73,11 +77,7 @@ export default function MessagingDropdown({ onNavigate = undefined }) {
         </ul>
       )}
 
-      <Link
-        to={`/${locale}/account/messages`}
-        className={styles.viewAll}
-        onClick={onNavigate}
-      >
+      <Link to={messagesPath} className={styles.viewAll} onClick={onNavigate}>
         {t('messaging.dropdown.viewAll')}
       </Link>
     </div>
@@ -85,5 +85,6 @@ export default function MessagingDropdown({ onNavigate = undefined }) {
 }
 
 MessagingDropdown.propTypes = {
+  workspace: PropTypes.string,
   onNavigate: PropTypes.func,
 };

@@ -1,82 +1,154 @@
 // CustomerAccountLayout — tokens only, consumed from @desavii/ui.
 
 @use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
 @use 'mixins/respond' as respond;
 
-// A restrained top-of-page wash — establishes the "premium" register
-// without borrowing Home's full cinematic scene (brief: "do not copy
-// Home's cinematic intensity directly into a dashboard"). Fixed behind
-// the content, fades to transparent well before the fold.
-.ambient {
-  position: fixed;
-  inset-inline: 0;
+// Menu and page together: a line of text stays readable beside the menu.
+$frame-max-width: 1280px;
+$sidebar-width: 248px;
+$glow-height: 320px;
+$header-height: 64px;
+$tab-bar-height: 60px;
+
+// Whatever the browser scrolls to, "Skip to content" or the next control
+// under the keyboard, stops clear of the header and the bar. On the page
+// itself: Firefox counts a control hidden by them as visible otherwise.
+:global(html):has(.account) {
+  scroll-padding-block: $header-height calc($tab-bar-height + tokens.$space-4);
+
+  @include respond.respond(laptop) {
+    scroll-padding-block-end: 0;
+  }
+}
+
+.account {
+  --account-header-height: #{$header-height};
+  --account-tab-bar-height: #{$tab-bar-height};
+  // What a page that fills the screen (messages) leaves to everything else.
+  --workspace-page-chrome: 20.5rem;
+  --account-frame-inset: max(
+    #{tokens.$space-6},
+    calc((100% - #{$frame-max-width}) / 2)
+  );
+
+  position: relative;
+  isolation: isolate;
+
+  // Daylight falling in from the top: the brand's blue, thinning out.
+  &::before {
+    position: absolute;
+    inset-block-start: var(--account-header-height);
+    inset-inline: 0;
+    z-index: -1;
+    height: $glow-height;
+    background: linear-gradient(
+      180deg,
+      tokens.color(accent, 0.08),
+      tokens.color(accent, 0)
+    );
+    content: '';
+  }
+
+  @include respond.respond(laptop) {
+    --workspace-page-chrome: 17rem;
+  }
+
+  @include respond.respond(tablet) {
+    --ds-page-title-size: #{tokens.$font-size-h2};
+    --ds-page-title-line: #{tokens.$line-height-h2};
+  }
+}
+
+.header {
+  position: sticky;
   top: 0;
-  height: 420px;
-  z-index: -1;
-  background:
-    radial-gradient(
-      1200px 420px at 15% -10%,
-      rgba(tokens.$color-royal-blue, 0.07),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 380px at 85% -15%,
-      rgba(tokens.$color-gold, 0.05),
-      transparent 55%
-    ),
-    linear-gradient(180deg, rgba(tokens.$color-navy, 0.03), transparent);
+  z-index: tokens.$z-sticky-header;
+  border-block-end: 1px solid tokens.color(border);
+  background-color: tokens.color(surface);
 }
 
-.body {
+.headerBar {
   display: flex;
-  flex-direction: column;
-  gap: tokens.$space-8;
-  padding-block: tokens.$space-8;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-4;
+  height: var(--account-header-height);
+  padding-inline: tokens.$space-4;
 
   @include respond.respond(tablet) {
-    flex-direction: row;
-    align-items: flex-start;
+    padding-inline: var(--account-frame-inset);
   }
 }
 
-.sidebarColumn {
+.wordmark {
+  border-radius: tokens.$radius-sm;
+  color: tokens.color(heading);
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: tokens.$line-height-h4;
+  text-decoration: none;
+  @include focus.focus-ring;
+}
+
+.controls {
   display: flex;
-  flex-direction: column;
-  gap: tokens.$space-3;
-  flex-shrink: 0;
-
-  @include respond.respond(tablet) {
-    width: 260px;
-    position: sticky;
-    top: tokens.$space-8;
-  }
+  align-items: center;
+  gap: tokens.$space-2;
 }
 
-// The identity card is desktop/tablet-only — the mobile bottom nav
-// already carries the account entry point (Header's own UserMenu), and
-// there's no room to spare above a fixed bottom bar without pushing page
-// content down on every single Account screen.
-.sidebarColumn > :first-child {
-  display: none;
-
-  @include respond.respond(tablet) {
-    display: flex;
-  }
-}
-
+// Hidden here too, not only left out by the layout: on the way to a narrower
+// window it would squeeze the page until the next render.
 .sidebar {
-  // Layout only — all premium visual treatment lives in Sidebar's own
-  // `variant="premium"` styles.
+  position: sticky;
+  top: var(--account-header-height);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: tokens.$space-6;
+  align-self: flex-start;
+  box-sizing: content-box;
+  width: $sidebar-width;
+  max-height: calc(100vh - var(--account-header-height));
+  margin-inline-start: calc(var(--account-frame-inset) - #{tokens.$space-2});
+  // Room for the focus ring and the current entry's outline.
+  padding: tokens.$space-8 tokens.$space-2;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @media (max-width: #{tokens.$breakpoint-laptop - 1px}) {
+    display: none;
+  }
 }
 
 .content {
-  flex: 1;
-  min-width: 0;
-  // Mobile: the Sidebar becomes a fixed bottom bar (`Sidebar.module.scss`)
-  // — keep the last section's content clear of it.
-  padding-bottom: 72px;
+  padding: tokens.$space-6 tokens.$space-4;
+  padding-block-end: calc(
+    var(--account-tab-bar-height) + env(safe-area-inset-bottom) +
+      #{tokens.$space-8}
+  );
 
   @include respond.respond(tablet) {
-    padding-bottom: 0;
+    padding-block-start: tokens.$space-8;
+    padding-inline: tokens.$space-6;
   }
+
+  @include respond.respond(laptop) {
+    padding-block-end: tokens.$space-16;
+    padding-inline: tokens.$space-8 0;
+    margin-inline-end: tokens.$space-6;
+    max-width: calc(#{$frame-max-width} - #{$sidebar-width});
+  }
+}
+
+.drawerControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-3;
+  margin-block-start: tokens.$space-4;
+  padding-block-start: tokens.$space-4;
+  border-block-start: 1px solid tokens.color(border);
 }

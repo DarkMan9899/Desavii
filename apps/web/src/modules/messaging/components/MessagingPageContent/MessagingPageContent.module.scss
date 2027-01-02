@@ -5,10 +5,10 @@
   display: flex;
   height: calc(100vh - 220px);
   min-height: 480px;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-lg;
   overflow: hidden;
-  background-color: tokens.$color-white;
+  background-color: tokens.color(surface);
 }
 
 .listPane {
@@ -16,7 +16,7 @@
   flex-direction: column;
   width: 100%;
   min-height: 0;
-  border-right: 1px solid tokens.$color-gray-200;
+  border-right: 1px solid tokens.color(border);
 
   &--hiddenOnMobile {
     display: none;
@@ -39,7 +39,7 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding: tokens.$space-3;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
 }
 
 .chatPane {
@@ -56,20 +56,27 @@
   }
 }
 
-// `variant="premium"` (2026 Customer Account redesign) — opt-in, see
-// MessagingPageContent.jsx's own header for why this is additive-only.
-.layout--premium {
-  border: none;
-  border-radius: tokens.$radius-xl;
-  @include tokens.elevation-1;
+// `variant="workspace"`: the header above it also has a breadcrumb and a
+// description. A layout with more around the page says how much.
+$workspace-chrome: 17rem;
+
+.layout--workspace {
+  height: calc(100dvh - var(--workspace-page-chrome, #{$workspace-chrome}));
+
+  .chatPane {
+    flex-direction: column;
+    justify-content: center;
+  }
 }
 
-// `variant="operational"` (Partner Workspace Sprint 4) — opt-in, see
-// MessagingPageContent.jsx's own header. A thin navy top border, the same
-// restrained "workspace canvas" signature as `PartnerWorkspaceIdentity`'s
-// solid-navy anchor — no elevation, no gradient.
-.layout--operational {
-  border-top: 2px solid tokens.$color-navy;
+// The list is out of sight below a laptop while a thread is open.
+.back {
+  padding: tokens.$space-2;
+  border-bottom: 1px solid tokens.color(border);
+
+  @include respond.respond(laptop) {
+    display: none;
+  }
 }
 
 .selectPrompt {
@@ -78,6 +85,6 @@
   justify-content: center;
   width: 100%;
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }

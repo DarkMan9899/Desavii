@@ -60,6 +60,20 @@ function collectSpamSignals(title, description = '') {
   return signals;
 }
 
+const MAX_SCORE = 100;
+const DUPLICATE_WEIGHT = 60;
+const SIGNAL_WEIGHT = 15;
+
+/** How suspicious a listing looks, from 0 to 100. */
+function toScore(duplicateSimilarity, signals) {
+  return Math.min(
+    MAX_SCORE,
+    Math.round(
+      duplicateSimilarity * DUPLICATE_WEIGHT + signals.length * SIGNAL_WEIGHT,
+    ),
+  );
+}
+
 export class ModerationHeuristicsService {
   #listingService;
 
@@ -110,9 +124,7 @@ export class ModerationHeuristicsService {
           signals.push('POSSIBLE_DUPLICATE_TITLE');
         }
 
-        const score = Math.round(
-          maxDuplicateSimilarity * 60 + signals.length * 15,
-        );
+        const score = toScore(maxDuplicateSimilarity, signals);
 
         return {
           listingId: listing.id,
@@ -159,10 +171,7 @@ export class ModerationHeuristicsService {
       signals.push('POSSIBLE_DUPLICATE_TITLE');
     }
 
-    const heuristicScore = Math.min(
-      100,
-      Math.round(maxDuplicateSimilarity * 60 + signals.length * 15),
-    );
+    const heuristicScore = toScore(maxDuplicateSimilarity, signals);
 
     const { system, user } = buildModerationPrompt({
       heuristicScore,

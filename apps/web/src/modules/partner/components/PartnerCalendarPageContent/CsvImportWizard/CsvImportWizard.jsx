@@ -31,6 +31,7 @@ import {
   EXTERNAL_RESERVATION_SOURCE_CODES,
   INT_UNSIGNED_MAX,
 } from '../../../../availability/index.js';
+import { getApiErrorSummary } from '../../../../../utils/apiErrorFeedback.js';
 import { useToast } from '../../../../../contexts/ToastContext.jsx';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -194,7 +195,8 @@ export default function CsvImportWizard({
     {
       key: 'error',
       header: t('partner.calendar.csvImport.columns.error'),
-      render: (row) => row.error || '—',
+      render: (row) =>
+        row.code ? getApiErrorSummary(t, { code: row.code }) : '—',
     },
   ];
 
@@ -205,6 +207,7 @@ export default function CsvImportWizard({
       isOpen
       onClose={onClose}
       title={t('partner.calendar.csvImport.title')}
+      closeLabel={t('partner.calendar.csvImport.cancelAction')}
       size="lg"
       footer={
         <Inline gap="3" justify="flex-end">
@@ -260,6 +263,7 @@ export default function CsvImportWizard({
               })}
             </p>
             <DataTable
+              caption={t('partner.calendar.csvImport.title')}
               columns={previewColumns}
               rows={parsedRows}
               rowKey={(_row, index) => index}
@@ -277,6 +281,7 @@ export default function CsvImportWizard({
               })}
             </p>
             <DataTable
+              caption={t('partner.calendar.csvImport.title')}
               columns={resultColumns}
               rows={results}
               rowKey={(row) => row.index}

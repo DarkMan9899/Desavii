@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
@@ -7,9 +7,6 @@ import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import AdminBookingDetailContent from './AdminBookingDetailContent.jsx';
 import { useAdminBookingDetailQuery } from '../../queries/useAdminBookingDetailQuery.js';
 import { useAdminBookingHistoryQuery } from '../../queries/useAdminBookingHistoryQuery.js';
-import { useAdminUserDetailQuery } from '../../queries/useAdminUserDetailQuery.js';
-import { useAdminPartnerDetailQuery } from '../../queries/useAdminPartnerDetailQuery.js';
-import { useAdminListingDetailQuery } from '../../queries/useAdminListingDetailQuery.js';
 import { useAdminConfirmBookingMutation } from '../../mutations/useAdminConfirmBookingMutation.js';
 import { useAdminRejectBookingMutation } from '../../mutations/useAdminRejectBookingMutation.js';
 import { useAdminCancelBookingMutation } from '../../mutations/useAdminCancelBookingMutation.js';
@@ -24,15 +21,6 @@ vi.mock('../../queries/useAdminBookingDetailQuery.js', () => ({
 }));
 vi.mock('../../queries/useAdminBookingHistoryQuery.js', () => ({
   useAdminBookingHistoryQuery: vi.fn(),
-}));
-vi.mock('../../queries/useAdminUserDetailQuery.js', () => ({
-  useAdminUserDetailQuery: vi.fn(),
-}));
-vi.mock('../../queries/useAdminPartnerDetailQuery.js', () => ({
-  useAdminPartnerDetailQuery: vi.fn(),
-}));
-vi.mock('../../queries/useAdminListingDetailQuery.js', () => ({
-  useAdminListingDetailQuery: vi.fn(),
 }));
 vi.mock('../../mutations/useAdminConfirmBookingMutation.js', () => ({
   useAdminConfirmBookingMutation: vi.fn(),
@@ -101,6 +89,11 @@ const BASE_HISTORY = [
   },
 ];
 
+/** The value shown beside a fact's name. */
+function factValue(name) {
+  return screen.getByText(name).nextElementSibling;
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/hy/admin/bookings/7']}>
@@ -161,20 +154,15 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       data: BASE_HISTORY,
       isPending: false,
     });
-    useAdminUserDetailQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-    });
-    useAdminPartnerDetailQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-    });
-    useAdminListingDetailQuery.mockReturnValue({
-      data: undefined,
-      isPending: false,
-    });
     useAuth.mockReturnValue({
-      permissions: ['booking.confirm', 'booking.reject', 'booking.cancel_any'],
+      permissions: [
+        'booking.confirm',
+        'booking.reject',
+        'booking.cancel_any',
+        'user.view',
+        'partner.verify',
+        'listing.moderate',
+      ],
     });
   });
 
@@ -192,7 +180,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Մերժել' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Չեղարկել' }),
+      screen.queryByRole('button', { name: 'Չեղարկել ամրագրումը' }),
     ).not.toBeInTheDocument();
   });
 
@@ -215,7 +203,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       refetch: vi.fn(),
     });
     renderPage();
-    expect(screen.getByText(/Հյուրերի քանակ: 3/)).toBeInTheDocument();
+    expect(factValue('Հյուրերի քանակ')).toHaveTextContent('3');
     expect(
       screen.getByText('Անվճար ամրագրում՝ վճարումը ռեստորանում'),
     ).toBeInTheDocument();
@@ -240,7 +228,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       refetch: vi.fn(),
     });
     renderPage();
-    expect(screen.getByText(/Մասնակիցներ: 5/)).toBeInTheDocument();
+    expect(factValue('Մասնակիցներ')).toHaveTextContent('5');
   });
 
   test('shows Cancel/Complete/No-show for CONFIRMED, hides Confirm/Reject', () => {
@@ -253,7 +241,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     });
     renderPage();
     expect(
-      screen.getByRole('button', { name: 'Չեղարկել' }),
+      screen.getByRole('button', { name: 'Չեղարկել ամրագրումը' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Նշել ավարտված' }),
@@ -279,7 +267,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       screen.queryByRole('button', { name: 'Հաստատել' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Չեղարկել' }),
+      screen.queryByRole('button', { name: 'Չեղարկել ամրագրումը' }),
     ).not.toBeInTheDocument();
   });
 
@@ -359,7 +347,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     expect(screen.getByText(/Ստեղծված/)).toBeInTheDocument();
   });
 
-  test('confirming calls the mutation and shows a success toast', async () => {
+  test('confirming asks first, then calls the mutation and shows a success toast', async () => {
     useAdminBookingDetailQuery.mockReturnValue({
       data: BASE_BOOKING,
       isPending: false,
@@ -371,6 +359,12 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     renderPage();
 
     await user.click(screen.getByRole('button', { name: 'Հաստատել' }));
+    expect(confirmMutateAsync).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Հաստատել',
+      }),
+    );
     await waitFor(() =>
       expect(confirmMutateAsync).toHaveBeenCalledWith({ id: 7 }),
     );
@@ -390,17 +384,20 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: 'Չեղարկել' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Չեղարկել ամրագրումը' }),
+    );
     expect(cancelMutateAsync).not.toHaveBeenCalled();
 
     await user.type(
       screen.getByRole('textbox'),
       'Vendor requested cancellation',
     );
-    const confirmButtons = screen.getAllByRole('button', {
-      name: 'Չեղարկել',
-    });
-    await user.click(confirmButtons[confirmButtons.length - 1]);
+    // Leaving the dialog and cancelling the booking are told apart.
+    expect(
+      screen.getByRole('button', { name: 'Չեղարկել' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Այո, չեղարկել' }));
     await waitFor(() =>
       expect(cancelMutateAsync).toHaveBeenCalledWith({
         id: 7,
@@ -449,13 +446,14 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       name: 'Լուծել՝ առանց վերադարձի',
     });
     const submitButton = confirmButtons[confirmButtons.length - 1];
-    expect(submitButton).toBeDisabled();
+    await user.click(submitButton);
+    expect(resolveRefundReviewMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByText('Գրեք պատճառը։')).toBeInTheDocument();
 
     await user.type(
       screen.getByRole('textbox'),
       'Customer no-showed, no refund owed',
     );
-    expect(submitButton).toBeEnabled();
     await user.click(submitButton);
     await waitFor(() =>
       expect(resolveRefundReviewMutateAsync).toHaveBeenCalledWith({
@@ -465,39 +463,52 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     );
   });
 
-  test('resolves and links to the real customer/partner/listing names once their detail queries load', () => {
+  test('names and links the customer, company and listing', () => {
     useAdminBookingDetailQuery.mockReturnValue({
-      data: BASE_BOOKING,
+      data: {
+        ...BASE_BOOKING,
+        customer_display_name: 'Ana Smith',
+        partner_display_name: 'Yerevan Boutique Hospitality',
+        listing_title: 'Boutique Room',
+      },
       isPending: false,
       isError: false,
       error: null,
       refetch: vi.fn(),
     });
-    useAdminUserDetailQuery.mockReturnValue({
-      data: { first_name: 'Ana', last_name: 'Smith' },
+    renderPage();
+
+    [
+      ['Ana Smith', '/hy/admin/users/9'],
+      ['Yerevan Boutique Hospitality', '/hy/admin/partners/3'],
+      ['Boutique Room', '/hy/admin/listings/5'],
+    ].forEach(([name, href]) =>
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href),
+    );
+  });
+
+  test('support reads the same names without links to pages it may not open', () => {
+    useAuth.mockReturnValue({ permissions: ['booking.view_all', 'user.view'] });
+    useAdminBookingDetailQuery.mockReturnValue({
+      data: {
+        ...BASE_BOOKING,
+        customer_display_name: 'Ana Smith',
+        partner_display_name: 'Yerevan Boutique Hospitality',
+        listing_title: 'Boutique Room',
+      },
       isPending: false,
-    });
-    useAdminPartnerDetailQuery.mockReturnValue({
-      data: { display_name: 'Yerevan Boutique Hospitality' },
-      isPending: false,
-    });
-    useAdminListingDetailQuery.mockReturnValue({
-      data: { translations: [{ language_code: 'hy', title: 'Boutique Room' }] },
-      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
     });
     renderPage();
 
-    expect(screen.getByRole('link', { name: 'Ana Smith' })).toHaveAttribute(
-      'href',
-      '/hy/admin/users/9',
-    );
-    expect(
-      screen.getByRole('link', { name: 'Yerevan Boutique Hospitality' }),
-    ).toHaveAttribute('href', '/hy/admin/partners/3');
-    expect(screen.getByRole('link', { name: 'Boutique Room' })).toHaveAttribute(
-      'href',
-      '/hy/admin/listings/5',
-    );
+    expect(screen.getByRole('link', { name: 'Ana Smith' })).toBeVisible();
+    ['Yerevan Boutique Hospitality', 'Boutique Room'].forEach((name) => {
+      expect(screen.getByText(name)).toBeVisible();
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: 'Հաստատել' })).toBeNull();
   });
 
   test('renders a 404 empty state for a genuine not-found error', () => {
@@ -510,7 +521,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     });
     renderPage();
     expect(
-      screen.getByRole('heading', { name: 'Էջը չի գտնվել' }),
+      screen.getByRole('heading', { name: 'Այս գրառումը չի գտնվել' }),
     ).toBeInTheDocument();
   });
 
@@ -550,8 +561,8 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
     });
     renderPage();
 
-    expect(screen.getByText(/Գիշերներ: 3/)).toBeInTheDocument();
-    expect(screen.getByText(/Հյուրեր: 1/)).toBeInTheDocument();
+    expect(factValue('Գիշերներ')).toHaveTextContent('3');
+    expect(factValue('Հյուրեր')).toHaveTextContent('1');
     expect(screen.getByText(/Customer changed plans/)).toBeInTheDocument();
     expect(screen.getByText(/Սպասում է վերանայման/)).toBeInTheDocument();
   });
@@ -602,7 +613,7 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
         refetch: vi.fn(),
       });
       renderPage();
-      expect(screen.queryByText(/^Ժամ:/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Ժամ')).not.toBeInTheDocument();
     });
   });
 
@@ -628,12 +639,10 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
         refetch: vi.fn(),
       });
       renderPage();
-      expect(
-        screen.getByText(/Ստացման վայրը: Yerevan, Armenia/),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/Վերադարձի վայրը: Yerevan, Armenia/),
-      ).toBeInTheDocument();
+      expect(factValue('Ստացման վայրը')).toHaveTextContent('Yerevan, Armenia');
+      expect(factValue('Վերադարձի վայրը')).toHaveTextContent(
+        'Yerevan, Armenia',
+      );
     });
 
     test('never renders a pickup/return location row for a Hotel/Tour item', () => {
@@ -674,15 +683,58 @@ describe('AdminBookingDetailContent (apps/web/src/modules/admin)', () => {
       refetch: vi.fn(),
     });
     renderPage();
-    [
-      /Ամրագրման տեսակ: Ժամային կեցություն/,
-      /Սկիզբ: 14:00/,
-      /Ավարտ: 18:00/,
-      /Տևողություն: 4 ժամ/,
-      /Սենյակներ: 2/,
-      /Հյուրեր: 3/,
-    ].forEach((line) => expect(screen.getByText(line)).toBeInTheDocument());
-    expect(screen.queryByText(/Գիշերներ:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Քանակ:/)).not.toBeInTheDocument();
+    expect(factValue('Ամրագրման տեսակ')).toHaveTextContent(
+      'Ժամային կեցություն',
+    );
+    expect(factValue('Սկիզբ')).toHaveTextContent('14:00');
+    expect(factValue('Ավարտ')).toHaveTextContent('18:00');
+    expect(factValue('Տևողություն')).toHaveTextContent('4 ժամ');
+    expect(factValue('Սենյակներ')).toHaveTextContent('2');
+    expect(factValue('Հյուրեր')).toHaveTextContent('3');
+    expect(screen.queryByText('Գիշերներ')).not.toBeInTheDocument();
+    expect(screen.queryByText('Քանակ')).not.toBeInTheDocument();
+  });
+
+  test('a failed cancellation keeps the dialog open with the typed reason', async () => {
+    cancelMutateAsync.mockRejectedValue(new Error('boom'));
+    useAdminBookingDetailQuery.mockReturnValue({
+      data: { ...BASE_BOOKING, status: 'CONFIRMED' },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Չեղարկել ամրագրումը' }),
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'Host is closed');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Այո, չեղարկել' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toBeVisible();
+    expect(within(dialog).getByRole('textbox')).toHaveValue('Host is closed');
+  });
+
+  test('a history that failed to load is not shown as empty', () => {
+    useAdminBookingDetailQuery.mockReturnValue({
+      data: BASE_BOOKING,
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useAdminBookingHistoryQuery.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    expect(screen.getByRole('alert')).toBeVisible();
   });
 });

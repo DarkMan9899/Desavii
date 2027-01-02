@@ -10,6 +10,7 @@
  * partner-owner user id (Phase 14.9's "message the partner" entry point).
  */
 
+import config from '../../config/index.js';
 import { MySqlBookingRepository } from './repositories/mysqlBookingRepository.js';
 import { BookingService } from './services/bookingService.js';
 import { createBookingController } from './controllers/bookingController.js';
@@ -42,6 +43,7 @@ export default function createBookingsContainer({
     permissionResolver,
     auditLogger,
     eventBus,
+    answerWithinHours: config.booking.pendingVendorSlaHours,
   });
   const bookingController = createBookingController(bookingService);
 

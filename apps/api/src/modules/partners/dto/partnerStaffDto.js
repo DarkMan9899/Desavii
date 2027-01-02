@@ -35,6 +35,11 @@ export function toInvitationResponse(invitation) {
   };
 }
 
+/** The new member, and which company they joined. */
+export function toAcceptedInvitationResponse(staff, partnerId) {
+  return { ...toStaffMemberResponse(staff), partner_id: partnerId };
+}
+
 export function toInvitationPreviewResponse(preview) {
   return {
     partner_name: preview.partnerName,

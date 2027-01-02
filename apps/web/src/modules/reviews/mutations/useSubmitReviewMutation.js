@@ -21,6 +21,7 @@ export function useSubmitReviewMutation(bookingId, listingId) {
       queryClient.invalidateQueries({
         queryKey: reviewKeys.forListing(listingId),
       });
+      queryClient.invalidateQueries({ queryKey: reviewKeys.ownLists() });
     },
   });
 }

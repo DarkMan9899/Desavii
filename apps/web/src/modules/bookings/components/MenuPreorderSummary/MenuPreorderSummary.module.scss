@@ -7,9 +7,9 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding: tokens.$space-3;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
 }
 
 .heading {
@@ -18,7 +18,7 @@
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
   font-weight: 600;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .lines {
@@ -37,7 +37,7 @@
   gap: tokens.$space-3;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .lineTitle {
@@ -61,21 +61,21 @@
   justify-content: space-between;
   gap: tokens.$space-3;
   padding-top: tokens.$space-2;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
   font-size: tokens.$font-size-small;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .payNote {
   margin: 0;
   font-size: tokens.$font-size-small;
   line-height: tokens.$line-height-small;
-  color: tokens.$color-success-strong;
+  color: tokens.color(success-strong);
 }
 
 // Phase B5: how an extra's amount was counted ("× 3 nights").
 .lineDetail {
   font-size: tokens.$font-size-micro;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }

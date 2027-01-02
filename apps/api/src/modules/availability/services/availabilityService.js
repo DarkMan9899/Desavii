@@ -64,6 +64,7 @@ import {
   enumerateDates,
   expandCalendarDays,
   isVetoedByBlackout,
+  toDayRanges,
 } from '../../../core/domain/calendarExpansion.js';
 import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import {
@@ -1381,7 +1382,10 @@ export class AvailabilityService {
    * actually succeeds — this is a read-only preview.
    */
   async getPublicUnits(principal, listingId, { date, checkIn, checkOut } = {}) {
-    const listing = await this.#listingService.getListing(principal, listingId);
+    const listing = await this.#listingService.getListingForContentRead(
+      principal,
+      listingId,
+    );
     const rawUnits =
       await this.#bookableUnitService.listUnitsForListing(listingId);
     const units = await Promise.all(
@@ -1782,6 +1786,94 @@ export class AvailabilityService {
         : (availableByDate[date] ?? capacity) - (hourlyPeaks.get(date) ?? 0);
       return { date, remaining: Math.max(0, remaining) };
     });
+  }
+
+  /**
+   * The runs of days on which none of the units has anything left to book —
+   * booked, held, blocked or closed alike. System-level, without a
+   * principal: only the token-gated calendar feed reads it.
+   *
+   * @param {object} input
+   * @param {number|null} input.listingId - whose units, when no unit is named
+   * @param {number|null} input.unitId
+   * @param {string} input.from
+   * @param {string} input.to
+   * @param {number} input.ignoredConnectionId - whose imports don't count
+   * @returns {Promise<Array<{dateFrom:string, dateTo:string}>>} first and last day
+   */
+  async listSoldOutRanges({
+    listingId,
+    unitId,
+    from,
+    to,
+    ignoredConnectionId,
+  }) {
+    const units = unitId
+      ? [await this.#bookableUnitService.findById(unitId)].filter(Boolean)
+      : await this.#bookableUnitService.listUnitsForListing(listingId);
+    if (units.length === 0) return [];
+
+    const range = { from, to };
+    const blockedRanges = await this.#blackoutService.getActiveRangesForListing(
+      units[0].listingId,
+      range,
+    );
+    const isFreeByUnit = await Promise.all(
+      units.map((unit) =>
+        this.#createFreeDayCheck(unit, range, {
+          blockedRanges,
+          ignoredConnectionId,
+        }),
+      ),
+    );
+    const soldOutDays = enumerateDates(from, to).filter(
+      (date) => !isFreeByUnit.some((isFree) => isFree(date)),
+    );
+    return toDayRanges(soldOutDays);
+  }
+
+  async #createFreeDayCheck(
+    unit,
+    { from, to },
+    { blockedRanges, ignoredConnectionId },
+  ) {
+    const [calendarRows, hourlyPeaks, externalRows] = await Promise.all([
+      this.#availabilityCalendarRepository.listForUnit(unit.id, { from, to }),
+      this.#hourlyPeaksForRange(unit, { from, to }),
+      this.#externalReservationRepository.listActiveForUnit(unit.id, {
+        from,
+        to,
+      }),
+    ]);
+    const rowByDate = new Map(calendarRows.map((row) => [row.date, row]));
+    const ignoredStays = externalRows
+      .filter((row) => row.connectionId === ignoredConnectionId)
+      .map((row) => ({
+        ...resolveConsumedRange(
+          unit.bookableUnitTypeCode,
+          row.dateFrom,
+          row.dateTo,
+        ),
+        quantity: row.quantity,
+      }));
+
+    return (date) => {
+      const row = rowByDate.get(date);
+      if (
+        row?.statusCode === 'BLOCKED' ||
+        isVetoedByBlackout(date, blockedRanges)
+      ) {
+        return false;
+      }
+      const ignoredQuantity = ignoredStays
+        .filter((stay) => stay.dateFrom <= date && date <= stay.dateTo)
+        .reduce((sum, stay) => sum + stay.quantity, 0);
+      const remaining =
+        (row?.quantityAvailable ?? unit.capacity) -
+        (hourlyPeaks.get(date) ?? 0) +
+        ignoredQuantity;
+      return remaining > 0;
+    };
   }
 
   /**
@@ -3345,43 +3437,41 @@ export class AvailabilityService {
             };
           }
         }
-        try {
-          const created = await this.#externalReservationRepository.create(
-            {
-              bookableUnitId: unit.id,
-              dateFrom: row.dateFrom,
-              dateTo: row.dateTo,
-              quantity: row.quantity ?? 1,
-              sourceCode,
-              externalReference: row.externalReference,
-              guestName: row.guestName,
-              guestPhone: row.guestPhone,
-              guestEmail: row.guestEmail,
-              notes: row.notes,
-              createdBy: principal.userId,
-            },
-            connection,
-          );
-          await this.#consumeCapacityForRange(
-            {
-              bookableUnitId: unit.id,
-              dateFrom: row.dateFrom,
-              dateTo: row.dateTo,
-              quantity: row.quantity ?? 1,
-              sourceType: LEDGER_SOURCE_TYPES.EXTERNAL_RESERVATION,
-              sourceId: created.id,
-              actorUserId: principal.userId,
-              reason: `CSV import: ${sourceCode}`,
-            },
-            connection,
-          );
-          return { index, status: 'CREATED', reservationId: created.id };
-        } catch (err) {
-          if (err instanceof ConflictError) {
-            return { index, status: 'FAILED', error: err.message };
-          }
-          throw err;
-        }
+        const created = await this.#externalReservationRepository.create(
+          {
+            bookableUnitId: unit.id,
+            dateFrom: row.dateFrom,
+            dateTo: row.dateTo,
+            quantity: row.quantity ?? 1,
+            sourceCode,
+            externalReference: row.externalReference,
+            guestName: row.guestName,
+            guestPhone: row.guestPhone,
+            guestEmail: row.guestEmail,
+            notes: row.notes,
+            createdBy: principal.userId,
+          },
+          connection,
+        );
+        await this.#consumeCapacityForRange(
+          {
+            bookableUnitId: unit.id,
+            dateFrom: row.dateFrom,
+            dateTo: row.dateTo,
+            quantity: row.quantity ?? 1,
+            sourceType: LEDGER_SOURCE_TYPES.EXTERNAL_RESERVATION,
+            sourceId: created.id,
+            actorUserId: principal.userId,
+            reason: `CSV import: ${sourceCode}`,
+          },
+          connection,
+        );
+        return { index, status: 'CREATED', reservationId: created.id };
+      }).catch((err) => {
+        // Outside the transaction: a row that does not fit is rolled back
+        // whole, so it leaves neither a reservation nor part of its dates.
+        if (!(err instanceof ConflictError)) throw err;
+        return { index, status: 'FAILED', code: err.code, error: err.message };
       });
       results.push(result);
     }

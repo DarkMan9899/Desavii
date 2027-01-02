@@ -12,7 +12,8 @@ import {
 
 // A `javascript:` URL, assembled so the fixture itself is not one.
 const SCRIPT_URL = ['javascript', 'alert(1)'].join(':');
-const PARTNERSHIP = [{ partner_id: 1, role_code: 'OWNER' }];
+const PARTNERSHIP = [{ partner_id: 1, role: 'OWNER' }];
+const EMPLOYMENT = [{ partner_id: 3, role: 'BOOKING_MANAGER' }];
 
 describe('getSafeRedirectPath', () => {
   test.each([
@@ -47,14 +48,16 @@ describe('resolveHomePath', () => {
     ['CUSTOMER', [], [], '/hy/account'],
     ['ADMIN', ['ADMIN'], [], '/hy/admin'],
     ['SUPER_ADMIN', ['SUPER_ADMIN'], [], '/hy/admin'],
-    ['MODERATOR', ['MODERATOR'], [], '/hy/admin'],
+    ['MODERATOR', ['MODERATOR'], [], '/hy/moderator'],
     ['SUPPORT', ['SUPPORT'], [], '/hy/admin'],
     ['MANAGER', ['MANAGER'], [], '/hy/manager'],
     ['MARKETING', ['MARKETING'], [], '/hy/marketing'],
+    ['company owner', ['CUSTOMER'], PARTNERSHIP, '/hy/partner'],
+    ['company employee', ['CUSTOMER'], EMPLOYMENT, '/hy/employee'],
     [
-      'partner owner / booking manager',
+      'owner of one company and employee of another',
       ['CUSTOMER'],
-      PARTNERSHIP,
+      [...PARTNERSHIP, ...EMPLOYMENT],
       '/hy/partner',
     ],
     ['applicant (no partnership yet)', ['CUSTOMER'], [], '/hy/account'],
@@ -74,6 +77,35 @@ describe('resolveHomePath', () => {
         locale: 'ru',
       }),
     ).toBe('/ru/account');
+  });
+
+  test.each([
+    ['employee', '/en/employee'],
+    ['partner', '/en/partner'],
+    ['customer', '/en/account'],
+  ])(
+    'somebody with both company workspaces who last chose %s lands on %s',
+    (last, expected) => {
+      window.localStorage.setItem('desavii:lastWorkspace', last);
+      expect(
+        resolveHomePath({
+          roles: ['CUSTOMER'],
+          partnerships: [...PARTNERSHIP, ...EMPLOYMENT],
+          locale: 'en',
+        }),
+      ).toBe(expected);
+    },
+  );
+
+  test('a workspace chosen before the membership ended is not opened again', () => {
+    window.localStorage.setItem('desavii:lastWorkspace', 'partner');
+    expect(
+      resolveHomePath({
+        roles: ['CUSTOMER'],
+        partnerships: EMPLOYMENT,
+        locale: 'en',
+      }),
+    ).toBe('/en/employee');
   });
 
   test('an admin-area role wins over a partnership', () => {
@@ -157,7 +189,7 @@ describe('resolvePostAuthPath', () => {
       resolvePostAuthPath({
         redirect: '/en/partner/bookings',
         roles: ['CUSTOMER'],
-        partnerships: [{ partner_id: 3 }],
+        partnerships: PARTNERSHIP,
         locale: 'en',
       }),
     ).toBe('/en/partner/bookings');
@@ -181,6 +213,16 @@ describe('resolvePartnerStartPath', () => {
     ).toBe('/ru/partner/apply');
   });
 
+  test('a company employee goes to the Employee Workspace', () => {
+    expect(
+      resolvePartnerStartPath({
+        isAuthenticated: true,
+        partnerships: EMPLOYMENT,
+        locale: 'en',
+      }),
+    ).toBe('/en/employee');
+  });
+
   test('a signed-in partner member goes to the partner workspace', () => {
     expect(
       resolvePartnerStartPath({
@@ -198,7 +240,7 @@ const ROLE_ACCOUNTS = {
   PARTNER: { roles: ['CUSTOMER'], partnerships: PARTNERSHIP },
   EMPLOYEE: {
     roles: ['CUSTOMER'],
-    partnerships: [{ partner_id: 3, role_code: 'BOOKING_MANAGER' }],
+    partnerships: EMPLOYMENT,
   },
   ADMIN: { roles: ['ADMIN'], partnerships: [] },
   SUPER_ADMIN: { roles: ['SUPER_ADMIN'], partnerships: [] },
@@ -209,8 +251,8 @@ const ROLE_ACCOUNTS = {
   MULTI_ROLE: {
     roles: ['CUSTOMER', 'MANAGER', 'MODERATOR'],
     partnerships: [
-      { partner_id: 1, role_code: 'OWNER' },
-      { partner_id: 2, role_code: 'EDITOR' },
+      { partner_id: 1, role: 'OWNER' },
+      { partner_id: 2, role: 'EDITOR' },
     ],
   },
 };
@@ -236,6 +278,30 @@ describe('resolvePostLoginPath — direct login (D07 scenario A)', () => {
 });
 
 describe('resolvePostLoginPath — return to the requested page (scenarios B–D)', () => {
+  // Until Phase 2.4 moderators worked in `/admin`, until Phase 2.5 employees
+  // in `/partner`; links from then still have to reach the same record.
+  test.each([
+    ['MODERATOR', '/en/admin', '/en/moderator'],
+    ['MODERATOR', '/en/admin/reviews/9?a=1#b', '/en/moderator/reviews/9?a=1#b'],
+    ['MODERATOR', '/en/admin/partners/3', '/en/moderator/companies/3'],
+    ['MULTI_ROLE', '/en/admin/listings', '/en/moderator/listings'],
+    ['ADMIN', '/en/admin/reviews/9', '/en/admin/reviews/9'],
+    ['EMPLOYEE', '/en/partner', '/en/employee'],
+    [
+      'EMPLOYEE',
+      '/en/partner/bookings/5?a=1#b',
+      '/en/employee/bookings/5?a=1#b',
+    ],
+    ['EMPLOYEE', '/en/partner/staff', '/en/employee/company'],
+    // With both workspaces an address means what it says.
+    ['MULTI_ROLE', '/en/partner/bookings/5', '/en/partner/bookings/5'],
+    ['PARTNER', '/en/partner/bookings/5', '/en/partner/bookings/5'],
+  ])('%s asking for %s arrives at %s', (who, redirect, target) => {
+    expect(
+      resolvePostLoginPath({ ...ROLE_ACCOUNTS[who], redirect, locale: 'en' }),
+    ).toBe(target);
+  });
+
   test.each([
     ['CUSTOMER', '/en/account/bookings/12?tab=docs#invoice'],
     ['CUSTOMER', '/en/booking/checkout?listingId=7&from=2026-12-20'],
@@ -243,15 +309,16 @@ describe('resolvePostLoginPath — return to the requested page (scenarios B–D
     ['CUSTOMER', '/en/partner/invitations/abc123'],
     ['CUSTOMER', '/en/listings/42?checkIn=2026-11-01#rooms'],
     ['PARTNER', '/en/partner/listings/37/rooms?unit=2'],
-    ['EMPLOYEE', '/en/partner/bookings/5'],
+    ['EMPLOYEE', '/en/employee/schedule?date=2026-12-30'],
+    ['MULTI_ROLE', '/en/employee/bookings/5'],
     ['ADMIN', '/en/admin/users?page=2'],
     ['SUPER_ADMIN', '/en/admin/settings'],
-    ['MODERATOR', '/en/admin/reviews/9'],
+    ['MODERATOR', '/en/moderator/reviews/9?from=mail#reports'],
     ['SUPPORT', '/en/admin/contact-inquiries'],
     ['MANAGER', '/en/manager/listings/4/menu'],
     ['MARKETING', '/en/marketing/posts/3/preview'],
     ['MULTI_ROLE', '/en/manager/companies'],
-    ['MULTI_ROLE', '/en/admin/reviews'],
+    ['MULTI_ROLE', '/en/moderator/reviews'],
     ['MULTI_ROLE', '/en/partner/staff'],
     ['MULTI_ROLE', '/en/account/favorites'],
   ])('%s goes back to %s, path, query and fragment intact', (who, target) => {
@@ -267,12 +334,21 @@ describe('resolvePostLoginPath — return to the requested page (scenarios B–D
   test.each([
     ['CUSTOMER', '/ru/admin'],
     ['CUSTOMER', '/ru/admin/users?page=2'],
+    ['CUSTOMER', '/ru/moderator'],
+    ['PARTNER', '/ru/moderator/listings/4'],
+    ['ADMIN', '/ru/moderator/listings'],
+    ['SUPPORT', '/ru/moderator'],
+    ['MODERATOR', '/ru/admin/users'],
     ['CUSTOMER', '/ru/manager/bookings'],
     ['CUSTOMER', '/ru/marketing/posts'],
     ['CUSTOMER', '/ru/partner'],
     ['CUSTOMER', '/ru/partner/listings/37/rooms'],
     ['PARTNER', '/ru/admin/users'],
     ['PARTNER', '/ru/manager'],
+    ['PARTNER', '/ru/employee'],
+    ['CUSTOMER', '/ru/employee/bookings/5'],
+    ['MANAGER', '/ru/employee'],
+    ['EMPLOYEE', '/ru/partner/analytics'],
     ['EMPLOYEE', '/ru/marketing'],
     ['MODERATOR', '/ru/partner/staff'],
     ['MANAGER', '/ru/admin'],
@@ -366,14 +442,24 @@ describe('resolveAvailableWorkspaces (Phase 1.6)', () => {
     [['CUSTOMER'], [], ['customer']],
     [['CUSTOMER'], PARTNERSHIP, ['customer', 'partner']],
     [[], PARTNERSHIP, ['customer', 'partner']],
+    [['CUSTOMER'], EMPLOYMENT, ['customer', 'employee']],
+    [
+      ['CUSTOMER', 'MANAGER'],
+      [...PARTNERSHIP, ...EMPLOYMENT],
+      ['customer', 'partner', 'employee', 'manager'],
+    ],
     [['ADMIN'], [], ['admin']],
     [['SUPER_ADMIN'], [], ['admin']],
-    [['MODERATOR'], [], ['admin']],
+    [['MODERATOR'], [], ['moderator']],
     [['SUPPORT'], [], ['admin']],
     [['MANAGER'], [], ['manager']],
     [['MARKETING'], [], ['marketing']],
     [['CUSTOMER', 'MANAGER'], PARTNERSHIP, ['customer', 'partner', 'manager']],
-    [['CUSTOMER', 'MODERATOR'], PARTNERSHIP, ['customer', 'partner', 'admin']],
+    [
+      ['CUSTOMER', 'MODERATOR'],
+      PARTNERSHIP,
+      ['customer', 'partner', 'moderator'],
+    ],
   ])(
     'roles %j with partnerships %j open %j',
     (roles, partnerships, expected) => {
@@ -415,6 +501,7 @@ describe('resolveCurrentWorkspace (Phase 1.6)', () => {
     ['/en/account/bookings/3', 'customer'],
     ['/en/partner', 'partner'],
     ['/en/partner/listings/9/rooms', 'partner'],
+    ['/en/employee/bookings', 'employee'],
     ['/en/manager/bookings', 'manager'],
     ['/en/admin', 'admin'],
     ['/en/marketing/posts/2', 'marketing'],

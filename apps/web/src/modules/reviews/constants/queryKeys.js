@@ -7,6 +7,14 @@
 const reviewKeys = {
   all: ['reviews'],
   forListing: (listingId) => [...reviewKeys.all, 'listing', listingId],
+  ownLists: () => [...reviewKeys.all, 'mine'],
+  mine: (filters) => [...reviewKeys.ownLists(), filters],
+  companies: () => [...reviewKeys.all, 'company'],
+  forCompany: (partnerId, filters) => [
+    ...reviewKeys.companies(),
+    partnerId,
+    filters,
+  ],
   forBooking: (bookingId) => [...reviewKeys.all, 'booking', bookingId],
 };
 

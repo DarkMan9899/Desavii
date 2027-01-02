@@ -5,7 +5,7 @@
 @use 'mixins/respond' as respond;
 
 .advanced {
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
   padding: tokens.$space-3 tokens.$space-4;
 }
@@ -14,7 +14,7 @@
   cursor: pointer;
   font-size: 0.9375rem;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 
   // Step L6: the platform focus ring — the previous 15%-opacity shadow
   // was not a visible keyboard focus indicator (WCAG 2.4.7 / 1.4.11).
@@ -24,7 +24,7 @@
 .advancedHint {
   margin: 0;
   font-size: 0.875rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .advancedContent {
@@ -36,7 +36,7 @@
 
 .intro {
   margin: 0 0 tokens.$space-4;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .placeFields {

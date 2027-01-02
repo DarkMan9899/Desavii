@@ -958,6 +958,64 @@ Base path: `/api/v1/partners`. Maps to `partners`.
 | GET | `/partners/{id}/listings` | List a partner's listings | Optional | Public (published only) or Owner (all statuses) |
 | POST | `/partners/{id}/webhooks` | Register an outbound webhook (Section 23) | Required | Owner (`partner_admin` role) |
 | GET / DELETE | `/partners/{id}/webhooks/{webhook_id}` | Manage a registered webhook | Required | Owner |
+| GET | `/partners/{id}/dashboard` | A company's day: requests, arrivals, listings, availability — see "Company dashboard" below | Required | `VIEW_BOOKINGS` in the company; each block by its own capability |
+| GET | `/partners/{id}/schedule` | The company's bookings on one day — see "A company's day" below | Required | `VIEW_BOOKINGS` in the company |
+| GET | `/partners/{id}/booking-changes` | The latest changes of its bookings | Required | `VIEW_BOOKINGS` in the company |
+
+**Company dashboard (Phase 2.2).** Query: the same `range`, `from` and `to`
+as `GET /admin/dashboard`. Days are business days (Asia/Yerevan). A block the
+caller's company role may not see is `null`, never `0`.
+
+- `today` and `range` (`key`, `from`, `to`, `previous_from`, `previous_to`).
+- `bookings.pending`, `.today`, `.upcoming`: `{ total, items }`. `items` are
+  the first few; a pending one has `answer_by`, the moment the request expires
+  by itself.
+- `bookings.activity` describes the chosen days: `received`, `confirmed` and
+  `cancelled` as `{ current, previous }`, `by_status`, and `by_day` with every
+  day of the period.
+- `listings` (needs `MANAGE_LISTINGS`): `by_status` and `attention`, the
+  listings that wait for the company.
+- `availability` (needs `VIEW_AVAILABILITY`): `units` and
+  `unavailable_today`.
+
+It carries no money: what a company earns is not measured yet.
+
+**A company's day (Phase 2.5).** Reading only, without prices. Titles follow
+`Accept-Language`.
+
+- `schedule` takes `date` (`YYYY-MM-DD`, by default today in Asia/Yerevan) and
+  returns `today`, `date`, `total` and at most 100 `bookings` that are
+  requested, confirmed, completed or marked as a no-show. Each has its
+  `phase` on that day (`STARTS`, `CONTINUES` or `ENDS`) and its `items`: unit,
+  quantity, guests, hours, pick-up and return.
+- `booking-changes` returns the last six changes of status within seven days,
+  the newest first. `actor` is `SELF`, `COMPANY`, `GUEST` or `SYSTEM`, never a
+  name. A new request is not a change.
+
+**Assigned companies (Phase 2.3).** For the global `MANAGER` role. Every
+answer covers the companies assigned to the caller at that moment, and no
+other.
+
+| Method | URL | Description | Auth | Permission |
+|---|---|---|---|---|
+| GET | `/managers/admin/{user_id}` | One manager: companies, `dashboard.counts` (`companies`, `bookings` received by them), `listings_created_count`; without deleted records | Required | `manager.assign` |
+| GET | `/managers/mine/companies` | The companies assigned to the caller | Required | `MANAGER` |
+| GET | `/managers/mine/dashboard` | Today in all of them | Required | `MANAGER` |
+| GET | `/managers/mine/analytics` | Bookings received, by company, status and listing | Required | `MANAGER` |
+
+- `dashboard`: `today` (business day, Asia/Yerevan); `counts` (companies,
+  pending requests, bookings today, upcoming bookings, listings that need
+  attention, units, units unavailable today); `listings_created_count`;
+  `pending` (`total` and the `items` waiting longest, each with its company and
+  `answer_by`); `companies`, one entry each with its `bookings`, `listings` and
+  `availability`. `counts` are the sums over `companies`. Deleted bookings and
+  listings are not counted.
+- `analytics` takes `dateFrom`, `dateTo` (business days, both included),
+  `companyId`, `listingId` and `statusCode`. A company that is not assigned to
+  the caller answers `404`. It returns `total`, `by_company`,
+  `bookings_by_status`, `by_listing` (the 20 with most bookings) and
+  `booking_value_by_currency`: the value of confirmed and completed bookings,
+  never added up across currencies.
 
 **Validation (POST /partners):** `business_name` required; a `legal_name` and tax identifier are required before the partner can publish any listing, though the application itself may be submitted without them (captured as a follow-up step). **Business Rules:** a new partner's `status` starts as `pending_verification`; `POST /verify` is what moves it to `active` and is the trigger that allows `POST /listings` (Section 38) to succeed for that partner — an unverified partner's listing-creation attempts fail with `PARTNER_NOT_VERIFIED` (403).
 
@@ -1002,6 +1060,8 @@ partner account.
 answers with `invite_url` and `is_email_sent`. `is_email_sent` is `true` only
 when the invitation email was handed to the email provider; when it is
 `false`, the inviter shares `invite_url` themselves (TD-097).
+`POST /partners/invitations/{token}/accept` answers with the new member and
+`partner_id`, the company they joined.
 
 ## 33. Roles
 
@@ -1344,6 +1404,8 @@ Calendar, blackouts and manual blocks stay editable.
 
 A moderator's `APPROVED` decision (`PATCH /listings/admin/:id/moderation-status`) runs the same readiness check, without the period, before publishing. A refusal is `422` and the listing stays `PENDING_REVIEW`.
 
+Whoever has `listing.moderate` may read the units, menu, catalog and opening hours of a listing that is not public yet: they are part of what is decided.
+
 `GET /listings/:id` in its management shape (owner, assigned manager, staff) and `GET /listings/:id/completeness` respond with `Cache-Control: private, no-store` and `Vary: Authorization`.
 
 ### 38.4 Implemented contract — menus and the listing catalog (Phase B5)
@@ -1551,6 +1613,30 @@ transition documented there is one of the endpoints below.
 `date_from`/`date_to` or `slot_start`/`slot_end`, `unit_price`,
 `rate_plan`), `status_history[]` (每 entry: `from_status`, `to_status`,
 `changed_by`, `created_at`), `invoice_id`.
+
+**For the company (Phase 2.2).** `GET /bookings?partnerId=` also takes
+`listingId`, `keyword` (reference, guest name, the contact left for the
+booking, or listing title — never the account's own address), `from`/`to`
+(nights or days the stay touches, with or without `unitId`) and
+`createdFrom`/`createdTo` (business days it was made on). Its rows, and
+`GET /bookings/{id}` for the company and staff, add `customer_display_name`
+and `listing_title`; the single booking adds `answer_by`, until when the
+company can answer a request (`null` once it did). A customer reads the
+place and the company by name, but gets no `customer_display_name`, neither
+in the list nor in the single booking.
+
+**For the customer (Phase 2.6).** `GET /bookings` without a scope lists the
+caller's own bookings. It takes `group` — `requests` (nobody has answered
+yet), `upcoming` (confirmed and not over), `past` (took place, or its days
+are over) or `closed` (rejected, cancelled or expired) — with `status`,
+`sort` (`newest` | `oldest` by request, `soonest` by the first day),
+`limit` and `cursor`; `Accept-Language` chooses the listing titles. A row
+tells what was booked without opening it: `listing_title`, `listing_slug`,
+`listing_cover_url`, `listing_is_public`, `listing_category_slug`,
+`partner_display_name`, `unit_label`, `bookable_unit_type`, the days and
+hours, `quantity`, `guest_count`, `item_count`, `has_menu_preorder` and
+`has_extras`. The single booking carries the same listing fields and
+`answer_by`.
 
 **POST /bookings/{id}/cancel — Request:** `reason?` (free text, optional,
 support/analytics only). **Response:** updated `booking` plus a
@@ -2059,6 +2145,29 @@ protected by an unguessable, per-listing token embedded in the URL path
 (consistent with standard iCal feed practice) rather than a bearer token,
 since calendar client software cannot supply custom headers.
 
+**Implemented contract — connections (Phase 2.2).** Connections live under
+`/api/v1/inventory-connections`; managing one needs `MANAGE_CONNECTIONS` in
+its company.
+
+- A connection that reads a calendar names the unit it fills: create takes
+  `bookableUnitId`, which must belong to the connection's listing, and the
+  answer carries `bookable_unit_id`.
+- The address of the other calendar opens it to anyone, so it is never sent
+  back; `has_feed_url` says whether one is stored.
+- Why a calendar could not be read is a code the client puts into words:
+  `last_error_code` on the connection, `error_code` on a sync run, `code` on a
+  test. Codes: `FEED_URL_MISSING`, `INVALID_FEED_URL`,
+  `FEED_URL_UNRESOLVABLE`, `FEED_URL_BLOCKED`, `FEED_REDIRECTED`,
+  `FEED_RESPONSE_TOO_LARGE`, `FEED_HTTP_ERROR`, `FEED_UNREACHABLE`,
+  `FEED_NOT_A_CALENDAR`; `null` for anything else.
+- A test answers `{ ok, message, code, events_count }` and changes nothing.
+- A paused or disconnected connection, and one that only shares, is not read.
+
+Importing reservations from a file
+(`POST /availability/external-reservations/bulk-import`) answers per row with
+`status` `CREATED`, `SKIPPED_DUPLICATE` or `FAILED`; a failed row carries the
+`code` of its reason and leaves nothing behind.
+
 ## 51. Pricing
 
 Base path: `/api/v1/pricing`. Maps to `rate_plans`, `rate_plan_prices`,
@@ -2245,6 +2354,8 @@ Base path: `/api/v1/reviews`. Maps to `reviews`, `review_replies`.
 | GET | `/reviews?reviewable_id=` | List reviews for a listing/partner | No | Public |
 | POST | `/reviews` | Submit a review | Required | Owner of a `Completed` booking for that listing |
 | POST | `/reviews/{id}/reply` | Partner reply to a review | Required | Owner (of the reviewed listing/partner) |
+| GET | `/reviews/mine` | The caller's own reviews, whatever their status | Required | Owner |
+| GET | `/reviews/company?partnerId=` | A company's published reviews, to answer them | Required | `RESPOND_TO_REVIEWS` in the company |
 | POST | `/reviews/{id}/moderate` | Hide/restore a review | Required | `review.moderate` (admin) |
 
 **Public list shape (Listing Detail redesign):** `GET
@@ -2255,6 +2366,18 @@ initial ("Anna K."). The list never carries the reviewer's user id, the
 booking, or the moderation status. The reviewer's own view and the admin
 views keep their fuller shapes.
 
+**Company list (Phase 2.2):** `GET /reviews/company` takes `partnerId` and
+optionally `listingId`, `rating`, `replyStatus` (`awaiting` | `replied`),
+`sort`, `cursor` and `limit`. A row is the public review plus `booking_id`,
+`listing_id`, `listing_title` and `can_reply` (`false` while the listing is
+not public). `meta` adds `rating_average`, `review_count` and
+`awaiting_reply` of the whole company, whatever the filters.
+
+**Own list (Phase 2.6):** `GET /reviews/mine` lists what the caller wrote,
+newest first, by `cursor` and `limit`. A row is the public review plus its
+moderation `status`, `booking_id`, `booking_reference`, `listing_id`,
+`listing_title`, `listing_slug` and `listing_is_public`.
+
 **Validation (POST /reviews):** the caller must have at least one
 `Completed` booking (`BOOKING_ENGINE_ARCHITECTURE.md` §3.4) against the
 `reviewable_id` — enforced server-side, never trusted from the client;
@@ -2264,7 +2387,9 @@ guest may review each stay).
 **Business Rules:** a review is soft-deletable (moderation) but never
 hard-deleted by a partner disputing it — only `review.moderate`
 (admin/moderator) can hide a review, and doing so is captured in
-`audit_logs`.
+`audit_logs`. An approval or a rejection also closes the review's open
+reports; confirming the status it already has is how a report is answered
+without changing the review.
 
 ## 55. Notifications
 
@@ -2286,6 +2411,14 @@ is the durable record described in §10.2 — it always reflects every event
 regardless of the customer's channel preferences elsewhere; `preferences`
 only controls whether Email/SMS/Push are *additionally* sent, never
 whether the in-app record is created.
+
+**Bookings and platform Managers:** the Managers assigned to a company are told
+of its new requests, confirmations, rejections, cancellations and expired
+requests, besides its owner and the customer. Such an item has `audience: "manager"`,
+`partnerId`, `companyName`, `bookingReference` and `listingId` in its payload and
+is about the page `/manager/bookings/{id}`. One event gives a person at most one
+notification, whatever roles they hold; a Manager whose assignment has ended is
+not told any more.
 
 ## 56. Messaging
 
@@ -2321,6 +2454,10 @@ or neither). Allowed only for:
   company's staff. A draft or unknown listing answers `404`.
 
 Anything else answers `403`; a malformed body answers `422`.
+**What a conversation is about (Phase 2.2).** Every conversation carries
+`company` (`{id, name}` of its booking's or listing's company, else `null`)
+and `booking_reference` (else `null`), next to `context_type` and
+`context_id`. They are for display only.
 **Who keeps a conversation (Phase 1.7, TD-077).** A participant row alone is
 not enough. Someone who joined as company staff or as platform support keeps
 the conversation only while they still are: once removed from the company,
@@ -2559,12 +2696,79 @@ number of admin-only primitives not otherwise exposed.
 
 | Method | URL | Description | Auth | Permission |
 |---|---|---|---|---|
-| GET | `/admin/dashboard` | Platform-wide KPI summary (bookings, revenue, active partners) | Required | `admin.dashboard.view` |
+| GET | `/admin/dashboard` | Marketplace totals, waiting work and one period's figures — see "Dashboard" below | Required | Any admin-area role; each block by its own permission |
 | GET | `/admin/audit-logs` | Search the audit log (`DATABASE_ARCHITECTURE.md` §4.10) | Required | `audit.view` |
 | POST | `/admin/users/{id}/impersonate` | Start a support-impersonation session (time-boxed, fully audited) | Required | `user.impersonate` (senior support/admin only) |
 | POST | `/admin/commission-plans` | Create/assign a commission plan to a partner | Required | `commission.manage` |
 | DELETE | `/admin/users/{id}/purge` | Hard-delete a user's data (compliance/GDPR-style request) | Required | `user.purge` (super_admin only) |
-| GET | `/admin/moderation-queue` | List content pending review (reviews, advertisements, listings) | Required | `moderation.view` |
+| GET | `/admin/moderation/queues` | How much waits for a decision — see "Moderation" below | Required | Any admin-area role; each number by its own permission |
+| GET | `/admin/moderation/decisions` | Moderation decisions already made | Required | At least one of `listing.moderate`, `partner.verify`, `partner.moderate`, `review.moderate` |
+| GET | `/admin/moderation/decisions/summary` | The decisions of a period, counted | Required | The same |
+
+**Dashboard.** Query: `range` = `today`, `7d`, `30d` (default), `90d` or
+`custom`; `custom` needs `from` and `to` (`YYYY-MM-DD`, both included).
+Days are business days (Asia/Yerevan). A value the caller's role may not
+see is `null`, never `0`.
+
+- `counts` and `pending_actions` describe the marketplace now, whatever
+  the period. `pending_actions` holds `pending_partners`,
+  `pending_listings`, `pending_bookings`, `refund_reviews`,
+  `pending_reviews`, `new_inquiries`, `requested_promotions`,
+  `paid_promotions`, `failing_connections` and `open_conflicts`. Each one
+  equals the length of the Admin list it stands for.
+- `period.<name>` is `{ current, previous }`: the chosen days and as many
+  days before them.
+- `users_by_day` and `bookings_by_day` contain every day of the period,
+  the empty ones too.
+- `booking_value_by_currency` is what the period's bookings are worth, one
+  entry per currency, never added up into one sum. It is not income.
+- `recent_activity` needs `audit.view` and leaves sign-ins out.
+
+**Moderation (Phase 2.4).** Reads for whoever moderates; each decision is
+made on the record's own endpoint (`/listings`, `/partners`, `/reviews`).
+
+- `queues` answers `listings`, `companies`, `reviews` and
+  `reported_reviews` (reviews with an open report). Each number equals the
+  length of the list it stands for; `null` means that the role does not
+  moderate it.
+- `decisions` takes `subject` (`LISTING`, `COMPANY`, `REVIEW`), `targetId`
+  (only with `subject`), `decision` (`APPROVED`, `REJECTED`,
+  `NEEDS_CHANGES`, `FLAGGED`), `isOwn`, `dateFrom`, `dateTo` (business days,
+  both included), `cursor` and `limit`. It is read from the audit log but
+  shows only moderation decisions, and no network address. A subject the
+  role does not moderate is `403`.
+- `decisions/summary` takes the Dashboard's `range`, `from` and `to`, and
+  answers `total`, `own` and, per subject, each result with its number.
+
+**A decision about a record somebody else changed.** The bodies of
+`PATCH /listings/admin/{id}/moderation-status`,
+`PATCH /partners/admin/{id}/verification-status`,
+`PATCH /partners/admin/{id}/moderation-status` and
+`PATCH /reviews/admin/{id}/moderation-status` may carry `seenUpdatedAt`: the
+`updated_at` of the record as the reviewer read it. If the record has changed
+since, the answer is `409 RECORD_CHANGED` and nothing is written. Without it
+nothing is checked.
+
+**Admin lists.** Every list of the Admin Workspace is paged with `cursor`
+(from the previous page) and `limit`. All but the blog and the audit log
+take `sort` = `newest` (default) or `oldest`:
+
+| List | Filters added to it |
+|---|---|
+| `GET /users` | `role`; `status` also accepts `PENDING_DELETION` |
+| `GET /partners/admin` | every verification and moderation status; `updated_at` in each row |
+| `GET /managers/admin`, `GET /contact/admin` | — (now paged) |
+| `GET /listings/admin` | `categoryId`, `partnerId` |
+| `GET /reviews/admin` | `keyword` (text, listing or guest), `rating`, `listingId`, `partnerId`, `hasReports`, `hasOpenReports`; rows carry `partner_id`, `partner_name`, `open_report_count` and `moderated_by_name` |
+| `GET /payments?viewAll=true` | — |
+| `GET /bookings?viewAll=true` | `keyword` (reference, customer or company), `createdFrom`, `createdTo` |
+| `GET /advertising/admin` | `keyword`; rows carry `listing_title` and `partner_display_name` |
+| `GET /blog/admin/posts` | `status` and `cursor`; rows carry `titles`, one per written language |
+| `GET /admin/audit-logs` | `dateFrom` and `dateTo` are business days, both included |
+
+`GET /bookings/{id}` adds `customer_display_name`, `partner_display_name`
+and `listing_title` for staff with `booking.view_all`; what the company
+and the customer get is described with the bookings. Rows of the platform-wide connection list carry `listing_title`.
 
 **Business Rules (impersonation):** every impersonation session is itself
 a distinct, time-boxed access token (max 30 minutes, single-use, cannot be
@@ -2591,6 +2795,7 @@ record will no longer exist to audit against).
 | `RATE_LIMITED` | 429 | Universal |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Universal |
 | `IDEMPOTENCY_KEY_CONFLICT` | 422 | Universal |
+| `RECORD_CHANGED` | 409 | Moderation decisions |
 | `INTERNAL_ERROR` | 500 | Universal |
 | `EMAIL_ALREADY_EXISTS` | 409 | Authentication |
 | `EMAIL_NOT_VERIFIED` | 403 | Authentication |

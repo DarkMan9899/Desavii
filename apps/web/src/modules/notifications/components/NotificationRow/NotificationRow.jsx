@@ -57,6 +57,7 @@ import { Icon, Button } from '@desavii/ui/components/primitives';
 import RouterLink from '../../../../components/RouterLink.jsx';
 import { getNotificationCopy } from '../../constants/notificationCopy.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
+import notificationHref from '../../utils/notificationHref.js';
 import styles from './NotificationRow.module.scss';
 
 const CATEGORY_ICONS = {
@@ -72,29 +73,15 @@ const CATEGORY_ICONS = {
   PROMOTION: Megaphone,
 };
 
-const BOOKING_HREF_BASE = {
-  customer: 'account/bookings',
-  partner: 'partner/bookings',
-  admin: 'admin/bookings',
-};
-
-function resolveBookingId(notification) {
-  if (notification.resource_type === 'booking') {
-    return notification.resource_id ?? null;
-  }
-  return notification.payload?.bookingId ?? null;
-}
-
-function isListingExpiringSoon(notification) {
-  return notification.event_type === 'listing.expiring_soon';
-}
-
 export default function NotificationRow({
   notification,
   audience = 'customer',
   onMarkRead,
-  onArchive,
-  onDelete,
+  onArchive = undefined,
+  onDelete = undefined,
+  isReadOnOpen = false,
+  hasActions = true,
+  isStackable = false,
 }) {
   const { t } = useTranslation();
   const { locale } = useParams();
@@ -103,14 +90,7 @@ export default function NotificationRow({
     notification.payload,
   );
   const IconComponent = CATEGORY_ICONS[notification.category] ?? Bell;
-  const bookingId = resolveBookingId(notification);
-  const bookingHref = bookingId
-    ? `/${locale}/${BOOKING_HREF_BASE[audience]}/${bookingId}`
-    : null;
-  const listingsHref = isListingExpiringSoon(notification)
-    ? `/${locale}/partner/listings`
-    : null;
-  const actionHref = bookingHref ?? listingsHref;
+  const actionHref = notificationHref(notification, audience, locale);
   const message = copy.isAnnouncement ? (
     <>
       <strong>{copy.title}</strong>
@@ -122,7 +102,11 @@ export default function NotificationRow({
 
   return (
     <li
-      className={[styles.row, !notification.is_read && styles['row--unread']]
+      className={[
+        styles.row,
+        !notification.is_read && styles['row--unread'],
+        isStackable && styles['row--stackable'],
+      ]
         .filter(Boolean)
         .join(' ')}
     >
@@ -139,7 +123,16 @@ export default function NotificationRow({
       <div className={styles.body}>
         <p className={styles.message}>
           {actionHref ? (
-            <RouterLink href={actionHref}>{message}</RouterLink>
+            <RouterLink
+              href={actionHref}
+              onClick={
+                isReadOnOpen && !notification.is_read
+                  ? () => onMarkRead(notification.id)
+                  : undefined
+              }
+            >
+              {message}
+            </RouterLink>
           ) : (
             message
           )}
@@ -148,33 +141,35 @@ export default function NotificationRow({
           {formatRelativeTime(notification.created_at, locale)}
         </span>
       </div>
-      <div className={styles.actions}>
-        {!notification.is_read && (
+      {hasActions && (
+        <div className={styles.actions}>
+          {!notification.is_read && (
+            <Button
+              variant="ghost"
+              size="sm"
+              ariaLabel={t('notifications.actions.markAsRead')}
+              iconLeft={<Check size={16} aria-hidden="true" />}
+              onClick={() => onMarkRead(notification.id)}
+            />
+          )}
+          {!notification.is_archived && (
+            <Button
+              variant="ghost"
+              size="sm"
+              ariaLabel={t('notifications.actions.archive')}
+              iconLeft={<Archive size={16} aria-hidden="true" />}
+              onClick={() => onArchive(notification.id)}
+            />
+          )}
           <Button
             variant="ghost"
             size="sm"
-            ariaLabel={t('notifications.actions.markAsRead')}
-            iconLeft={<Check size={16} aria-hidden="true" />}
-            onClick={() => onMarkRead(notification.id)}
+            ariaLabel={t('notifications.actions.delete')}
+            iconLeft={<Trash2 size={16} aria-hidden="true" />}
+            onClick={() => onDelete(notification.id)}
           />
-        )}
-        {!notification.is_archived && (
-          <Button
-            variant="ghost"
-            size="sm"
-            ariaLabel={t('notifications.actions.archive')}
-            iconLeft={<Archive size={16} aria-hidden="true" />}
-            onClick={() => onArchive(notification.id)}
-          />
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          ariaLabel={t('notifications.actions.delete')}
-          iconLeft={<Trash2 size={16} aria-hidden="true" />}
-          onClick={() => onDelete(notification.id)}
-        />
-      </div>
+        </div>
+      )}
     </li>
   );
 }
@@ -184,8 +179,21 @@ NotificationRow.propTypes = {
   // normalized-but-untyped response), not a hand-authored prop contract.
   // eslint-disable-next-line react/forbid-prop-types
   notification: PropTypes.object.isRequired,
-  audience: PropTypes.oneOf(['customer', 'partner', 'admin']),
+  audience: PropTypes.oneOf([
+    'customer',
+    'partner',
+    'employee',
+    'manager',
+    'moderator',
+    'admin',
+  ]),
   onMarkRead: PropTypes.func.isRequired,
-  onArchive: PropTypes.func.isRequired,
-  onDelete: PropTypes.func.isRequired,
+  // The last two only where the row has its actions.
+  onArchive: PropTypes.func,
+  onDelete: PropTypes.func,
+  // Following its link counts as reading it.
+  isReadOnOpen: PropTypes.bool,
+  hasActions: PropTypes.bool,
+  // In a narrow list the actions go under the words instead of beside them.
+  isStackable: PropTypes.bool,
 };

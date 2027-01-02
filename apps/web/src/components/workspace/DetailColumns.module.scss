@@ -1,0 +1,25 @@
+@use 'tokens' as tokens;
+
+// Two columns only where the main one still fits a table. Measured on the
+// page's own space, which the sidebar makes wider or narrower.
+$two-columns-from: 58rem;
+
+.container {
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  gap: tokens.$space-6;
+  align-items: start;
+
+  @container (min-width: #{$two-columns-from}) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.column {
+  display: grid;
+  gap: tokens.$space-6;
+  min-width: 0;
+}

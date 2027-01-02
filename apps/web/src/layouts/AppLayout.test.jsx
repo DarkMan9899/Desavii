@@ -35,4 +35,26 @@ describe('AppLayout (apps/web/src/layouts)', () => {
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   });
+
+  test('places a sidebar before the page, so it is read and tabbed first', () => {
+    render(<AppLayout sidebar={<nav>menu</nav>}>page</AppLayout>);
+    const menu = screen.getByRole('navigation');
+    const main = screen.getByRole('main');
+    expect(main).not.toContainElement(menu);
+    expect(
+      menu.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING, // eslint-disable-line no-bitwise -- the DOM's own bit mask
+    ).toBeTruthy();
+  });
+
+  // Turning a phone hides and shows the sidebar: a half-filled form must
+  // not start over.
+  test('keeps the page as it is when the sidebar comes and goes', () => {
+    const page = <input aria-label="note" />;
+    const { rerender } = render(<AppLayout sidebar={null}>{page}</AppLayout>);
+    const field = screen.getByRole('textbox');
+    rerender(<AppLayout sidebar={<nav>menu</nav>}>{page}</AppLayout>);
+    expect(screen.getByRole('textbox')).toBe(field);
+    rerender(<AppLayout sidebar={null}>{page}</AppLayout>);
+    expect(screen.getByRole('textbox')).toBe(field);
+  });
 });

@@ -1,25 +1,21 @@
 /**
- * `useUpdateReviewModerationStatusMutation` — wraps
- * `PATCH /reviews/admin/:id/moderation-status` (approve/reject/flag,
- * with optional notes).
+ * `PATCH /reviews/admin/:id/moderation-status` — approve or reject, with
+ * optional notes.
+ * `seenUpdatedAt` is the record's `updated_at` as the person deciding saw
+ * it: the server refuses the decision when it has changed since.
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { updateReviewModerationStatus } from '../../../api/reviews.js';
+import useDecisionRefresh from '../hooks/useDecisionRefresh.js';
 
 export function useUpdateReviewModerationStatusMutation() {
-  const queryClient = useQueryClient();
+  const refresh = useDecisionRefresh('reviews');
 
   return useMutation({
-    mutationFn: ({ id, status, notes }) =>
-      updateReviewModerationStatus(id, status, notes),
-    onSuccess: (_response, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'reviews', id] });
-      queryClient.invalidateQueries({
-        queryKey: ['admin', 'reviews'],
-        exact: false,
-      });
-    },
+    mutationFn: ({ id, status, notes, seenUpdatedAt }) =>
+      updateReviewModerationStatus(id, status, notes, seenUpdatedAt),
+    onSettled: refresh,
   });
 }
 

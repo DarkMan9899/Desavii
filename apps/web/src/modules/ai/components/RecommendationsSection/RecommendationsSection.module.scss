@@ -1,24 +1,32 @@
 @use 'tokens' as tokens;
 
+.heading {
+  margin: 0;
+  color: tokens.color(heading);
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h4;
+  line-height: tokens.$line-height-h4;
+}
+
 .card {
   display: flex;
   flex-direction: column;
   gap: tokens.$space-1;
   padding: tokens.$space-3;
-  border: 1px solid tokens.$color-gray-100;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
   color: inherit;
   text-decoration: none;
 
   &:hover,
   &:focus-visible {
-    border-color: tokens.$color-royal-blue;
+    border-color: tokens.color(accent);
   }
 }
 
 .basedOn {
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }
 
@@ -27,6 +35,6 @@
 }
 
 .city {
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }

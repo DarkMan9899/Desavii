@@ -16,7 +16,7 @@ import {
   isAuthenticatorCode,
   toAuthenticatorCode,
 } from '../../hooks/useSecondFactor.js';
-import CopyButton from '../CopyButton/CopyButton.jsx';
+import CopyButton from '../../../../components/CopyButton/CopyButton.jsx';
 import text from '../../styles/text.module.scss';
 import styles from './AuthenticatorSetup.module.scss';
 

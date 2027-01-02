@@ -246,7 +246,10 @@ export class ListingCatalogService {
   // --- reads ---------------------------------------------------------------
 
   async getPublicCatalog(principal, listingId, localeCode) {
-    const listing = await this.#listingService.getListing(principal, listingId);
+    const listing = await this.#listingService.getListingForContentRead(
+      principal,
+      listingId,
+    );
     if (!getCatalogApplicability(listing.listingTypeCode)) return [];
     const tree = await this.#catalogRepository.listCatalogTree(listingId, {
       visibleOnly: true,

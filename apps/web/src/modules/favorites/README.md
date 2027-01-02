@@ -5,8 +5,9 @@ Module Architecture) for this module's dependency rules, and the
 corresponding `API_SPECIFICATION.md` module for the endpoints it will
 consume.
 
-**Sprint 1 status:** folder scaffold only. No components, hooks, queries,
-mutations, or business logic exist yet.
+## What it does
+
+The heart on every listing card (`FavoriteButton`), the saved listings page (`FavoritesPageContent`) and the card for one saved listing (`FavoriteListingCard`, built on the shared `ListingCard`). The list is asked for, and cached, per page language, and the count of saved places comes from the server (`meta.total`). `SavedPlacesPanel` shows the latest three on the account's Overview. `FavoritesGrid` gives the cards the colors of the public pages: the card itself is the marketplace's own and has no dark version.
 
 ## Folder contents (per FRONTEND_ARCHITECTURE.md §3.2 / §6.2)
 

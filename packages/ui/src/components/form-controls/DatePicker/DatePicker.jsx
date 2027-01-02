@@ -174,6 +174,7 @@ export default function DatePicker({
   nextMonthLabel = 'Next month',
   id = undefined,
   today = undefined,
+  openTo = undefined,
 }) {
   // Every comparison in this file is between LOCAL midnights: `day` in
   // `commitDay` comes from `buildMonthGrid`'s `new Date(year, month,
@@ -199,14 +200,17 @@ export default function DatePicker({
       : null;
 
   const todayDate = toDate(today) ?? startOfDay(new Date());
+  // Where an empty field opens. A field whose first allowed day is months
+  // away opens there, not on a month with nothing to choose.
+  const openToDate = toDate(openTo);
 
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(() =>
-    startOfMonth(single || rangeStart || todayDate),
+    startOfMonth(single || rangeStart || openToDate || todayDate),
   );
   const [hoverDate, setHoverDate] = useState(null);
   const [focusedDate, setFocusedDate] = useState(
-    () => single || rangeStart || todayDate,
+    () => single || rangeStart || openToDate || todayDate,
   );
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -301,9 +305,11 @@ export default function DatePicker({
   function openPanel() {
     if (disabled) return;
     setViewMonth(
-      startOfMonth(single || rangeStart || focusedDate || todayDate),
+      startOfMonth(
+        single || rangeStart || openToDate || focusedDate || todayDate,
+      ),
     );
-    setFocusedDate(single || rangeStart || todayDate);
+    setFocusedDate(single || rangeStart || openToDate || todayDate);
     setOpen(true);
   }
 
@@ -460,15 +466,18 @@ export default function DatePicker({
               aria-modal="false"
               aria-labelledby={labelId}
               onKeyDown={handleEscapeKeyDown}
+              // Unseen until placed, but never `visibility: hidden`: with
+              // reduced motion the global near-zero transition keeps the
+              // computed value hidden for a moment, and a hidden day
+              // refuses the focus it is given on opening.
               style={
                 panelPosition
                   ? {
                       position: 'fixed',
                       top: panelPosition.top,
                       left: panelPosition.left,
-                      visibility: 'visible',
                     }
-                  : { position: 'fixed', top: 0, left: 0, visibility: 'hidden' }
+                  : { position: 'fixed', top: 0, left: 0, opacity: 0 }
               }
             >
               <div className={styles.header}>
@@ -654,6 +663,8 @@ DatePicker.propTypes = {
   id: PropTypes.string,
   // `YYYY-MM-DD` — the caller's business "today" (opening month and the
   // today marker). Omitted, the browser's own date.
+  // `YYYY-MM-DD`: the month an empty field opens on instead of today's.
+  openTo: PropTypes.string,
   today: PropTypes.string,
 };
 

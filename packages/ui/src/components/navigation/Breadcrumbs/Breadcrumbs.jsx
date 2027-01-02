@@ -55,12 +55,13 @@ export default function Breadcrumbs({
   maxItems = 4,
   linkComponent: Link = 'a',
   className = undefined,
+  ariaLabel = 'Breadcrumb',
 }) {
   const visibleItems = collapseItems(items, maxItems);
 
   return (
     <nav
-      aria-label="Breadcrumb"
+      aria-label={ariaLabel}
       className={[styles.breadcrumbs, className].filter(Boolean).join(' ')}
     >
       <ol className={styles.list}>
@@ -110,4 +111,5 @@ Breadcrumbs.propTypes = {
   maxItems: PropTypes.number,
   linkComponent: PropTypes.elementType,
   className: PropTypes.string,
+  ariaLabel: PropTypes.string,
 };

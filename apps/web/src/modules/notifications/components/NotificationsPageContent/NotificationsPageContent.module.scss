@@ -13,21 +13,21 @@
 }
 
 .chip {
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-white;
-  color: tokens.$color-gray-600;
+  background-color: tokens.color(surface);
+  color: tokens.color(text-muted);
   padding: tokens.$space-1 tokens.$space-3;
   font-size: tokens.$font-size-small;
   cursor: pointer;
 
   &:hover {
-    border-color: tokens.$color-royal-blue;
+    border-color: tokens.color(accent);
   }
 
   &--active {
-    background-color: tokens.$color-navy;
-    border-color: tokens.$color-navy;
+    background-color: tokens.color(surface-inverse);
+    border-color: tokens.color(heading);
     color: tokens.$color-white;
   }
 }
@@ -36,31 +36,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-lg;
   overflow: hidden;
-}
-
-// `audience === 'customer'` only (2026 Customer Account redesign) — see
-// NotificationsPageContent.jsx's own header for why this is additive.
-.chip--premium {
-  border-color: transparent;
-  background-color: tokens.$color-gray-100;
-
-  &:hover {
-    border-color: transparent;
-    background-color: rgba(tokens.$color-royal-blue, 0.08);
-    color: tokens.$color-royal-blue;
-  }
-}
-
-.chip--premium.chip--active {
-  background: tokens.$gradient-navy-royal;
-  border-color: transparent;
-}
-
-.list--premium {
-  border: none;
-  border-radius: tokens.$radius-xl;
-  @include tokens.elevation-1;
 }

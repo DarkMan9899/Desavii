@@ -43,6 +43,47 @@ export function toPublicReviewResponse(review) {
   };
 }
 
+/**
+ * A review as its author sees it: with its status, but without the
+ * moderator's notes. `listing_is_public` tells whether the listing's page
+ * can still be opened.
+ */
+export function toOwnReviewResponse(review) {
+  return {
+    ...toPublicReviewResponse(review),
+    status: review.statusCode,
+    booking_id: review.bookingId,
+    booking_reference: review.bookingReference,
+    listing_id: review.listingId,
+    listing_title: review.listingTitle,
+    listing_slug: review.listingSlug,
+    listing_is_public: review.listingIsPublic,
+  };
+}
+
+/**
+ * A review as the reviewed company sees it: the public review plus the
+ * listing and the booking it is about. `can_reply` is false while the
+ * listing is not public — the review is not shown anywhere then.
+ */
+export function toCompanyReviewResponse(review) {
+  return {
+    ...toPublicReviewResponse(review),
+    booking_id: review.bookingId,
+    listing_id: review.listingId,
+    listing_title: review.listingTitle,
+    can_reply: review.canReply,
+  };
+}
+
+export function toCompanyReviewSummaryResponse(summary) {
+  return {
+    rating_average: summary.ratingAverage,
+    review_count: summary.reviewCount,
+    awaiting_reply: summary.awaitingReply,
+  };
+}
+
 export function toReviewSummaryResponse(summary) {
   return {
     listing_id: summary.listingId,
@@ -56,10 +97,15 @@ export function toReviewAdminResponse(review) {
   return {
     ...toReviewResponse(review),
     listing_title: review.listingTitle,
+    partner_id: review.partnerId,
+    partner_name: review.partnerName,
     moderation_notes: review.moderationNotes,
     moderated_at: review.moderatedAt,
     moderated_by: review.moderatedBy,
+    moderated_by_name: review.moderatedByName,
     report_count: review.reportCount,
+    open_report_count: review.openReportCount,
+    updated_at: review.updatedAt,
   };
 }
 

@@ -7,6 +7,7 @@
 
 export const INVENTORY_TEXT_MAX_LENGTH = Object.freeze({
   blockNotes: 500,
+  externalNotes: 500,
   externalReference: 120,
   guestName: 150,
   guestPhone: 40,

@@ -1,0 +1,69 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+// Measured on the page's own space, which the menu makes wider or narrower.
+$two-columns-from: 58rem;
+$jump-height: 44px;
+
+.container {
+  display: grid;
+  gap: tokens.$space-4;
+  container-type: inline-size;
+}
+
+.columns,
+.column,
+.decision {
+  display: grid;
+  gap: tokens.$space-6;
+  align-items: start;
+}
+
+.column,
+.decision {
+  min-width: 0;
+}
+
+.decision {
+  scroll-margin-top: calc(var(--workspace-header-height) + #{tokens.$space-4});
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.jump {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: tokens.$space-2;
+  min-height: $jump-height;
+  color: tokens.color(accent);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+  @include focus.focus-ring;
+}
+
+@container (min-width: #{$two-columns-from}) {
+  .jump {
+    display: none;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  // Taller than the window, it scrolls by itself. The space around keeps
+  // the focus ring of its controls in view.
+  .decision {
+    position: sticky;
+    top: calc(var(--workspace-header-height) + #{tokens.$space-3});
+    max-height: calc(
+      100vh - var(--workspace-header-height) - #{tokens.$space-6}
+    );
+    margin: calc(#{tokens.$space-1} * -1);
+    padding: tokens.$space-1;
+    overflow-y: auto;
+  }
+}

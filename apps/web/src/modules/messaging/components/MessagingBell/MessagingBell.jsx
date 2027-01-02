@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { MessageCircle } from 'lucide-react';
 import { Popover } from '@desavii/ui/components/navigation';
@@ -17,7 +18,7 @@ import { useUnreadConversationCountQuery } from '../../queries/useUnreadConversa
 import MessagingDropdown from '../MessagingDropdown/MessagingDropdown.jsx';
 import styles from './MessagingBell.module.scss';
 
-export default function MessagingBell() {
+export default function MessagingBell({ workspace = 'account' }) {
   const { t } = useTranslation();
   const { isAuthenticated, isBootstrapping } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
@@ -59,7 +60,21 @@ export default function MessagingBell() {
         </button>
       }
     >
-      <MessagingDropdown onNavigate={() => setIsOpen(false)} />
+      <MessagingDropdown
+        workspace={workspace}
+        onNavigate={() => setIsOpen(false)}
+      />
     </Popover>
   );
 }
+
+MessagingBell.propTypes = {
+  // The workspace whose messages page it leads to.
+  workspace: PropTypes.oneOf([
+    'account',
+    'partner',
+    'employee',
+    'manager',
+    'admin',
+  ]),
+};

@@ -8,20 +8,20 @@
   margin: 0 0 tokens.$space-2;
   font-size: 1.25rem;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 // Step L2.
 .stepIntro {
   margin: 0 0 tokens.$space-4;
   font-size: 0.9375rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .fixedNote {
   margin: tokens.$space-2 0 0;
   font-size: 0.9375rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // P2.1: was `<Grid columns={3}>`, which pins the column count at every
@@ -58,13 +58,13 @@
   min-height: 88px;
   padding: tokens.$space-4;
   text-align: left;
-  background-color: tokens.$color-white;
-  border: 1.5px solid tokens.$color-gray-200;
+  background-color: tokens.color(surface);
+  border: 1.5px solid tokens.color(border);
   border-radius: tokens.$radius-md;
   cursor: pointer;
 
   &:hover {
-    border-color: tokens.$color-royal-blue;
+    border-color: tokens.color(accent);
   }
 
   // Step L6: the platform focus ring — the previous 15%-opacity shadow
@@ -75,21 +75,21 @@
 .cardName {
   font-size: 0.9375rem;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .cardDescription {
   font-size: 0.8125rem;
   font-weight: 400;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .card--selected {
-  border-color: tokens.$color-royal-blue;
-  background-color: rgba(29, 95, 214, 0.06);
+  border-color: tokens.color(accent);
+  background-color: tokens.color(accent, 0.06);
 
   .cardName {
-    color: tokens.$color-royal-blue;
+    color: tokens.color(accent);
   }
 }
 

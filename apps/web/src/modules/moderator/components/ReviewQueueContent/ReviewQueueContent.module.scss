@@ -1,0 +1,15 @@
+@use 'tokens' as tokens;
+
+.queue {
+  display: grid;
+  align-items: start;
+  gap: tokens.$space-6;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.queue--open {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}

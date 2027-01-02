@@ -3,6 +3,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
+import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
+import { getActiveCompanyPreference } from '../../../../utils/activeCompanyPreference.js';
+import hy from '../../../../../public/locales/hy/common.json';
 import AcceptInvitationPageContent from './AcceptInvitationPageContent.jsx';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useInvitationPreviewQuery } from '../../queries/useInvitationPreviewQuery.js';
@@ -29,12 +32,22 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/hy/partner/invitations/abc123']}>
       <ToastProvider>
-        <Routes>
-          <Route
-            path="/:locale/partner/invitations/:token"
-            element={<AcceptInvitationPageContent />}
-          />
-        </Routes>
+        <ConfirmProvider>
+          <Routes>
+            <Route
+              path="/:locale/partner/invitations/:token"
+              element={<AcceptInvitationPageContent />}
+            />
+            <Route
+              path="/:locale/partner"
+              element={<output aria-label="partner-workspace" />}
+            />
+            <Route
+              path="/:locale/employee"
+              element={<output aria-label="employee-workspace" />}
+            />
+          </Routes>
+        </ConfirmProvider>
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -47,7 +60,7 @@ describe('AcceptInvitationPageContent (apps/web/src/modules/partner)', () => {
     vi.clearAllMocks();
     refreshUser = vi.fn().mockResolvedValue({});
     useAuth.mockReturnValue({
-      user: { email: 'invitee@example.com' },
+      user: { id: 9, email: 'invitee@example.com' },
       refreshUser,
     });
   });
@@ -85,9 +98,11 @@ describe('AcceptInvitationPageContent (apps/web/src/modules/partner)', () => {
   });
 
   test('a matching signed-in user can accept, which refreshes the session and navigates to the dashboard', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({});
+    const mutateAsync = vi
+      .fn()
+      .mockResolvedValue({ data: { id: 1, partner_id: 77 } });
     useInvitationPreviewQuery.mockReturnValue({
-      data: PREVIEW,
+      data: { ...PREVIEW, role: 'MANAGER' },
       isPending: false,
       isError: false,
     });
@@ -107,6 +122,58 @@ describe('AcceptInvitationPageContent (apps/web/src/modules/partner)', () => {
       expect(mutateAsync).toHaveBeenCalledWith('abc123');
       expect(refreshUser).toHaveBeenCalled();
     });
+    // The company just joined is the one that opens.
+    expect(await screen.findByLabelText('partner-workspace')).toBeVisible();
+    expect(getActiveCompanyPreference('partner', 9)).toBe(77);
+  });
+
+  test('an employee lands in the Employee Workspace, in the company just joined', async () => {
+    useInvitationPreviewQuery.mockReturnValue({
+      data: { ...PREVIEW, role: 'BOOKING_MANAGER' },
+    });
+    useAcceptInvitationMutation.mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({ data: { partner_id: 78 } }),
+      isPending: false,
+    });
+    renderPage();
+    await userEvent.setup().click(
+      screen.getByRole('button', {
+        name: hy.partner.acceptInvitation.acceptAction,
+      }),
+    );
+    expect(await screen.findByLabelText('employee-workspace')).toBeVisible();
+    expect(getActiveCompanyPreference('employee', 9)).toBe(78);
+  });
+
+  test('says what the role is for before it is accepted', () => {
+    useInvitationPreviewQuery.mockReturnValue({
+      data: { ...PREVIEW, role: 'BOOKING_MANAGER' },
+    });
+    useAcceptInvitationMutation.mockReturnValue({ isPending: false });
+    renderPage();
+    expect(
+      screen.getByText(hy.partner.staff.roleSummaries.BOOKING_MANAGER),
+    ).toBeVisible();
+  });
+
+  test('a failure to load is not called a missing invitation, and can be tried again', async () => {
+    const refetch = vi.fn();
+    useInvitationPreviewQuery.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: { code: 'NETWORK_ERROR' },
+      refetch,
+    });
+    useAcceptInvitationMutation.mockReturnValue({ isPending: false });
+    renderPage();
+    expect(
+      screen.queryByText(hy.partner.acceptInvitation.notFoundTitle),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: hy.workspace.common.retry }),
+    );
+    expect(refetch).toHaveBeenCalled();
   });
 
   test('a signed-in user whose email does not match the invitation sees a mismatch message, no accept button', () => {

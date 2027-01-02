@@ -1,29 +1,15 @@
 /**
- * NotificationsPageContent — the full `/:locale/{account,partner,admin}/
- * notifications` page. Role-agnostic (the backend already scopes by
- * `principal.userId`), so the same component is reused across all three
- * route wrappers (Phase 13's "Support: Customer/Partner/Admin
- * notifications" requirement) — only the route/layout differs.
+ * NotificationsPageContent — the notifications page of the Admin and
+ * Moderator Workspaces. The backend scopes the list by `principal.userId`,
+ * so the two differ only in their layout and in what is passed here. The
+ * Customer Account and the Partner Workspace have `NotificationCenter` over
+ * the same queries.
  *
  * Search is local debounced state (`DestinationAutocomplete`'s manual
- * `setTimeout`/`clearTimeout` idiom), not URL-synced — this page has no
- * shareable/bookmarkable-filter requirement the way `search` does.
+ * `setTimeout`/`clearTimeout` idiom), not URL-synced.
  *
- * 2026 Customer Account redesign: reuses the existing `audience` prop
- * (already required to pick `NotificationRow`'s copy) as the opt-in
- * signal for this component's OWN container chrome only — `NotificationRow`
- * itself is untouched, so its appearance is identical everywhere it
- * renders. `pages/account/NotificationsPage.jsx` doesn't pass `audience`
- * at all, so it already gets the default `'customer'` value below;
- * Partner's `<NotificationsPageContent audience="partner" />` is
- * unaffected. `AdminNotificationsPageContent` renders this same component
- * with `audience="admin"`, composed above the admin-only
- * `AdminAnnouncementComposer` — it is not a separate implementation.
- *
- * `breadcrumbs` (Admin Sprint 7): optional, defaults to none — Customer/
- * Partner call sites are unaffected. Only `AdminNotificationsPageContent`
- * passes the real Home/Dashboard/Notifications trail, matching every
- * other Admin page's `PageHeader` convention.
+ * `audience` picks where the rows lead. `breadcrumbs` and `actions` (what a
+ * workspace offers beside "Mark all as read") come from the workspace.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -71,11 +57,11 @@ function NotificationsSkeletonList() {
 }
 
 export default function NotificationsPageContent({
-  audience = 'customer',
+  audience,
   breadcrumbs = [],
+  actions = undefined,
 }) {
   const { t } = useTranslation();
-  const isPremium = audience === 'customer';
   const [status, setStatus] = useState('all');
   const [category, setCategory] = useState(undefined);
   const [searchInput, setSearchInput] = useState('');
@@ -125,9 +111,15 @@ export default function NotificationsPageContent({
         title={t('notifications.page.heading')}
         breadcrumbs={breadcrumbs}
         actions={
-          <Button variant="ghost" onClick={() => markAllReadMutation.mutate()}>
-            {t('notifications.actions.markAllAsRead')}
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => markAllReadMutation.mutate()}
+            >
+              {t('notifications.actions.markAllAsRead')}
+            </Button>
+            {actions}
+          </>
         }
       />
 
@@ -155,11 +147,11 @@ export default function NotificationsPageContent({
               type="button"
               className={[
                 styles.chip,
-                isPremium && styles['chip--premium'],
                 category === undefined && styles['chip--active'],
               ]
                 .filter(Boolean)
                 .join(' ')}
+              aria-pressed={category === undefined}
               onClick={() => setCategory(undefined)}
             >
               {t('notifications.page.allCategories')}
@@ -170,11 +162,11 @@ export default function NotificationsPageContent({
                 type="button"
                 className={[
                   styles.chip,
-                  isPremium && styles['chip--premium'],
                   category === code && styles['chip--active'],
                 ]
                   .filter(Boolean)
                   .join(' ')}
+                aria-pressed={category === code}
                 onClick={() => setCategory(code)}
               >
                 {t(`notifications.categories.${code}`)}
@@ -198,11 +190,7 @@ export default function NotificationsPageContent({
           />
         )}
         {!isError && !isPending && notifications.length > 0 && (
-          <ul
-            className={[styles.list, isPremium && styles['list--premium']]
-              .filter(Boolean)
-              .join(' ')}
-          >
+          <ul className={styles.list}>
             {notifications.map((notification) => (
               <NotificationRow
                 key={notification.id}
@@ -230,11 +218,12 @@ export default function NotificationsPageContent({
 }
 
 NotificationsPageContent.propTypes = {
-  audience: PropTypes.oneOf(['customer', 'partner', 'admin']),
+  audience: PropTypes.oneOf(['moderator', 'admin']).isRequired,
   breadcrumbs: PropTypes.arrayOf(
     PropTypes.shape({
       label: PropTypes.string.isRequired,
       href: PropTypes.string.isRequired,
     }),
   ),
+  actions: PropTypes.node,
 };

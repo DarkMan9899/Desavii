@@ -25,6 +25,7 @@ import {
   ListingFaqSection,
   ListingGuestNotesSection,
 } from '../../../listings/index.js';
+import GuestSections from '../shared/GuestSections.jsx';
 
 export default function LocalizedContentPanel({ listing, reviewLocale }) {
   const { t } = useTranslation();
@@ -71,7 +72,7 @@ export default function LocalizedContentPanel({ listing, reviewLocale }) {
   }));
 
   return (
-    <Stack gap="4">
+    <GuestSections>
       {!translation && (
         <Alert
           variant="warning"
@@ -122,7 +123,7 @@ export default function LocalizedContentPanel({ listing, reviewLocale }) {
       {faqs.length > 0 && (
         <ListingFaqSection faqs={faqs} sectionId={`faq-${reviewLocale}`} />
       )}
-    </Stack>
+    </GuestSections>
   );
 }
 

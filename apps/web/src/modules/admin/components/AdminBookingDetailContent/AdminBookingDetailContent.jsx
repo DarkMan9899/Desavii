@@ -1,664 +1,240 @@
 /**
- * AdminBookingDetailContent — `/:locale/admin/bookings/:id` (Stage 11.4:
- * Booking Operations). Composes the booking itself
- * (`useAdminBookingDetailQuery`) and its real status-history timeline
- * (`useAdminBookingHistoryQuery`, the first read path onto the
- * previously write-only `booking_status_history` table) — two
- * independent reads, same "one failure shouldn't block the other"
- * reasoning `AdminUserDetailContent`/`AdminPartnerDetailContent` already
- * document, though in practice both come from the exact same permission
- * check (`booking.view_all`) so they succeed/fail together.
- *
- * Action set follows `bookingStatusTransitions.js`'s state machine
- * exactly, never a raw status overwrite: `PENDING_VENDOR` offers
- * Confirm/Reject, `CONFIRMED` offers Cancel/Complete/Mark no-show, every
- * other status (including every terminal one) offers nothing. Reject/
- * Cancel now collect the optional `reason` the backend already accepts,
- * via the same local-`Modal`-with-`Textarea` pattern established for
- * Listings/Partners/Reviews moderation — previously this screen only
- * offered a plain yes/no confirm and silently sent no reason at all.
- *
- * The listing/customer/partner this booking is for are resolved via
- * their own existing admin detail queries (real names/titles, real
- * links) rather than the raw ids the booking summary/detail DTO itself
- * carries — the same "detail page fetches related entities via their
- * own admin query" pattern `AdminListingDetailContent` established for
- * its Partner card.
+ * AdminBookingDetailContent — `/:locale/admin/bookings/:id`. One booking:
+ * what was booked, by whom and with which company, its payment, and every
+ * status it went through, with the actions its status allows
+ * (`useBookingActions`).
  */
 
-import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
+import { useParams } from 'react-router-dom';
+import { Stack } from '@desavii/ui/components/layout';
 import {
-  Spinner,
-  ErrorState,
-  EmptyState,
-  Modal,
-} from '@desavii/ui/components/feedback-overlays';
-import { Button, Card } from '@desavii/ui/components/primitives';
-import { Textarea } from '@desavii/ui/components/form-controls';
-import { createDateFormatter } from '@desavii/ui/utils/dateFormat';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
+  BookingItemExtras,
+  BookingItemMenuPreorder,
+  bookingItemRows,
+  isFreeReservation,
+} from '../../../bookings/index.js';
+import { BookingPaymentSection } from '../../../payments/index.js';
+import useAdminFormat from '../../hooks/useAdminFormat.js';
+import useBookingActions from '../../hooks/useBookingActions.jsx';
 import { useAdminBookingDetailQuery } from '../../queries/useAdminBookingDetailQuery.js';
 import { useAdminBookingHistoryQuery } from '../../queries/useAdminBookingHistoryQuery.js';
-import { useAdminUserDetailQuery } from '../../queries/useAdminUserDetailQuery.js';
-import { useAdminPartnerDetailQuery } from '../../queries/useAdminPartnerDetailQuery.js';
-import { useAdminListingDetailQuery } from '../../queries/useAdminListingDetailQuery.js';
-import { useAdminConfirmBookingMutation } from '../../mutations/useAdminConfirmBookingMutation.js';
-import { useAdminRejectBookingMutation } from '../../mutations/useAdminRejectBookingMutation.js';
-import { useAdminCancelBookingMutation } from '../../mutations/useAdminCancelBookingMutation.js';
-import { useAdminCompleteBookingMutation } from '../../mutations/useAdminCompleteBookingMutation.js';
-import { useAdminMarkNoShowMutation } from '../../mutations/useAdminMarkNoShowMutation.js';
-import { useAdminResolveRefundReviewMutation } from '../../mutations/useAdminResolveRefundReviewMutation.js';
-import {
-  BookingStatusBadge,
-  BookingTotal,
-  resolvePartySize,
-  BookingItemMenuPreorder,
-  BookingItemExtras,
-} from '../../../bookings/index.js';
-import { formatTimeRange } from '../../../../utils/formatTimeRange.js';
-import { BookingPaymentSection } from '../../../payments/index.js';
-import { computeNights } from '../../../bookings/utils/computeNights.js';
-import {
-  isHourlyItem,
-  hourlyStayRows,
-} from '../../../bookings/utils/hourlyStayRows.js';
-import {
-  resolveDeparturePeopleKey,
-  resolveDeparturePeopleCount,
-} from '../../../../utils/departurePeople.js';
-import { resolveUnitNounKey } from '../../../bookings/utils/resolveUnitNounKey.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import ActionButtons from '../shared/ActionButtons.jsx';
+import AdminRecordFallback from '../shared/AdminRecordFallback.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminPanel from '../shared/AdminPanel.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import DetailColumns from '../shared/DetailColumns.jsx';
+import DetailList from '../shared/DetailList.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
+import StatusChange from '../shared/StatusChange.jsx';
+import Timeline from '../shared/Timeline.jsx';
 
-const DATE_RANGE_LABEL_BY_BOOKING_TYPE = {
-  HOTEL_ROOM_BOOKING: 'checkInOut',
-  PROPERTY_BOOKING: 'checkInOut',
-  CAR_RENTAL_BOOKING: 'rentalDates',
-  TOUR_BOOKING: 'departureDate',
-  RESTAURANT_RESERVATION: 'reservationDate',
-};
+const NO_REFUND = 'NOT_APPLICABLE';
 
 export default function AdminBookingDetailContent() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { locale, id } = useParams();
-  const navigate = useNavigate();
-  const { permissions } = useAuth();
-  const { showToast } = useToast();
-  const confirm = useConfirm();
+  const { formatAmount, formatDateTime, formatDay } = useAdminFormat();
   const bookingId = Number(id);
-  const canConfirm = permissions.includes('booking.confirm');
-  const canReject = permissions.includes('booking.reject');
-  const canCancelAny = permissions.includes('booking.cancel_any');
-  const canResolveRefundReview = permissions.includes('payment.refund');
-
-  const {
-    data: booking,
-    isPending,
-    isError,
-    error,
-    refetch,
-  } = useAdminBookingDetailQuery(bookingId);
+  const query = useAdminBookingDetailQuery(bookingId);
   const historyQuery = useAdminBookingHistoryQuery(bookingId);
-  const customerQuery = useAdminUserDetailQuery(booking?.customer_user_id);
-  const partnerQuery = useAdminPartnerDetailQuery(booking?.partner_id);
-  const listingQuery = useAdminListingDetailQuery(booking?.listing_id);
+  const booking = query.data;
+  const { actions, refundReviewAction, dialog } = useBookingActions(booking);
+  const text = (key, values) => t(`admin.bookingDetail.${key}`, values);
+  const trail = [{ label: t('admin.bookings.heading'), path: 'bookings' }];
 
-  const confirmMutation = useAdminConfirmBookingMutation();
-  const rejectMutation = useAdminRejectBookingMutation();
-  const cancelMutation = useAdminCancelBookingMutation();
-  const completeMutation = useAdminCompleteBookingMutation();
-  const noShowMutation = useAdminMarkNoShowMutation();
-  const resolveRefundReviewMutation = useAdminResolveRefundReviewMutation();
-
-  const [reasonDialog, setReasonDialog] = useState(null);
-  const [reasonText, setReasonText] = useState('');
-  const closeReasonDialog = useCallback(() => setReasonDialog(null), []);
-
-  if (isPending) {
+  if (!booking) {
     return (
-      <Section aria-label={t('admin.bookingDetail.loading')}>
-        <Spinner label={t('admin.bookingDetail.loading')} />
-      </Section>
+      <AdminRecordFallback
+        trail={trail}
+        query={query}
+        errorTitle={text('error.title')}
+      />
     );
   }
 
-  if (isError) {
-    if (error.status === 404) {
-      return (
-        <EmptyState
-          title={t('errors.notFound.title')}
-          description={t('errors.notFound.description')}
-          actionLabel={t('errors.notFound.action')}
-          onAction={() => navigate(`/${locale}/admin/bookings`)}
-        />
-      );
-    }
-    return (
-      <Section>
-        <ErrorState
-          title={t('admin.bookingDetail.error.title')}
-          retryLabel={t('admin.bookingDetail.error.retry')}
-          onRetry={refetch}
-        />
-      </Section>
-    );
-  }
-
-  const heading = t('admin.bookingDetail.heading', {
-    reference: booking.booking_reference,
-  });
-  const dateFormatter = createDateFormatter(i18n.language, {
-    dateStyle: 'medium',
-  });
-  const dateTimeFormatter = createDateFormatter(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  // The `bookings.status.partner.*` override exists because the default
-  // copy is written from the customer's point of view ("Cancelled by
-  // you") — just as wrong for an admin looking at someone else's booking
-  // history (see BookingStatusBadge.jsx).
-  function statusLabel(status) {
-    return status === 'CANCELLED_BY_CUSTOMER'
-      ? t('bookings.status.partner.CANCELLED_BY_CUSTOMER')
-      : t(`bookings.status.${status}`, { defaultValue: status });
-  }
-  const canConfirmOrReject = booking.status === 'PENDING_VENDOR';
-  const canActOnConfirmed = booking.status === 'CONFIRMED';
-  const showConfirm = canConfirmOrReject && canConfirm;
-  const showReject = canConfirmOrReject && canReject;
-  const showComplete = canActOnConfirmed && canConfirm;
-  const showNoShow = canActOnConfirmed && canConfirm;
-  const showCancel = canActOnConfirmed && canCancelAny;
-  const showResolveRefundReview =
-    booking.refund_status === 'REQUIRES_MANUAL_REVIEW' &&
-    canResolveRefundReview;
+  const contact = booking.guest_contact_snapshot;
   const history = historyQuery.data ?? [];
-
-  async function handleConfirm() {
-    try {
-      await confirmMutation.mutateAsync({ id: bookingId });
-      showToast(t('admin.bookingDetail.confirmSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.bookingDetail.actionError'), { variant: 'danger' });
-    }
-  }
-
-  function openReasonDialog(type) {
-    setReasonText('');
-    setReasonDialog({ type });
-  }
-
-  async function handleConfirmReasonDialog() {
-    const trimmed = reasonText.trim();
-    try {
-      if (reasonDialog.type === 'reject') {
-        await rejectMutation.mutateAsync({
-          id: bookingId,
-          reason: trimmed || undefined,
-        });
-        showToast(t('admin.bookingDetail.rejectSuccess'), {
-          variant: 'success',
-        });
-      } else if (reasonDialog.type === 'cancel') {
-        await cancelMutation.mutateAsync({
-          id: bookingId,
-          reason: trimmed || undefined,
-        });
-        showToast(t('admin.bookingDetail.cancelSuccess'), {
-          variant: 'success',
-        });
-      } else if (reasonDialog.type === 'resolveRefundReview') {
-        await resolveRefundReviewMutation.mutateAsync({
-          id: bookingId,
-          reason: trimmed,
-        });
-        showToast(t('admin.bookingDetail.resolveRefundReviewSuccess'), {
-          variant: 'success',
-        });
-      }
-    } catch {
-      showToast(t('admin.bookingDetail.actionError'), { variant: 'danger' });
-    } finally {
-      setReasonDialog(null);
-    }
-  }
-
-  async function handleComplete() {
-    const confirmed = await confirm({
-      title: t('admin.bookingDetail.completeConfirmTitle'),
-      description: t('admin.bookingDetail.completeConfirmDescription'),
-      confirmLabel: t('admin.bookingDetail.completeAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'primary',
-    });
-    if (!confirmed) return;
-    try {
-      await completeMutation.mutateAsync({ id: bookingId });
-      showToast(t('admin.bookingDetail.completeSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.bookingDetail.actionError'), { variant: 'danger' });
-    }
-  }
-
-  async function handleNoShow() {
-    const confirmed = await confirm({
-      title: t('admin.bookingDetail.noShowConfirmTitle'),
-      description: t('admin.bookingDetail.noShowConfirmDescription'),
-      confirmLabel: t('admin.bookingDetail.noShowAction'),
-      cancelLabel: t('common.cancel'),
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-      await noShowMutation.mutateAsync({ id: bookingId });
-      showToast(t('admin.bookingDetail.noShowSuccess'), {
-        variant: 'success',
-      });
-    } catch {
-      showToast(t('admin.bookingDetail.actionError'), { variant: 'danger' });
-    }
-  }
+  const hasRefund =
+    booking.refund_status && booking.refund_status !== NO_REFUND;
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={heading}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.bookings.heading'),
-            href: `/${locale}/admin/bookings`,
-          },
-          {
-            label: heading,
-            href: `/${locale}/admin/bookings/${booking.id}`,
-          },
-        ]}
-      />
-      <Stack gap="4">
-        <Card as="div" padding="lg">
-          <Stack gap="4">
-            <Inline gap="3" align="center">
-              {/* audience="partner": reuses the third-person "cancelled by
-                  the customer" override — see AdminBookingsPageContent's
-                  identical comment on why the customer-audience default
-                  ("Cancelled by you") is wrong here too. */}
-              <BookingStatusBadge status={booking.status} audience="partner" />
-              <BookingTotal
-                locale={i18n.language}
-                booking={booking}
-                amount={booking.total_amount}
-                currencyCode={booking.currency}
-                suffix={t('bookings.detail.total')}
+    <AdminPage
+      title={text('heading', { reference: booking.booking_reference })}
+      trail={trail}
+      actions={<ActionButtons actions={actions} size="md" />}
+    >
+      <DetailColumns
+        aside={
+          <>
+            <AdminPanel title={text('contacts')}>
+              <DetailList
+                items={[
+                  {
+                    label: text('customer'),
+                    value: (
+                      <RecordLink kind="user" id={booking.customer_user_id}>
+                        {booking.customer_display_name ??
+                          t('admin.bookings.table.customerLink', {
+                            id: booking.customer_user_id,
+                          })}
+                      </RecordLink>
+                    ),
+                  },
+                  {
+                    label: text('partner'),
+                    value: (
+                      <RecordLink kind="partner" id={booking.partner_id}>
+                        {booking.partner_display_name ??
+                          t('admin.bookings.table.partnerLink', {
+                            id: booking.partner_id,
+                          })}
+                      </RecordLink>
+                    ),
+                  },
+                  {
+                    label: t('bookings.detail.contactName'),
+                    value: contact.fullName,
+                  },
+                  {
+                    label: t('bookings.detail.contactEmail'),
+                    value: contact.email,
+                  },
+                  {
+                    label: t('bookings.detail.contactPhone'),
+                    value: contact.phone,
+                  },
+                ]}
               />
-            </Inline>
+            </AdminPanel>
 
-            <Stack gap="1">
-              <p>
-                {t('admin.bookingDetail.customer')}:{' '}
-                <RouterLink
-                  href={`/${locale}/admin/users/${booking.customer_user_id}`}
-                >
-                  {customerQuery.data
-                    ? [
-                        customerQuery.data.first_name,
-                        customerQuery.data.last_name,
-                      ]
-                        .filter(Boolean)
-                        .join(' ') || customerQuery.data.email
-                    : t('admin.bookings.table.customerLink', {
-                        id: booking.customer_user_id,
-                      })}
-                </RouterLink>
-              </p>
-              <p>
-                {t('admin.bookingDetail.partner')}:{' '}
-                <RouterLink
-                  href={`/${locale}/admin/partners/${booking.partner_id}`}
-                >
-                  {partnerQuery.data?.display_name ??
-                    t('admin.bookings.table.partnerLink', {
-                      id: booking.partner_id,
-                    })}
-                </RouterLink>
-              </p>
-              <p>
-                {t('admin.bookingDetail.listing')}:{' '}
-                {listingQuery.data ? (
-                  <RouterLink
-                    href={`/${locale}/admin/listings/${booking.listing_id}`}
-                  >
-                    {listingQuery.data.translations?.find(
-                      (row) => row.language_code === locale,
-                    )?.title ??
-                      listingQuery.data.translations?.[0]?.title ??
-                      t('admin.bookingDetail.listingId', {
-                        id: booking.listing_id,
-                      })}
-                  </RouterLink>
-                ) : (
-                  t('admin.bookingDetail.listingId', {
-                    id: booking.listing_id,
-                  })
-                )}
-              </p>
-              {booking.refund_status &&
-                booking.refund_status !== 'NOT_APPLICABLE' && (
-                  <p>
-                    {t('admin.bookingDetail.refundStatus')}:{' '}
-                    {t(
-                      `admin.bookingDetail.refundStatusValue.${booking.refund_status}`,
+            <AdminPanel
+              title={text('history.heading')}
+              isLoading={historyQuery.isPending}
+              isError={historyQuery.isError}
+              onRetry={historyQuery.refetch}
+              emptyText={
+                history.length === 0 ? text('history.empty') : undefined
+              }
+            >
+              <Timeline
+                entries={history.map((entry) => ({
+                  id: entry.id,
+                  title: entry.from_status ? (
+                    <StatusChange
+                      kind="booking"
+                      from={entry.from_status}
+                      to={entry.to_status}
+                    />
+                  ) : (
+                    <>
+                      {text('history.created')}
+                      <AdminStatusBadge
+                        kind="booking"
+                        status={entry.to_status}
+                      />
+                    </>
+                  ),
+                  time: formatDateTime(entry.changed_at),
+                }))}
+              />
+            </AdminPanel>
+          </>
+        }
+      >
+        <AdminPanel title={text('summary')}>
+          <Stack gap="4">
+            <DetailList
+              items={[
+                {
+                  label: t('admin.bookings.table.status'),
+                  value: (
+                    <AdminStatusBadge kind="booking" status={booking.status} />
+                  ),
+                },
+                {
+                  label: t('bookings.detail.total'),
+                  value: isFreeReservation(booking)
+                    ? t('bookings.freeReservation.label')
+                    : formatAmount(booking.total_amount, booking.currency),
+                },
+                {
+                  label: text('listing'),
+                  value: (
+                    <RecordLink kind="listing" id={booking.listing_id}>
+                      {booking.listing_title ??
+                        text('listingId', { id: booking.listing_id })}
+                    </RecordLink>
+                  ),
+                },
+                ...(hasRefund
+                  ? [
                       {
-                        defaultValue: booking.refund_status,
+                        label: text('refundStatus'),
+                        value: (
+                          <AdminStatusBadge
+                            kind="refund"
+                            status={booking.refund_status}
+                          />
+                        ),
                       },
-                    )}
-                  </p>
-                )}
-              {showResolveRefundReview && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => openReasonDialog('resolveRefundReview')}
-                >
-                  {t('admin.bookingDetail.resolveRefundReviewAction')}
-                </Button>
-              )}
-            </Stack>
-
-            <Stack gap="3">
-              {booking.items.map((item) => {
-                const nights = computeNights(item);
-                const peopleKey = resolveDeparturePeopleKey({
-                  categorySlug: booking.listing_category_slug,
-                });
-                const dateRangeLabelKey =
-                  DATE_RANGE_LABEL_BY_BOOKING_TYPE[booking.booking_type] ??
-                  'dates';
-                return (
-                  <div key={item.id}>
-                    {item.unit_label && (
-                      <p>
-                        {t(
-                          resolveUnitNounKey(
-                            item.bookable_unit_type,
-                            'bookings.detail.roomType',
-                          ),
-                        )}
-                        : {item.unit_label}
-                      </p>
-                    )}
-                    {/* Step L6.3B: an hourly stay reads as its date, hours,
-                        duration, rooms and guests — never nights. */}
-                    {isHourlyItem(item) &&
-                      hourlyStayRows(t, item, {
-                        formatDate: (date) =>
-                          dateFormatter.format(new Date(date)),
-                      }).map((row) => (
-                        <p key={row.key}>
-                          {row.label}: {row.value}
-                        </p>
-                      ))}
-                    {!isHourlyItem(item) && (
-                      <>
-                        <p>
-                          {t(
-                            `admin.bookingDetail.dateRangeLabel.${dateRangeLabelKey}`,
-                          )}
-                          : {dateFormatter.format(new Date(item.date_from))} –{' '}
-                          {dateFormatter.format(new Date(item.date_to))}
-                        </p>
-                        {formatTimeRange(item.start_time, item.end_time) && (
-                          <p>
-                            {t('bookings.detail.time')}:{' '}
-                            {formatTimeRange(item.start_time, item.end_time)}
-                          </p>
-                        )}
-                        {/* Sprint B (Car Rental Pickup/Return Interval): only
-                        ever populated for a VEHICLE item — every
-                        Hotel/Tour booking view here is unaffected. */}
-                        {item.pickup_location && (
-                          <p>
-                            {t('bookings.detail.pickupLocation')}:{' '}
-                            {item.pickup_location}
-                          </p>
-                        )}
-                        {item.return_location && (
-                          <p>
-                            {t('bookings.detail.returnLocation')}:{' '}
-                            {item.return_location}
-                          </p>
-                        )}
-                      </>
-                    )}
-                    {/* Step L6.2H2B: a restaurant reservation's party size —
-                        never derived from named guest rows; hidden when not
-                        recorded (older bookings, other booking types). */}
-                    {resolvePartySize(item) !== null && (
-                      <p>
-                        {t('bookings.detail.partySize')}:{' '}
-                        {resolvePartySize(item)}
-                      </p>
-                    )}
-                    <BookingItemMenuPreorder
-                      bookingType={booking.booking_type}
-                      item={item}
-                      locale={locale}
-                    />
-                    <BookingItemExtras
-                      item={item}
-                      bookingStatus={booking.status}
-                      locale={locale}
-                    />
-                    {nights !== null && (
-                      <p>
-                        {t('bookings.detail.nights')}: {nights}
-                      </p>
-                    )}
-                    {/* Step L6.2H3B: a departure's people count is its
-                        quantity (Travelers / Visitors / Participants) —
-                        never named guest rows. */}
-                    {!isHourlyItem(item) &&
-                      (resolveDeparturePeopleCount(item) !== null ? (
-                        <p>
-                          {t(`bookings.departurePeople.${peopleKey}`)}:{' '}
-                          {resolveDeparturePeopleCount(item)}
-                        </p>
-                      ) : (
-                        <>
-                          <p>
-                            {t('bookings.detail.quantity')}: {item.quantity}
-                          </p>
-                          {item.guests.length > 0 && (
-                            <p>
-                              {t('bookings.detail.guests')}:{' '}
-                              {item.guests.length}
-                            </p>
-                          )}
-                        </>
-                      ))}
-                  </div>
-                );
-              })}
-            </Stack>
-
-            <Stack gap="1">
-              <p>
-                {t('bookings.detail.contactName')}:{' '}
-                {booking.guest_contact_snapshot.fullName}
-              </p>
-              <p>
-                {t('bookings.detail.contactEmail')}:{' '}
-                {booking.guest_contact_snapshot.email}
-              </p>
-              {booking.guest_contact_snapshot.phone && (
-                <p>
-                  {t('bookings.detail.contactPhone')}:{' '}
-                  {booking.guest_contact_snapshot.phone}
-                </p>
-              )}
-            </Stack>
-
-            {booking.cancellation_reason && (
-              <p>
-                {t('bookings.detail.cancellationReason')}:{' '}
-                {booking.cancellation_reason}
-              </p>
+                    ]
+                  : []),
+                ...(booking.cancellation_reason
+                  ? [
+                      {
+                        label: t('bookings.detail.cancellationReason'),
+                        value: booking.cancellation_reason,
+                        isWide: true,
+                      },
+                    ]
+                  : []),
+                ...(booking.customer_notes
+                  ? [
+                      {
+                        label: text('notes'),
+                        value: booking.customer_notes,
+                        isWide: true,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            {refundReviewAction && (
+              <div>
+                <ActionButton action={refundReviewAction} />
+              </div>
             )}
           </Stack>
-        </Card>
+        </AdminPanel>
+
+        <AdminPanel title={text('items')}>
+          <Stack gap="6">
+            {booking.items.map((item) => (
+              <Stack key={item.id} gap="4">
+                <DetailList
+                  items={bookingItemRows(t, booking, item, formatDay)}
+                />
+                <BookingItemMenuPreorder
+                  bookingType={booking.booking_type}
+                  item={item}
+                  locale={locale}
+                />
+                <BookingItemExtras
+                  item={item}
+                  bookingStatus={booking.status}
+                  locale={locale}
+                />
+              </Stack>
+            ))}
+          </Stack>
+        </AdminPanel>
 
         <BookingPaymentSection booking={booking} readOnly />
-
-        {booking.customer_notes && (
-          <Card as="div" padding="lg">
-            <Stack gap="1">
-              <h2>{t('admin.bookingDetail.notes')}</h2>
-              <p>{booking.customer_notes}</p>
-            </Stack>
-          </Card>
-        )}
-
-        <Card as="div" padding="lg">
-          <Stack gap="2">
-            <h2>{t('admin.bookingDetail.history.heading')}</h2>
-            {historyQuery.isPending && (
-              <span>{t('admin.bookingDetail.history.loading')}</span>
-            )}
-            {!historyQuery.isPending && history.length === 0 && (
-              <EmptyState title={t('admin.bookingDetail.history.empty')} />
-            )}
-            {!historyQuery.isPending && history.length > 0 && (
-              <Stack gap="1">
-                {history.map((entry) => (
-                  <p key={entry.id}>
-                    {entry.from_status
-                      ? statusLabel(entry.from_status)
-                      : t('admin.bookingDetail.history.created')}{' '}
-                    → {statusLabel(entry.to_status)} —{' '}
-                    {dateTimeFormatter.format(new Date(entry.changed_at))}
-                  </p>
-                ))}
-              </Stack>
-            )}
-          </Stack>
-        </Card>
-
-        {(showConfirm ||
-          showReject ||
-          showComplete ||
-          showNoShow ||
-          showCancel) && (
-          <Inline gap="3" wrap>
-            {showConfirm && (
-              <Button
-                variant="primary"
-                onClick={() => handleConfirm()}
-                loading={confirmMutation.isPending}
-              >
-                {t('admin.bookingDetail.confirmAction')}
-              </Button>
-            )}
-            {showReject && (
-              <Button
-                variant="destructive"
-                onClick={() => openReasonDialog('reject')}
-              >
-                {t('admin.bookingDetail.rejectAction')}
-              </Button>
-            )}
-            {showComplete && (
-              <Button
-                variant="primary"
-                onClick={() => handleComplete()}
-                loading={completeMutation.isPending}
-              >
-                {t('admin.bookingDetail.completeAction')}
-              </Button>
-            )}
-            {showNoShow && (
-              <Button
-                variant="destructive"
-                onClick={() => handleNoShow()}
-                loading={noShowMutation.isPending}
-              >
-                {t('admin.bookingDetail.noShowAction')}
-              </Button>
-            )}
-            {showCancel && (
-              <Button
-                variant="destructive"
-                onClick={() => openReasonDialog('cancel')}
-              >
-                {t('admin.bookingDetail.cancelAction')}
-              </Button>
-            )}
-          </Inline>
-        )}
-      </Stack>
-
-      {reasonDialog && (
-        <Modal
-          isOpen
-          onClose={closeReasonDialog}
-          title={t(
-            `admin.bookingDetail.reasonDialog.${reasonDialog.type}.title`,
-          )}
-          size="sm"
-          footer={
-            <Inline gap="3" justify="flex-end">
-              <Button variant="ghost" onClick={closeReasonDialog}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => handleConfirmReasonDialog()}
-                loading={
-                  rejectMutation.isPending ||
-                  cancelMutation.isPending ||
-                  resolveRefundReviewMutation.isPending
-                }
-                disabled={
-                  reasonDialog.type === 'resolveRefundReview' &&
-                  reasonText.trim().length === 0
-                }
-              >
-                {t(
-                  `admin.bookingDetail.reasonDialog.${reasonDialog.type}.confirmAction`,
-                )}
-              </Button>
-            </Inline>
-          }
-        >
-          <Stack gap="3">
-            <span>
-              {t(
-                `admin.bookingDetail.reasonDialog.${reasonDialog.type}.description`,
-              )}
-            </span>
-            <Textarea
-              label={t(
-                reasonDialog.type === 'resolveRefundReview'
-                  ? 'admin.bookingDetail.reasonDialog.reasonLabelRequired'
-                  : 'admin.bookingDetail.reasonDialog.reasonLabelOptional',
-              )}
-              value={reasonText}
-              onChange={(event) => setReasonText(event.target.value)}
-              rows={4}
-            />
-          </Stack>
-        </Modal>
-      )}
-    </Section>
+      </DetailColumns>
+      {dialog}
+    </AdminPage>
   );
 }

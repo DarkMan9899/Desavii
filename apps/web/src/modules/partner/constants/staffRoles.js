@@ -10,6 +10,7 @@ import {
   companyRoleForMembership,
 } from '../../availability/utils/partnerCapabilities.js';
 
+export const OWNER_ROLE_CODE = 'OWNER';
 export const EMPLOYEE_ROLE_CODE = 'BOOKING_MANAGER';
 export const MANAGER_ROLE_CODE = 'MANAGER';
 

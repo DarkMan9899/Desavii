@@ -1,0 +1,17 @@
+@use 'tokens' as tokens;
+
+$card-min-width: 15.5rem;
+
+.grid {
+  // The public listing card is light in every theme, its price included.
+  color-scheme: light;
+  color: tokens.color(text);
+  @include tokens.default-roles;
+
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, #{$card-min-width}), 1fr)
+  );
+  gap: tokens.$space-4;
+}

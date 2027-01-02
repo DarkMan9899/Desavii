@@ -6,18 +6,21 @@
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useParams } from 'react-router-dom';
 import { listFavorites } from '../../../api/favorites.js';
 import favoriteKeys from '../constants/queryKeys.js';
 
 export const FAVORITES_LIMIT = 12;
 
 export function useFavoritesQuery() {
+  const { locale } = useParams();
   return useInfiniteQuery({
-    queryKey: favoriteKeys.lists(),
+    queryKey: favoriteKeys.list(locale),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listFavorites({
         limit: FAVORITES_LIMIT,
         cursor: pageParam ?? undefined,
+        locale,
       });
       return { results: data, meta };
     },

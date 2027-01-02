@@ -1,0 +1,157 @@
+// WorkspaceSearch — tokens only, consumed from @desavii/ui.
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+
+$control-size: 40px;
+$option-height: 44px;
+$list-height: 384px;
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: tokens.$space-2;
+  width: $control-size;
+  height: $control-size;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: tokens.$radius-sm;
+  background: none;
+  color: tokens.color(text-muted);
+  font-family: inherit;
+  font-size: tokens.$font-size-small;
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  &:hover {
+    background-color: tokens.color(surface-muted);
+    color: tokens.color(text);
+  }
+
+  svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+
+  // Wide enough to read as a search field.
+  @include respond.respond(laptop) {
+    justify-content: flex-start;
+    width: 100%;
+    padding-inline: tokens.$space-3;
+    border-color: tokens.color(control-border);
+    background-color: tokens.color(surface-muted);
+  }
+}
+
+.triggerText,
+.shortcut {
+  display: none;
+
+  @include respond.respond(laptop) {
+    display: inline;
+  }
+}
+
+.triggerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut {
+  margin-inline-start: auto;
+  padding: 0 tokens.$space-1;
+  border: 1px solid tokens.color(border-strong);
+  border-radius: tokens.$radius-sm;
+  font-family: inherit;
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-micro;
+  white-space: nowrap;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-3;
+}
+
+.field {
+  position: relative;
+
+  svg {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: tokens.$space-3;
+    width: 18px;
+    height: 18px;
+    color: tokens.color(text-muted);
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+}
+
+.input {
+  width: 100%;
+  height: $option-height;
+  padding-inline: calc(#{tokens.$space-3} * 2 + 18px) tokens.$space-3;
+  border: 1px solid tokens.color(control-border);
+  border-radius: tokens.$radius-sm;
+  background-color: tokens.color(surface);
+  color: tokens.color(text);
+  font-family: inherit;
+  font-size: tokens.$font-size-body;
+  @include focus.focus-ring;
+
+  &::placeholder {
+    color: tokens.color(text-muted);
+  }
+}
+
+.list {
+  max-height: $list-height;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  min-height: $option-height;
+  padding: tokens.$space-2 tokens.$space-3;
+  border-radius: tokens.$radius-sm;
+  color: tokens.color(text);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: tokens.color(text-muted);
+  }
+}
+
+.optionActive {
+  background-color: tokens.color(accent, 0.12);
+}
+
+.optionLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+
+  &:empty {
+    display: none;
+  }
+}

@@ -26,6 +26,7 @@ import {
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
 import {
   decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 import { scopePubliclyVisibleListing } from '../../listings/repositories/listingVisibilitySql.js';
@@ -121,6 +122,7 @@ function toPartnerAdminSummaryDomain(row) {
     moderationStatusCode: row.moderation_status_code,
     listingCount: Number(row.listing_count),
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -207,14 +209,14 @@ const PUBLIC_FROM_JOINED = `
 const ADMIN_SELECT_COLUMNS = `
   p.id, p.slug, p.display_name, p.email,
   lm.url AS logo_url, vms.code AS verification_status_code, ms.code AS moderation_status_code,
-  p.created_at,
+  p.created_at, p.updated_at,
   (SELECT COUNT(*) FROM listings l WHERE l.partner_id = p.id AND l.deleted_at IS NULL) AS listing_count
 `;
 const ADMIN_DETAIL_SELECT_COLUMNS = `
   p.id, p.slug, p.legal_name, p.display_name, p.email, p.phone, p.website, p.social_links,
   p.review_note,
   lm.url AS logo_url, cm.url AS cover_url, vms.code AS verification_status_code, ms.code AS moderation_status_code,
-  p.created_at,
+  p.created_at, p.updated_at,
   (SELECT COUNT(*) FROM listings l WHERE l.partner_id = p.id AND l.deleted_at IS NULL) AS total_listing_count,
   (SELECT COUNT(*) FROM listings l JOIN listing_statuses ls ON ls.id = l.status_id
      WHERE l.partner_id = p.id AND l.deleted_at IS NULL AND ls.code = 'PUBLISHED'
@@ -339,6 +341,7 @@ export class MySqlPartnerRepository {
     verificationStatus,
     moderationStatus,
     cursor = null,
+    sort,
     limit = 20,
   } = {}) {
     const conditions = ['p.deleted_at IS NULL'];
@@ -360,16 +363,16 @@ export class MySqlPartnerRepository {
       params.push(moderationStatus);
     }
 
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('p.id < ?');
-      params.push(decoded.id);
+    const keyset = idKeyset('p.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await this.#pool.query(
       `SELECT ${ADMIN_SELECT_COLUMNS} ${PUBLIC_FROM_JOINED}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY p.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
       [...params, limit + 1],
     );
@@ -403,6 +406,21 @@ export class MySqlPartnerRepository {
     if (!rows[0]) return null;
     const translations = await this.findTranslations(id, connection);
     return { ...toPartnerAdminDetailDomain(rows[0]), translations };
+  }
+
+  /**
+   * Holds the company's row until the transaction ends, so two decisions
+   * about it happen one after the other. Read it with `findByIdAdmin` on
+   * the same connection afterwards: that read then shows the latest state.
+   *
+   * @returns {Promise<boolean>} whether the company exists
+   */
+  async lockById(id, connection) {
+    const [rows] = await connection.query(
+      'SELECT id FROM partners WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+      [id],
+    );
+    return rows.length > 0;
   }
 
   /**
@@ -585,6 +603,7 @@ export class MySqlPartnerRepository {
     id,
     statusCode,
     { reviewNote, alsoApproveModerationStatus = false } = {},
+    connection = this.#pool,
   ) {
     const assignments = [
       'verification_status_id = (SELECT id FROM moderation_statuses WHERE code = ?)',
@@ -600,11 +619,11 @@ export class MySqlPartnerRepository {
       );
     }
     values.push(id);
-    await this.#pool.query(
+    await connection.query(
       `UPDATE partners SET ${assignments.join(', ')} WHERE id = ?`,
       values,
     );
-    return this.findByIdAdmin(id);
+    return this.findByIdAdmin(id, connection);
   }
 
   /**
@@ -613,14 +632,14 @@ export class MySqlPartnerRepository {
    * (see `partnerService.js`'s doc comment for why this schema has no
    * literal SUSPENDED value).
    */
-  async updateModerationStatus(id, statusCode) {
-    await this.#pool.query(
+  async updateModerationStatus(id, statusCode, connection = this.#pool) {
+    await connection.query(
       `UPDATE partners
        SET moderation_status_id = (SELECT id FROM moderation_statuses WHERE code = ?)
        WHERE id = ?`,
       [statusCode, id],
     );
-    return this.findByIdAdmin(id);
+    return this.findByIdAdmin(id, connection);
   }
 
   /**

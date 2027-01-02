@@ -1,0 +1,13 @@
+@use 'tokens' as tokens;
+
+// A long address with no spaces, to be read or selected as a whole.
+.address {
+  width: 100%;
+  padding: tokens.$space-3;
+  color: tokens.color(text);
+  font-size: tokens.$font-size-small;
+  overflow-wrap: anywhere;
+  background-color: tokens.color(surface-muted);
+  border-radius: tokens.$radius-md;
+  user-select: all;
+}

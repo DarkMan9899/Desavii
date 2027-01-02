@@ -1,7 +1,7 @@
 /**
  * Disposable E2E accounts promoted to platform roles through the real admin
  * API (removed by the next `db:seed:demo`). Shared by the admin-navigation
- * and workspace-switching specs.
+ * and workspace-switching specs, and by those of the Manager Workspace.
  */
 
 import { expect, request as playwrightRequest } from './fixtures.js';
@@ -38,5 +38,25 @@ export async function createPromotedAccount(promotePaths) {
     Promise.resolve(),
   );
   await ctx.dispose();
-  return { email, password };
+  return { email, password, userId };
+}
+
+/**
+ * A freshly registered person the admin makes a platform manager of
+ * `companyIds`. `adminApi` is a request context signed in as the admin.
+ */
+export async function createAssignedManager(adminApi, companyIds) {
+  const manager = await createPromotedAccount(PROMOTE_PATHS.MANAGER);
+  await companyIds.reduce(
+    (previous, partnerId) =>
+      previous.then(async () => {
+        const assigned = await adminApi.post(
+          `managers/admin/${manager.userId}/companies`,
+          { data: { partnerId } },
+        );
+        expect(assigned.ok()).toBe(true);
+      }),
+    Promise.resolve(),
+  );
+  return manager;
 }

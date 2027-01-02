@@ -34,7 +34,14 @@ matching this app's established pagination convention rather than the
 existing-but-unused `Pagination` primitive. `Chart` is a thin wrapper
 around `recharts` (the first charting dependency anywhere in this repo),
 supporting exactly one bar/line time-series shape — extend it when a
-second real chart shape is needed, not preemptively.
+second real chart shape is needed, not preemptively. Its values are always
+available as a table to a screen reader; `isTable` shows that table to
+everyone instead of the drawing.
+
+`DataTable` options for dense tables, all off by default: `caption` (names
+the table for a screen reader), `dense`, `isStacked` (a row becomes a card
+of labelled values on a phone), `emptyHeadingLevel`, and per column
+`isNoWrap` and `isPinned` (stays in view when the table scrolls sideways).
 
 Each component, when implemented, follows the full specification in
 `COMPONENT_LIBRARY.md` (Purpose, Props, States, Variants, Accessibility,

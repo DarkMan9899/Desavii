@@ -1,0 +1,22 @@
+@use 'tokens' as tokens;
+
+.description {
+  margin: 0;
+  color: tokens.color(text-muted);
+}
+
+.roles {
+  display: grid;
+  gap: tokens.$space-2;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  margin-bottom: tokens.$space-2;
+  padding: 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  font-weight: 600;
+}

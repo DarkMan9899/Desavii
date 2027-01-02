@@ -121,11 +121,12 @@ export function createUserController(userService) {
 
     async list(req, res, next) {
       try {
-        const { keyword, status, cursor, limit } = req.validated.query;
+        const { keyword, status, role, sort, cursor, limit } =
+          req.validated.query;
         const { rows, meta } = await userService.listUsers(
           req.principal,
-          { keyword, statusCode: status },
-          { cursor, limit },
+          { keyword, statusCode: status, roleCode: role },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,

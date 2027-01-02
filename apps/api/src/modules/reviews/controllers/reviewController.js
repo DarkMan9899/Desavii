@@ -5,9 +5,14 @@
  * shape response. No business logic, no direct database access.
  */
 
+import readRequestLocale from '../../../middleware/requestLocale.js';
+import { PAGINATION_DEFAULTS } from '../../../infrastructure/database/pagination.js';
 import {
   toReviewResponse,
   toPublicReviewResponse,
+  toOwnReviewResponse,
+  toCompanyReviewResponse,
+  toCompanyReviewSummaryResponse,
   toReviewSummaryResponse,
   toReviewAdminResponse,
   toReviewReportResponse,
@@ -51,6 +56,28 @@ export function createReviewController(reviewService) {
       }
     },
 
+    async listOwn(req, res, next) {
+      try {
+        const { cursor, limit } = req.validated.query;
+        const { rows, meta } = await reviewService.listOwnReviews(
+          req.principal,
+          {
+            cursor,
+            limit: limit ?? PAGINATION_DEFAULTS.DEFAULT_LIMIT,
+            languageCode: readRequestLocale(req),
+          },
+        );
+        res.status(200).json({
+          success: true,
+          data: rows.map(toOwnReviewResponse),
+          meta,
+          error: null,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
     async listForListing(req, res, next) {
       try {
         const { listingId, cursor, limit } = req.validated.query;
@@ -75,15 +102,47 @@ export function createReviewController(reviewService) {
       }
     },
 
+    async listForCompany(req, res, next) {
+      try {
+        const {
+          partnerId,
+          listingId,
+          rating,
+          replyStatus,
+          sort,
+          cursor,
+          limit,
+        } = req.validated.query;
+        const { rows, meta, summary } = await reviewService.listCompanyReviews(
+          req.principal,
+          partnerId,
+          {
+            listingId,
+            rating,
+            replyStatus,
+            languageCode: readRequestLocale(req),
+          },
+          { sort, cursor, limit },
+        );
+        res.status(200).json({
+          success: true,
+          data: rows.map(toCompanyReviewResponse),
+          meta: { ...meta, ...toCompanyReviewSummaryResponse(summary) },
+          error: null,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
     // P1.5 (Master Roadmap) — Review Trust & Safety.
     async listAdmin(req, res, next) {
       try {
-        const { moderationStatus, hasReports, cursor, limit } =
-          req.validated.query;
+        const { sort, cursor, limit, ...filters } = req.validated.query;
         const { rows, meta } = await reviewService.listReviewsAdmin(
           req.principal,
-          { moderationStatus, hasReports },
-          { cursor, limit },
+          { ...filters, languageCode: readRequestLocale(req) },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,
@@ -102,6 +161,7 @@ export function createReviewController(reviewService) {
         const review = await reviewService.getReviewAdminDetail(
           req.principal,
           id,
+          { languageCode: readRequestLocale(req) },
         );
         res.status(200).json({
           success: true,
@@ -120,12 +180,13 @@ export function createReviewController(reviewService) {
     async updateModerationStatus(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const { status, notes } = req.validated.body;
+        const { status, notes, seenUpdatedAt } = req.validated.body;
         const review = await reviewService.updateModerationStatus(
           req.principal,
           id,
           status,
           notes,
+          { seenUpdatedAt, languageCode: readRequestLocale(req) },
         );
         res.status(200).json({
           success: true,

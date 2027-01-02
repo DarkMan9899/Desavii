@@ -1,23 +1,21 @@
 /**
- * `useUpdatePartnerModerationStatusMutation` — wraps
- * `PATCH /partners/admin/:id/moderation-status` (suspend/restore).
+ * `PATCH /partners/admin/:id/moderation-status` — hide the company
+ * (`FLAGGED`) or show it again (`APPROVED`).
+ * `seenUpdatedAt` is the record's `updated_at` as the person deciding saw
+ * it: the server refuses the decision when it has changed since.
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { updatePartnerModerationStatus } from '../../../api/partners.js';
+import useDecisionRefresh from '../hooks/useDecisionRefresh.js';
 
 export function useUpdatePartnerModerationStatusMutation() {
-  const queryClient = useQueryClient();
+  const refresh = useDecisionRefresh('partners');
 
   return useMutation({
-    mutationFn: ({ id, status }) => updatePartnerModerationStatus(id, status),
-    onSuccess: (_response, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'partners', id] });
-      queryClient.invalidateQueries({
-        queryKey: ['admin', 'partners'],
-        exact: false,
-      });
-    },
+    mutationFn: ({ id, status, seenUpdatedAt }) =>
+      updatePartnerModerationStatus(id, status, seenUpdatedAt),
+    onSettled: refresh,
   });
 }
 

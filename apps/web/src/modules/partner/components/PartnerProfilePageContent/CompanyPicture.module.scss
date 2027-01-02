@@ -1,0 +1,27 @@
+@use 'tokens' as tokens;
+
+.picture {
+  display: grid;
+  gap: tokens.$space-3;
+  justify-items: start;
+
+  & + & {
+    margin-top: tokens.$space-6;
+    padding-top: tokens.$space-6;
+    border-top: 1px solid tokens.color(border);
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: tokens.$font-size-body;
+  font-weight: 600;
+  color: tokens.color(heading);
+}
+
+.hint {
+  margin: tokens.$space-1 0 0;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  color: tokens.color(text-muted);
+}

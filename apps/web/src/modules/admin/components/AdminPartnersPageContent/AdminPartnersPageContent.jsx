@@ -1,153 +1,62 @@
 /**
- * AdminPartnersPageContent — `/:locale/admin/partners` (Partner
- * Management). Orchestrator, same shape as `AdminUsersPageContent`:
- * URL-synced keyword/verification/moderation filters
- * (`useAdminListFilters`) over the `useAdminPartnersQuery` infinite
- * query, rendered via the shared `DataTable` primitive.
- *
- * The list's own inline row action is the moderation toggle (Suspend/
- * Restore — a partner's public-visibility switch), matching the Users
- * list's "act from the list, don't force a detour" convenience.
- * Verification decisions (Approve/Reject) are more deliberate and stay
- * on the detail page only, where the admin can see the partner's full
- * context first.
+ * AdminPartnersPageContent — `/:locale/admin/partners`. Every company on
+ * the marketplace: whether its application is approved, whether it is
+ * visible, how many listings it has. Hiding or restoring a company works
+ * from the list; reviewing an application happens on the company's page.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { Input, Select } from '@desavii/ui/components/form-controls';
-import { Button, Badge } from '@desavii/ui/components/primitives';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import { Search } from 'lucide-react';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import RouterLink from '../../../../components/RouterLink.jsx';
-import { useAuth } from '../../../../contexts/AuthContext.jsx';
-import { useConfirm } from '../../../../contexts/ConfirmContext.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
 import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
+import useAdminFormat from '../../hooks/useAdminFormat.js';
+import usePartnerModerationAction from '../../hooks/usePartnerModerationAction.js';
 import { useAdminPartnersQuery } from '../../queries/useAdminPartnersQuery.js';
-import { useUpdatePartnerModerationStatusMutation } from '../../mutations/useUpdatePartnerModerationStatusMutation.js';
-
-const VERIFICATION_BADGE_VARIANT = {
-  PENDING: 'warning',
-  APPROVED: 'success',
-  REJECTED: 'danger',
-};
-
-const MODERATION_BADGE_VARIANT = {
-  APPROVED: 'success',
-  FLAGGED: 'danger',
-};
+import { statusOptions } from '../../utils/adminStatus.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import AdminFilters from '../shared/AdminFilters.jsx';
+import AdminFilterSelect from '../shared/AdminFilterSelect.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminSearchField from '../shared/AdminSearchField.jsx';
+import AdminSortSelect, { DEFAULT_SORT } from '../shared/AdminSortSelect.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import RecordLink from '../shared/RecordLink.jsx';
 
 const DEFAULT_FILTERS = {
   keyword: '',
   verificationStatus: '',
   moderationStatus: '',
+  sort: DEFAULT_SORT,
 };
+const VERIFICATION_STATUSES = [
+  'DRAFT',
+  'PENDING',
+  'NEEDS_CHANGES',
+  'APPROVED',
+  'REJECTED',
+];
+const MODERATION_STATUSES = ['PENDING', 'APPROVED', 'FLAGGED'];
 
 export default function AdminPartnersPageContent() {
   const { t } = useTranslation();
-  const { locale } = useParams();
-  const { permissions } = useAuth();
-  const confirm = useConfirm();
-  const { showToast } = useToast();
-  const canModerate = permissions.includes('partner.moderate');
-
-  const { filters, updateFilters } = useAdminListFilters(DEFAULT_FILTERS);
-  const [keywordText, setKeywordText] = useState(filters.keyword);
-
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useAdminPartnersQuery({
-    keyword: filters.keyword,
-    verificationStatus: filters.verificationStatus,
-    moderationStatus: filters.moderationStatus,
-  });
-  const updateModerationMutation = useUpdatePartnerModerationStatusMutation();
-
+  const { formatDate, formatNumber } = useAdminFormat();
+  const getModerationAction = usePartnerModerationAction();
+  const { filters, updateFilters, activeCount, clearFilters } =
+    useAdminListFilters(DEFAULT_FILTERS);
+  const query = useAdminPartnersQuery(filters);
   const partners = useMemo(
-    () => data?.pages.flatMap((page) => page.results) ?? [],
-    [data],
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data],
   );
-
-  const verificationOptions = [
-    { value: '', label: t('admin.partners.filters.verificationAll') },
-    { value: 'PENDING', label: t('admin.partners.verificationStatus.PENDING') },
-    {
-      value: 'APPROVED',
-      label: t('admin.partners.verificationStatus.APPROVED'),
-    },
-    {
-      value: 'REJECTED',
-      label: t('admin.partners.verificationStatus.REJECTED'),
-    },
-  ];
-  const moderationOptions = [
-    { value: '', label: t('admin.partners.filters.moderationAll') },
-    { value: 'APPROVED', label: t('admin.partners.moderationStatus.APPROVED') },
-    { value: 'FLAGGED', label: t('admin.partners.moderationStatus.FLAGGED') },
-  ];
-
-  async function handleToggleModeration(partner) {
-    const nextStatus =
-      partner.moderation_status === 'FLAGGED' ? 'APPROVED' : 'FLAGGED';
-    const confirmed = await confirm({
-      title: t(
-        nextStatus === 'FLAGGED'
-          ? 'admin.partners.suspendConfirmTitle'
-          : 'admin.partners.restoreConfirmTitle',
-        { name: partner.display_name },
-      ),
-      description: t(
-        nextStatus === 'FLAGGED'
-          ? 'admin.partners.suspendConfirmDescription'
-          : 'admin.partners.restoreConfirmDescription',
-      ),
-      confirmLabel: t(
-        nextStatus === 'FLAGGED'
-          ? 'admin.partners.suspendConfirmAction'
-          : 'admin.partners.restoreConfirmAction',
-      ),
-      cancelLabel: t('common.cancel'),
-      variant: nextStatus === 'FLAGGED' ? 'danger' : 'primary',
-    });
-    if (!confirmed) return;
-
-    try {
-      await updateModerationMutation.mutateAsync({
-        id: partner.id,
-        status: nextStatus,
-      });
-      showToast(
-        t(
-          nextStatus === 'FLAGGED'
-            ? 'admin.partners.suspendSuccess'
-            : 'admin.partners.restoreSuccess',
-        ),
-        { variant: 'success' },
-      );
-    } catch {
-      showToast(t('admin.partners.statusError'), { variant: 'danger' });
-    }
-  }
 
   const columns = [
     {
       key: 'name',
       header: t('admin.partners.table.name'),
       render: (partner) => (
-        <RouterLink href={`/${locale}/admin/partners/${partner.id}`}>
+        <RecordLink kind="partner" id={partner.id}>
           {partner.display_name}
-        </RouterLink>
+        </RecordLink>
       ),
     },
     { key: 'email', header: t('admin.partners.table.email') },
@@ -155,15 +64,9 @@ export default function AdminPartnersPageContent() {
       key: 'verification',
       header: t('admin.partners.table.verification'),
       render: (partner) => (
-        <Badge
-          variant={
-            VERIFICATION_BADGE_VARIANT[partner.verification_status] ?? 'neutral'
-          }
-          size="sm"
-          label={t(
-            `admin.partners.verificationStatus.${partner.verification_status}`,
-            { defaultValue: partner.verification_status },
-          )}
+        <AdminStatusBadge
+          kind="partnerVerification"
+          status={partner.verification_status}
         />
       ),
     },
@@ -171,115 +74,84 @@ export default function AdminPartnersPageContent() {
       key: 'moderation',
       header: t('admin.partners.table.moderation'),
       render: (partner) => (
-        <Badge
-          variant={
-            MODERATION_BADGE_VARIANT[partner.moderation_status] ?? 'neutral'
-          }
-          size="sm"
-          label={t(
-            `admin.partners.moderationStatus.${partner.moderation_status}`,
-            { defaultValue: partner.moderation_status },
-          )}
+        <AdminStatusBadge
+          kind="partnerModeration"
+          status={partner.moderation_status}
         />
       ),
     },
-    { key: 'listings', header: t('admin.partners.table.listings') },
+    {
+      key: 'listings',
+      header: t('admin.partners.table.listings'),
+      align: 'right',
+      render: (partner) => formatNumber(partner.listing_count),
+    },
+    {
+      key: 'registered',
+      header: t('admin.partners.table.registered'),
+      isNoWrap: true,
+      render: (partner) => formatDate(partner.created_at),
+    },
     {
       key: 'actions',
       header: '',
-      render: (partner) =>
-        canModerate ? (
-          <Button
-            variant={
-              partner.moderation_status === 'FLAGGED'
-                ? 'primary'
-                : 'destructive'
-            }
-            size="sm"
-            onClick={() => handleToggleModeration(partner)}
-            loading={
-              updateModerationMutation.isPending &&
-              updateModerationMutation.variables?.id === partner.id
-            }
-          >
-            {t(
-              partner.moderation_status === 'FLAGGED'
-                ? 'admin.partners.restoreConfirmAction'
-                : 'admin.partners.suspendConfirmAction',
-            )}
-          </Button>
-        ) : null,
+      render: (partner) => (
+        <ActionButton action={getModerationAction(partner)} />
+      ),
     },
   ];
 
-  const rows = partners.map((partner) => ({
-    ...partner,
-    listings: partner.listing_count,
-  }));
-
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.partners.heading')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.partners.heading'),
-            href: `/${locale}/admin/partners`,
-          },
-        ]}
-      />
-
-      {isError ? (
-        <ErrorState
-          title={t('admin.partners.error.title')}
-          retryLabel={t('admin.partners.error.retry')}
-          onRetry={refetch}
-        />
-      ) : (
-        <Stack gap="4">
-          <Inline gap="3" wrap>
-            <Input
-              aria-label={t('admin.partners.filters.keywordLabel')}
-              placeholder={t('admin.partners.filters.keywordPlaceholder')}
-              value={keywordText}
-              onChange={(event) => setKeywordText(event.target.value)}
-              onBlur={() => updateFilters({ keyword: keywordText })}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  updateFilters({ keyword: keywordText });
-                }
-              }}
-              iconLeft={<Search size={18} aria-hidden="true" />}
-            />
-            <Select
-              ariaLabel={t('admin.partners.filters.verificationLabel')}
-              options={verificationOptions}
-              value={filters.verificationStatus}
-              onChange={(value) => updateFilters({ verificationStatus: value })}
-            />
-            <Select
-              ariaLabel={t('admin.partners.filters.moderationLabel')}
-              options={moderationOptions}
-              value={filters.moderationStatus}
-              onChange={(value) => updateFilters({ moderationStatus: value })}
-            />
-          </Inline>
-
-          <DataTable
-            columns={columns}
-            rows={rows}
-            isLoading={isPending}
-            emptyTitle={t('admin.partners.empty.title')}
-            emptyDescription={t('admin.partners.empty.description')}
-            hasMore={Boolean(hasNextPage)}
-            isLoadingMore={isFetchingNextPage}
-            onLoadMore={fetchNextPage}
-            loadMoreLabel={t('admin.partners.loadMore')}
+    <AdminPage
+      title={t('admin.partners.heading')}
+      description={t('admin.partners.description')}
+    >
+      <AdminFilters
+        activeCount={activeCount}
+        onClear={clearFilters}
+        search={
+          <AdminSearchField
+            label={t('admin.partners.filters.keywordLabel')}
+            placeholder={t('admin.partners.filters.keywordPlaceholder')}
+            value={filters.keyword}
+            onSearch={(keyword) => updateFilters({ keyword })}
           />
-        </Stack>
-      )}
-    </Section>
+        }
+      >
+        <AdminFilterSelect
+          label={t('admin.partners.filters.verificationLabel')}
+          allLabel={t('admin.partners.filters.verificationAll')}
+          options={statusOptions(
+            t,
+            'partnerVerification',
+            VERIFICATION_STATUSES,
+          )}
+          value={filters.verificationStatus}
+          onChange={(verificationStatus) =>
+            updateFilters({ verificationStatus })
+          }
+        />
+        <AdminFilterSelect
+          label={t('admin.partners.filters.moderationLabel')}
+          allLabel={t('admin.partners.filters.moderationAll')}
+          options={statusOptions(t, 'partnerModeration', MODERATION_STATUSES)}
+          value={filters.moderationStatus}
+          onChange={(moderationStatus) => updateFilters({ moderationStatus })}
+        />
+        <AdminSortSelect
+          value={filters.sort}
+          onChange={(sort) => updateFilters({ sort })}
+        />
+      </AdminFilters>
+
+      <AdminTable
+        caption={t('admin.partners.heading')}
+        columns={columns}
+        rows={partners}
+        query={query}
+        emptyTitle={t('admin.partners.empty.title')}
+        emptyDescription={t('admin.partners.empty.description')}
+      />
+    </AdminPage>
   );
 }

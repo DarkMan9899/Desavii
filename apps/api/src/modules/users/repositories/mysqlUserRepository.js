@@ -16,7 +16,7 @@ import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js'
 import { scopeActive } from '../../../infrastructure/database/softDelete.js';
 import { UserRepository as UserRepositoryPort } from '../../../core/interfaces/UserRepository.js';
 import {
-  decodeCursor,
+  idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 
@@ -118,33 +118,48 @@ export class MySqlUserRepository extends UserRepositoryPort {
 
   /**
    * Phase 11 Admin Platform: `GET /users` — cursor-paginated, newest
-   * first. `keyword` matches email/first_name/last_name (LIKE — this
+   * first. `keyword` matches the email or the full name (LIKE — this
    * table has no FULLTEXT index, and admin user-search volume doesn't
    * warrant one yet, same tradeoff `mysqlSearchRepository`'s non-keyword
    * filters already accept). `roleCodes` is a correlated subquery
    * (GROUP_CONCAT) rather than a JOIN, so a user with N roles still
    * produces exactly one row.
    */
-  async listAdmin({ keyword, statusCode, cursor = null, limit = 20 } = {}) {
+  async listAdmin({
+    keyword,
+    statusCode,
+    roleCode,
+    cursor = null,
+    sort,
+    limit = 20,
+  } = {}) {
     const conditions = [scopeActive('u')];
     const params = [];
 
     if (keyword) {
       conditions.push(
-        '(u.email LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ?)',
+        "(u.email LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ?)",
       );
       const pattern = `%${keyword}%`;
-      params.push(pattern, pattern, pattern);
+      params.push(pattern, pattern);
     }
     if (statusCode) {
       conditions.push('us.code = ?');
       params.push(statusCode);
     }
+    if (roleCode) {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM role_user held
+                   JOIN roles held_role ON held_role.id = held.role_id
+                  WHERE held.user_id = u.id AND held_role.code = ?)`,
+      );
+      params.push(roleCode);
+    }
 
-    const decoded = decodeCursor(cursor);
-    if (decoded?.id) {
-      conditions.push('u.id < ?');
-      params.push(decoded.id);
+    const keyset = idKeyset('u.id', { cursor, sort });
+    if (keyset.condition) {
+      conditions.push(keyset.condition);
+      params.push(...keyset.params);
     }
 
     const [rows] = await this.#pool.query(
@@ -154,7 +169,7 @@ export class MySqlUserRepository extends UserRepositoryPort {
                  WHERE ru.user_id = u.id) AS role_codes
        ${FROM_USERS_JOINED}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY u.id DESC
+       ORDER BY ${keyset.orderBy}
        LIMIT ?`,
       [...params, limit + 1],
     );

@@ -19,20 +19,20 @@
   height: tokens.$input-height-md;
   padding: 0 tokens.$space-2;
   text-align: center;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
   font-size: 1rem;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 
   &:focus-visible {
     outline: none;
-    border-color: tokens.$color-royal-blue;
-    box-shadow: 0 0 0 3px rgba(29, 95, 214, 0.15);
+    border-color: tokens.color(accent);
+    box-shadow: 0 0 0 3px tokens.color(accent, 0.15);
   }
 
   &:disabled {
-    background-color: tokens.$color-gray-100;
-    color: tokens.$color-gray-400;
+    background-color: tokens.color(surface-muted);
+    color: tokens.color(text-subtle);
   }
 
   // Browser-native up/down spinners duplicate the +/- buttons this
@@ -47,11 +47,11 @@
 
 .unit {
   font-size: 0.875rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .errorText {
   margin: 0;
   font-size: 0.875rem;
-  color: tokens.$color-danger;
+  color: tokens.color(danger);
 }

@@ -3,6 +3,7 @@
 // Icon/Button/Input/Modal sizing scales, but not Avatar's).
 
 @use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/radius' as radius;
 @use '../../../functions' as fn;
 
@@ -65,7 +66,7 @@
 }
 
 .avatar--bg-navy {
-  background-color: colors.$color-navy;
+  background-color: theme.color(surface-inverse);
 }
 
 .avatar--bg-royal-blue {

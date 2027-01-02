@@ -1,0 +1,68 @@
+// NoTripPanel — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: tokens.$space-4;
+  padding: tokens.$space-6;
+  border-radius: tokens.$radius-xl;
+  background: tokens.$gradient-navy-royal;
+  color: tokens.$color-white;
+
+  @include respond.respond(tablet) {
+    padding: tokens.$space-12;
+  }
+}
+
+.title {
+  margin: 0;
+  color: inherit;
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h2;
+  line-height: tokens.$line-height-h2;
+}
+
+.description {
+  max-width: 56ch;
+  margin: 0;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-3;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: tokens.$button-height-md;
+  padding-inline: tokens.$space-6;
+  border: 1px solid tokens.$color-white;
+  border-radius: tokens.$radius-md;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid tokens.$color-white;
+    outline-offset: 2px;
+  }
+}
+
+.primary {
+  background-color: tokens.$color-white;
+  color: tokens.$color-navy;
+}
+
+.secondary {
+  color: tokens.$color-white;
+}

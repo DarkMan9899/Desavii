@@ -1,0 +1,12 @@
+@use 'tokens' as tokens;
+
+// The views adapt to the room the board has, not to the screen.
+.board {
+  container-type: inline-size;
+}
+
+.view {
+  display: grid;
+  gap: tokens.$space-4;
+  min-width: 0;
+}

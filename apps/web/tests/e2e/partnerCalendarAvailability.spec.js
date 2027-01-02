@@ -27,6 +27,7 @@ import {
   resolveListingId,
   accessibleDayName,
   login,
+  blockChosenDates,
   openPartnerCalendarDay,
 } from './calendarHelpers.js';
 import {
@@ -127,12 +128,7 @@ test.describe('Partner Calendar — block, edit and remove a hotel block', () =>
       })
       .click();
 
-    await page.getByRole('tab', { name: 'Block dates', exact: true }).click();
-    await page.getByLabel('Quantity to block').fill('1');
-    await page.getByRole('button', { name: 'Block', exact: true }).click();
-    await expect(page.getByText('Dates blocked.')).toBeVisible({
-      timeout: 10_000,
-    });
+    await blockChosenDates(page, 1);
 
     const ourBlock = page
       .getByRole('list', { name: /^Active blocks/ })

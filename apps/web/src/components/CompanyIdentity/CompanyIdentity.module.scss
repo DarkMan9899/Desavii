@@ -1,0 +1,98 @@
+// CompanyIdentity — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+@use 'mixins/respond' as respond;
+@use 'mixins/truncate-lines' as truncate;
+
+$name-max-width: 260px;
+$switcher-width: 240px;
+
+.context {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: tokens.$radius-sm;
+  color: tokens.color(text);
+  text-decoration: none;
+  @include focus.focus-ring;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: $name-max-width;
+}
+
+.name {
+  color: tokens.color(heading);
+  font-size: tokens.$font-size-small;
+  font-weight: 700;
+  line-height: tokens.$line-height-small;
+  overflow-wrap: anywhere;
+  @include truncate.truncate-lines(1);
+}
+
+.meta {
+  overflow: hidden;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-micro;
+  line-height: tokens.$line-height-micro;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @include respond.respond(tablet) {
+    display: flex;
+    align-items: center;
+    gap: tokens.$space-2;
+  }
+}
+
+.verified {
+  display: none;
+  align-items: center;
+  gap: tokens.$space-1;
+  color: tokens.color(success-strong);
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  @include respond.respond(tablet) {
+    display: inline-flex;
+  }
+}
+
+// The selector needs the whole width a phone's header leaves.
+.avatarLink {
+  display: none;
+  flex-shrink: 0;
+  border-radius: tokens.$radius-sm;
+  @include focus.focus-ring;
+
+  @include respond.respond(tablet) {
+    display: block;
+  }
+}
+
+.switcher {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  @include respond.respond(tablet) {
+    flex: 0 1 $switcher-width;
+    width: $switcher-width;
+  }
+}
+
+.switcherMeta {
+  display: none;
+
+  @include respond.respond(desktop) {
+    display: block;
+  }
+}

@@ -21,12 +21,17 @@ const managersKeys = {
   },
   mine: {
     companies: () => [...managersKeys.all, 'mine', 'companies'],
-    dashboard: () => [...managersKeys.all, 'mine', 'dashboard'],
-    analytics: (filters) => [
+    dashboard: (language) => [
+      ...managersKeys.all,
+      'mine',
+      'dashboard',
+      language,
+    ],
+    analytics: (filters, language) => [
       ...managersKeys.all,
       'mine',
       'analytics',
-      { filters },
+      { filters, language },
     ],
   },
 };

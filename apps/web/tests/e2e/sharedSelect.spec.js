@@ -170,23 +170,27 @@ test.describe('Shared Select on real screens', () => {
     [
       {
         locale: 'hy',
+        filters: 'Զտիչներ',
         label: 'Կարգավիճակ',
         search: 'Փնտրել…',
         noResults: 'Արդյունքներ չեն գտնվել',
       },
       {
         locale: 'ru',
+        filters: 'Фильтры',
         label: 'Статус',
         search: 'Поиск…',
         noResults: 'Ничего не найдено',
       },
-    ].forEach(({ locale, label, search, noResults }) => {
+    ].forEach(({ locale, filters, label, search, noResults }) => {
       test(`${locale.toUpperCase()}: the search and no-results texts are translated and long options fit`, async ({
         page,
       }) => {
         await login(page, ADMIN, /\/en\/admin$/);
         await page.goto(`/${locale}/admin/bookings`);
 
+        // On a phone the filters are folded away.
+        await page.getByRole('button', { name: filters }).tap();
         await page.getByRole('combobox', { name: label, exact: true }).tap();
         await expectEveryOptionReachable(page);
         await expectNoHorizontalOverflow(page);

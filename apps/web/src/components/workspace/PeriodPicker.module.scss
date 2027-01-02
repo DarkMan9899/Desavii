@@ -1,0 +1,6 @@
+@use 'tokens' as tokens;
+
+.picker {
+  display: grid;
+  gap: tokens.$space-3;
+}

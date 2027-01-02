@@ -1,0 +1,8 @@
+@use 'tokens' as tokens;
+
+// `AskAiButton` sets its icon in the text; here it lines up with the icons
+// of the actions beside it.
+.askAi svg {
+  margin-inline-end: tokens.$space-2;
+  vertical-align: text-bottom;
+}

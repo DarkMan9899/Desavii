@@ -12,14 +12,15 @@
  * (`Header`'s new nav dropdowns were the first consumer). Also adds the
  * workspace-aware entry this phase requires. Phase 1.6 generalises it into
  * `WorkspaceMenuSection`: every workspace the person may open (Customer,
- * Partner, Manager, Admin, Marketing — the route guards' own rules), the
+ * Partner, Manager, Moderator, Admin,
+ * Marketing — the route guards' own rules), the
  * one the current page belongs to marked `aria-current`. A single-workspace
  * account sees no such section — nothing to switch between.
  *
  * Role-aware "My account": it opens the signed-in person's primary
  * workspace — `resolveHomePath`, the same decision the login redirect
- * makes (admin-area roles `/admin`, MANAGER `/manager`, MARKETING
- * `/marketing`, a partner member `/partner` unless they last chose the
+ * makes (admin-area roles `/admin`, MODERATOR `/moderator`, MANAGER
+ * `/manager`, MARKETING `/marketing`, a partner member `/partner` unless they last chose the
  * customer workspace, everyone else `/account`). It used to always open
  * the customer `/account`, so an admin who stepped out to the public site
  * via the logo landed in the customer area. "Profile" and "Settings" stay
@@ -32,6 +33,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, Avatar } from '@desavii/ui/components/primitives';
 import { Popover } from '@desavii/ui/components/navigation';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import useLogoutToHome from '../../hooks/useLogoutToHome.js';
 import { resolveHomePath } from '../../utils/authDestinations.js';
 import WorkspaceMenuSection from './WorkspaceMenuSection.jsx';
 import styles from './UserMenu.module.scss';
@@ -46,8 +48,8 @@ export default function UserMenu() {
     user,
     roles = [],
     partnerships = [],
-    logout,
   } = useAuth();
+  const logoutToHome = useLogoutToHome();
   const [isOpen, setIsOpen] = useState(false);
 
   if (isBootstrapping) {
@@ -75,12 +77,7 @@ export default function UserMenu() {
 
   async function handleLogout() {
     setIsOpen(false);
-    // Leave the current (possibly RequireAuth-protected) route in the same
-    // transition that ends the session (see AuthProvider's `logout`).
-    // Navigating here first and letting the session clear later raced
-    // RequireAuth's own redirect-to-login, which won and stranded the user
-    // on the login page with a stale `?redirect=` instead of the homepage.
-    await logout({ navigateAway: () => navigate(`/${locale}`) });
+    await logoutToHome();
   }
 
   return (
@@ -98,7 +95,12 @@ export default function UserMenu() {
           aria-label={t('a11y.userMenu')}
           onClick={() => setIsOpen((current) => !current)}
         >
-          <Avatar name={fullName} userId={String(user.id)} size="sm" />
+          <Avatar
+            name={fullName}
+            userId={String(user.id)}
+            src={user.avatar_url}
+            size="sm"
+          />
         </button>
       }
     >

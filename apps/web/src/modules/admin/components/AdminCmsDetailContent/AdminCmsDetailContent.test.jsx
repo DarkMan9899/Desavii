@@ -72,7 +72,7 @@ describe('AdminCmsDetailContent (apps/web/src/modules/admin)', () => {
     renderPage();
     expect(await screen.findByDisplayValue('about')).toBeInTheDocument();
     expect(
-      screen.getByRole('tab', { name: 'HY', selected: true }),
+      screen.getByRole('tab', { name: 'Հայերեն', selected: true }),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue('Մեր մասին')).toBeInTheDocument();
   });
@@ -110,7 +110,7 @@ describe('AdminCmsDetailContent (apps/web/src/modules/admin)', () => {
     await screen.findByDisplayValue('about');
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: 'EN' }));
+    await user.click(screen.getByRole('tab', { name: 'English' }));
     expect(await screen.findByDisplayValue('About us')).toBeInTheDocument();
 
     const saveButtons = screen.getAllByRole('button', { name: 'Պահպանել' });
@@ -124,21 +124,48 @@ describe('AdminCmsDetailContent (apps/web/src/modules/admin)', () => {
     );
   });
 
-  test('a locale with no saved translation (RU) is clearly marked missing on its tab, its status badge, and inside its own panel', async () => {
+  test('a language with no saved text says so on its tab and in the editor', async () => {
     renderPage();
     await screen.findByDisplayValue('about');
-
-    expect(
-      screen.getByRole('tab', { name: 'RU (բացակայում է)' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('HY՝ Հեղինակված է')).toBeInTheDocument();
-    expect(screen.getByText('EN՝ Հեղինակված է')).toBeInTheDocument();
-    expect(screen.getByText('RU՝ Բացակայում է')).toBeInTheDocument();
-
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: 'RU (բացակայում է)' }));
+    await user.click(screen.getByRole('tab', { name: 'Русский (գրված չէ)' }));
     expect(
-      await screen.findByText('Այս լեզվի համար բովանդակություն հեղինակված չէ'),
+      await screen.findByText('Այս լեզվով դեռ գրված չէ'),
+    ).toBeInTheDocument();
+  });
+
+  test('what is typed in one language survives a look at another', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    const title = await screen.findByDisplayValue('Մեր մասին');
+    await user.clear(title);
+    await user.type(title, 'Նոր վերնագիր');
+    await user.click(screen.getByRole('tab', { name: 'English' }));
+    expect(screen.getByDisplayValue('About us')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('tab', { name: 'Հայերեն (պահպանված չէ)' }),
+    );
+    expect(screen.getByDisplayValue('Նոր վերնագիր')).toBeInTheDocument();
+  });
+
+  test('an empty text is explained and not sent', async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await user.clear(await screen.findByDisplayValue('Մեր մասին'));
+    await user.click(screen.getAllByRole('button', { name: 'Պահպանել' })[1]);
+    expect(screen.getByLabelText(/^Վերնագիր/)).toBeInvalid();
+    expect(cmsApi.upsertCmsTranslation).not.toHaveBeenCalled();
+  });
+
+  test('warns that another slug takes the page off the site; a taken one is named', async () => {
+    cmsApi.updateCmsPage.mockRejectedValue({ status: 409 });
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByDisplayValue('about'), '-us');
+    expect(screen.getByText(/ներկայիս slug-ով/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Պահպանել' })[0]);
+    expect(
+      await screen.findByText('Այս slug-ն արդեն ունի մեկ այլ էջ։'),
     ).toBeInTheDocument();
   });
 
@@ -146,7 +173,7 @@ describe('AdminCmsDetailContent (apps/web/src/modules/admin)', () => {
     cmsApi.getAdminCmsPageDetail.mockRejectedValue({ status: 404 });
     renderPage();
     expect(
-      await screen.findByRole('heading', { name: 'Էջը չի գտնվել' }),
+      await screen.findByRole('heading', { name: 'Այս գրառումը չի գտնվել' }),
     ).toBeInTheDocument();
   });
 });

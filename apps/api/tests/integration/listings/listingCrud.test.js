@@ -533,6 +533,31 @@ describe('GET /listings/:id — private moderation_notes (Step M4.1)', () => {
   });
 });
 
+describe('GET /listings/:id — when the publication ends', () => {
+  test('its company reads it; a visitor does not', async () => {
+    const created = await createDraftListing();
+    const listingId = created.body.data.id;
+    await makePublishable(listingId);
+    await request(app)
+      .post(`/api/v1/listings/${listingId}/publish`)
+      .set('Authorization', `Bearer ${admin.accessToken}`)
+      .send({ publicationPeriodDays: 30 });
+
+    const own = await request(app)
+      .get(`/api/v1/listings/${listingId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(own.body.data).toMatchObject({
+      publication_period_days: 30,
+      frozen_at: null,
+    });
+    expect(Date.parse(own.body.data.expires_at)).toBeGreaterThan(Date.now());
+
+    const visitor = await request(app).get(`/api/v1/listings/${listingId}`);
+    expect(visitor.status).toBe(200);
+    expect(visitor.body.data).not.toHaveProperty('expires_at');
+  });
+});
+
 // Step A3 (Listing → Company Linking): the listing detail page's company
 // attribution block reads this `company` field directly off `GET
 // /listings/:id`.

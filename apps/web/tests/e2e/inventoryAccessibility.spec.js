@@ -20,6 +20,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import Redis from 'ioredis';
 import { test, expect, request as playwrightRequest } from './fixtures.js';
+import {
+  chooseCalendarUnit,
+  openExternalReservation,
+} from './calendarHelpers.js';
 import { loginPageReturningTo } from './loginReturn.js';
 import { ADMIN, passSecondFactor } from './secondFactor.js';
 
@@ -141,11 +145,13 @@ async function resolveListingId(slug) {
 /** Opens the Partner Calendar, selects a listing/resource, and selects the first clickable day in the currently-shown month. */
 async function openPartnerCalendarSelection(page, { listingLabel, unitLabel }) {
   await page.goto('/en/partner/calendar');
-  await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Calendar', level: 1, exact: true }),
+  ).toBeVisible();
   await page.getByRole('combobox', { name: 'Listing', exact: true }).click();
   await page.getByRole('option', { name: listingLabel, exact: true }).click();
   if (unitLabel) {
-    await page.getByRole('button', { name: unitLabel, exact: true }).click();
+    await chooseCalendarUnit(page, unitLabel);
   }
   await page.locator('[role="gridcell"]:not([disabled])').first().click();
 }
@@ -168,6 +174,46 @@ test.describe
     expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
   });
 
+  [
+    { locale: 'hy', longest: 'Ազատ՝ 120 / 120' },
+    { locale: 'en', longest: '120 of 120 free' },
+    { locale: 'ru', longest: 'Свободно 120 из 120' },
+  ].forEach(({ locale, longest }) => {
+    test(`what a day of the month says stays inside its cell (${locale})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await login(page, VENDOR, /\/en\/partner$/);
+      await page.goto(`/${locale}/partner/calendar`);
+      const lines = page.locator(
+        '[role="gridcell"] > [aria-hidden="true"] > *',
+      );
+      await expect(lines.first()).toBeVisible();
+
+      const outside = await lines.evaluateAll((elements, text) => {
+        // The first line of a day is what is free, the second the price.
+        elements.forEach((element) => {
+          const isFirst = !element.previousElementSibling;
+          element.textContent = isFirst ? text : '1 250 000 ֏';
+        });
+        return elements.filter((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const line = range.getBoundingClientRect();
+          const cell = element
+            .closest('[role="gridcell"]')
+            .getBoundingClientRect();
+          return (
+            line.left < cell.left ||
+            line.right > cell.right ||
+            line.bottom > cell.bottom
+          );
+        }).length;
+      }, longest);
+      expect(outside).toBe(0);
+    });
+  });
+
   test('Quick Block workflow (form open, day selected) has no serious/critical accessibility violations', async ({
     page,
   }) => {
@@ -176,7 +222,9 @@ test.describe
     await openPartnerCalendarSelection(page, {
       listingLabel: 'Ararat Valley Fleet',
     });
-    await page.getByRole('tab', { name: 'Block dates', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Block units', exact: true })
+      .click();
     await expect(
       page.getByRole('button', { name: 'Block', exact: true }),
     ).toBeVisible();
@@ -191,12 +239,7 @@ test.describe
     await openPartnerCalendarSelection(page, {
       listingLabel: 'Ararat Valley Fleet',
     });
-    await page
-      .getByRole('tab', { name: 'External reservation', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', { name: 'Record reservation', exact: true }),
-    ).toBeVisible();
+    await openExternalReservation(page);
     const violations = await seriousOrCriticalViolations(page);
     expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
   });
@@ -212,8 +255,8 @@ test.describe
     const violations = await seriousOrCriticalViolations(page);
     expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
 
-    // Also scan the connection-details panel — a distinct dialog/tab
-    // state (Sync history), not just the list view.
+    // Also scan the connection's own panel with its sync history, not just
+    // the list view.
     const errorRow = page
       .getByRole('row')
       .filter({ hasText: 'Airbnb iCal Sync' });
@@ -221,7 +264,7 @@ test.describe
       .getByRole('button', { name: 'Details', exact: true })
       .click();
     await expect(
-      page.getByRole('tab', { name: 'Sync history', exact: true }),
+      page.getByRole('heading', { name: 'Sync history', exact: true }),
     ).toBeVisible();
     const detailViolations = await seriousOrCriticalViolations(page);
     expect(detailViolations, JSON.stringify(detailViolations, null, 2)).toEqual(

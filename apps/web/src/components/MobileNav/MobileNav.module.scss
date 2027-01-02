@@ -9,19 +9,19 @@
   border-radius: tokens.$radius-sm;
   font-size: 1rem;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   text-decoration: none;
   @include focus.focus-ring;
 
   &:hover {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 }
 
 .groupLabel {
   padding: 0 tokens.$space-3;
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;

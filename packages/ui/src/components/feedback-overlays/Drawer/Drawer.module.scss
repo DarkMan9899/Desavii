@@ -1,6 +1,6 @@
 // Drawer — COMPONENT_LIBRARY.md Part II §4. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/z-index' as z;
@@ -12,6 +12,10 @@
 .backdrop {
   z-index: z.$z-drawer;
   display: flex;
+}
+
+.backdrop--left {
+  justify-content: flex-start;
 }
 
 .backdrop--right {
@@ -34,12 +38,21 @@
 .drawer {
   display: flex;
   flex-direction: column;
-  background-color: colors.$color-white;
+  background-color: theme.color(surface-raised);
   @include motion.reduced-motion-safe;
 
   &:focus-visible {
     outline: none;
   }
+}
+
+// A navigation drawer: narrower than the detail drawers, so the page stays
+// visible beside it and a tap there closes it.
+.drawer--left {
+  width: 85%;
+  max-width: 320px;
+  height: 100%;
+  animation: drawer-in-left motion.$motion-transition motion.$ease-out;
 }
 
 .drawer--right {
@@ -78,7 +91,7 @@
   gap: spacing.$space-4;
   padding: spacing.$space-6 spacing.$space-6 spacing.$space-4;
   flex-shrink: 0;
-  border-bottom: 1px solid colors.$color-gray-200;
+  border-bottom: 1px solid theme.color(border);
 }
 
 .title {
@@ -86,13 +99,22 @@
   font-size: fn.rem(20px);
   line-height: fn.rem(28px);
   font-weight: 700;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .body {
   flex: 1;
   overflow-y: auto;
   padding: spacing.$space-6;
+}
+
+@keyframes drawer-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 @keyframes drawer-in-right {

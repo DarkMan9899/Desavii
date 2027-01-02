@@ -26,9 +26,13 @@ export function listFavoriteIds() {
   return apiClient.get('/favorites/ids').then((response) => response.data);
 }
 
-/** `GET /favorites` — cursor-paginated, listing-summary-joined; powers the Favorites list page. */
-export function listFavorites({ cursor, limit } = {}) {
+/**
+ * `GET /favorites` — cursor-paginated, listing-summary-joined, texts in
+ * `locale`; `meta.total` counts every saved listing. Powers the Favorites
+ * list page.
+ */
+export function listFavorites({ cursor, limit, locale } = {}) {
   return apiClient
-    .get('/favorites', { params: { cursor, limit } })
+    .get('/favorites', { params: { cursor, limit, locale } })
     .then((response) => response.data);
 }

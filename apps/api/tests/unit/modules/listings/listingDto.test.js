@@ -13,7 +13,7 @@ import {
   toLocationResponse,
   toListingResponse,
   toListingOwnerResponse,
-  toListingAdminDetailResponse,
+  toListingManagementResponse,
   toCompanyAttributionResponse,
   toGuestNoteResponse,
 } from '../../../../src/modules/listings/dto/listingDto.js';
@@ -225,7 +225,7 @@ describe('toListingResponse (Phase 9: Partner Dashboard)', () => {
     expect(toListingOwnerResponse(property).location.address_line).toBe(
       '5 Abovyan St',
     );
-    expect(toListingAdminDetailResponse(property).location.address_line).toBe(
+    expect(toListingManagementResponse(property).location.address_line).toBe(
       '5 Abovyan St',
     );
   });

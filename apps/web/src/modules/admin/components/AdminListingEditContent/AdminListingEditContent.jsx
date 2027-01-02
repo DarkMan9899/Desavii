@@ -21,9 +21,6 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Section } from '@desavii/ui/components/layout';
-import { ErrorState } from '@desavii/ui/components/feedback-overlays';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
 import PageLoader from '../../../../components/PageLoader/PageLoader.jsx';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import {
@@ -32,6 +29,8 @@ import {
   isListingEditable,
 } from '../../../listings/index.js';
 import { useAdminListingDetailQuery } from '../../queries/useAdminListingDetailQuery.js';
+import AdminDetailState from '../shared/AdminDetailState.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
 
 const FIRST_EDIT_STEP_ID = 'basicInfo';
 
@@ -44,13 +43,17 @@ export default function AdminListingEditContent() {
   const listingQuery = useAdminListingDetailQuery(id);
   const listing = listingQuery.data;
 
-  useEffect(
-    () => () => {
+  const isEditing = Boolean(listing) && isListingEditable(listing.status);
+  useEffect(() => {
+    if (!isEditing) return undefined;
+    return () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'listings'] });
-    },
-    [queryClient],
-  );
+    };
+  }, [isEditing, queryClient]);
 
+  const trail = [
+    { label: t('admin.listingModeration.heading'), path: 'listings' },
+  ];
   const detailPath = `/${locale}/admin/listings/${id}`;
 
   // Only a role that may update listings edits them (the API refuses the
@@ -70,19 +73,18 @@ export default function AdminListingEditContent() {
 
   if (listingQuery.isError) {
     return (
-      <Section spacing="default">
-        <ErrorState
-          title={t('admin.listingModeration.error.title')}
-          retryLabel={t('admin.listingModeration.error.retry')}
-          onRetry={listingQuery.refetch}
+      <AdminPage title={t('admin.listingDetail.edit.action')} trail={trail}>
+        <AdminDetailState
+          query={listingQuery}
+          errorTitle={t('admin.listingModeration.error.title')}
         />
-      </Section>
+      </AdminPage>
     );
   }
 
   if (listingQuery.isPending) return <PageLoader />;
 
-  if (!isListingEditable(listing.status)) {
+  if (!isEditing) {
     return <Navigate replace to={detailPath} />;
   }
 
@@ -91,22 +93,13 @@ export default function AdminListingEditContent() {
     listing.slug;
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.listingDetail.edit.heading', { title })}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.listingModeration.heading'),
-            href: `/${locale}/admin/listings`,
-          },
-          { label: title, href: detailPath },
-        ]}
-      />
+    <AdminPage
+      title={t('admin.listingDetail.edit.heading', { title })}
+      trail={[...trail, { label: title, path: `listings/${id}` }]}
+    >
       {/* The partner choice is only asked when creating a listing; an
           existing listing already belongs to its partner. */}
       <PartnerListingWizard partnerships={[]} exitPath={detailPath} />
-    </Section>
+    </AdminPage>
   );
 }

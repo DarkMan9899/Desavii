@@ -1,7 +1,7 @@
 @use 'tokens' as tokens;
 
 .composer {
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
   padding: tokens.$space-3 tokens.$space-4;
 }
 
@@ -21,11 +21,11 @@
   border: none;
   border-radius: tokens.$radius-full;
   background: transparent;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   cursor: pointer;
 
   &:hover {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 }
 
@@ -44,7 +44,7 @@
   gap: 4px;
   padding: 2px tokens.$space-2;
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-gray-100;
+  background-color: tokens.color(surface-muted);
   font-size: tokens.$font-size-micro;
 
   button {

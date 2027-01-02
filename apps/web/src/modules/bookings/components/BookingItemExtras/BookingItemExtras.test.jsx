@@ -60,7 +60,9 @@ describe('BookingItemExtras (Phase B5)', () => {
     ['CONFIRMED', /Գործընկերը հաստատել է ամրագրումը/],
     ['COMPLETED', /Գործընկերը հաստատել է ամրագրումը/],
     ['REJECTED', /Չի տրամադրվում/],
-    ['CANCELLED', /Չի տրամադրվում/],
+    ['CANCELLED_BY_CUSTOMER', /Չի տրամադրվում/],
+    ['CANCELLED_BY_VENDOR', /Չի տրամադրվում/],
+    ['EXPIRED', /Չի տրամադրվում/],
   ])(
     '%s: the extras follow the booking status, never shown as paid',
     (status, note) => {

@@ -55,6 +55,12 @@ as the admin calls `passSecondFactor(page)` after the login form, or
 `apiAccessToken(ADMIN)` for an API-only sign-in. If the run stops because
 the codes are gone, reset the test database.
 
+**Moderators (Phase 2.4).** `createModerator` (`moderatorAccount.js`) signs up
+a new account, gives it the role in the test database
+(`grantModeratorRole.js`; no page or endpoint does that) and enrolls its
+second factor the same way. `signInModerator` and `moderatorToken` each spend
+one of its ten recovery codes.
+
 **Emails (Phase 1.8 closure).** A new account exists only after its emailed
 link was opened, so start the test API with `EMAIL_PROVIDER=outbox`: each
 message becomes a local file and nothing is sent. `accounts.js` reads the

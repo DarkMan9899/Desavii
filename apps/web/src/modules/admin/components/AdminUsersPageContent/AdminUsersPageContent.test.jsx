@@ -121,4 +121,24 @@ describe('AdminUsersPageContent (apps/web/src/modules/admin)', () => {
     await user.click(suspendButtons[suspendButtons.length - 1]);
     expect(mutateAsync).toHaveBeenCalledWith({ id: 1, status: 'SUSPENDED' });
   });
+
+  test('the role filter asks the server for that role and can be cleared', async () => {
+    useAdminUsersQuery.mockReturnValue({
+      data: { pages: [{ results: [userFixture()] }] },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    const user = userEvent.setup();
+    renderPage();
+    const askedFor = () => useAdminUsersQuery.mock.calls.at(-1)[0].role;
+
+    await user.click(screen.getByRole('button', { name: /^Զտիչներ/ }));
+    await user.click(screen.getByRole('combobox', { name: 'Դեր' }));
+    await user.click(screen.getByRole('option', { name: 'Մենեջեր' }));
+    expect(askedFor()).toBe('MANAGER');
+
+    await user.click(screen.getByRole('button', { name: 'Մաքրել զտիչները' }));
+    expect(askedFor()).toBe('');
+  });
 });

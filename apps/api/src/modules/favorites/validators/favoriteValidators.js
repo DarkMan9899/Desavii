@@ -26,6 +26,7 @@ export const listFavoritesQuerySchema = z.object({
   query: z.object({
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
+    locale: z.string().trim().min(2).max(10).optional(),
   }),
   body: z.any(),
 });

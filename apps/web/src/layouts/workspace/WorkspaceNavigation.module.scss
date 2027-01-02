@@ -1,0 +1,186 @@
+// The menu of a workspace — tokens only, consumed from @desavii/ui.
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+$item-height: 36px;
+$item-height-touch: 44px;
+$count-mark: 8px;
+
+.nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groups,
+.items {
+  display: flex;
+  flex-direction: column;
+}
+
+.groups {
+  gap: tokens.$space-1;
+}
+
+.items[hidden] {
+  display: none;
+}
+
+.group {
+  padding-block-start: tokens.$space-2;
+}
+
+.groupToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2;
+  width: 100%;
+  min-height: $item-height;
+  padding: tokens.$space-1 tokens.$space-3;
+  border: none;
+  border-radius: tokens.$radius-sm;
+  background: none;
+  color: tokens.color(text-muted);
+  font-family: inherit;
+  font-size: tokens.$font-size-micro;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: tokens.$line-height-micro;
+  text-align: start;
+  cursor: pointer;
+  @include focus.focus-ring;
+
+  &:hover {
+    color: tokens.color(text);
+  }
+
+  &[aria-expanded='false'] .chevron {
+    transform: rotate(-90deg);
+  }
+}
+
+.chevron {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  transition: transform tokens.$motion-micro tokens.$ease-out;
+  @include tokens.reduced-motion-safe;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  min-height: $item-height;
+  padding: tokens.$space-1 tokens.$space-3;
+  border-radius: tokens.$radius-sm;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  font-weight: 500;
+  line-height: tokens.$line-height-small;
+  text-decoration: none;
+  // Brought into view together with the group's name above it.
+  scroll-margin-block: tokens.$space-12;
+  @include focus.focus-ring;
+
+  &:hover {
+    background-color: tokens.color(surface-muted);
+    color: tokens.color(text);
+  }
+}
+
+.linkActive,
+.linkActive:hover {
+  background-color: tokens.color(accent, 0.1);
+  color: tokens.color(accent);
+  font-weight: 600;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+// A long Armenian or Russian name takes a second line instead of being cut.
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// How much waits in a section. Beside it a long name needs every pixel.
+.link:has(.count) .label {
+  flex: 1 1 auto;
+  margin-inline-end: calc(-1 * #{tokens.$space-2});
+}
+
+.count {
+  flex-shrink: 0;
+  min-width: tokens.$space-6;
+  margin-inline-start: auto;
+  padding-inline: tokens.$space-1;
+  border-radius: tokens.$radius-full;
+  background-color: tokens.$color-gold;
+  color: tokens.$color-ink;
+  font-size: tokens.$font-size-micro;
+  font-weight: 700;
+  line-height: tokens.$space-6;
+  text-align: center;
+}
+
+// The same where only the icon fits; the number is in the name beside it.
+.countMark {
+  position: absolute;
+  inset-block-start: tokens.$space-1;
+  inset-inline-end: tokens.$space-3;
+  width: $count-mark;
+  height: $count-mark;
+  border-radius: 50%;
+  background-color: tokens.$color-gold;
+  box-shadow: 0 0 0 1px tokens.$color-ink;
+}
+
+.navRail {
+  .group {
+    margin-block-start: tokens.$space-1;
+    border-block-start: 1px solid tokens.color(border);
+  }
+
+  .link {
+    position: relative;
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
+.railLabel {
+  position: fixed;
+  top: calc(var(--rail-label-top) + #{tokens.$space-1});
+  inset-inline-start: calc(var(--workspace-rail-width) + #{tokens.$space-1});
+  z-index: tokens.$z-tooltip;
+  padding: tokens.$space-1 tokens.$space-3;
+  border-radius: tokens.$radius-sm;
+  background-color: tokens.$color-ink;
+  box-shadow: 0 0 0 1px tokens.color(border);
+  color: tokens.$color-white;
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@mixin touch-height {
+  .link,
+  .groupToggle {
+    min-height: $item-height-touch;
+  }
+}
+
+.navTouch {
+  @include touch-height;
+}
+
+@media (pointer: coarse) {
+  @include touch-height;
+}

@@ -64,10 +64,9 @@ describe('AdminCmsPageContent (apps/web/src/modules/admin)', () => {
 
   test('renders real seeded page rows with publish status', async () => {
     renderPage();
-    expect(await screen.findByRole('link', { name: 'about' })).toHaveAttribute(
-      'href',
-      '/hy/admin/cms/1',
-    );
+    expect(
+      await screen.findByRole('link', { name: 'Մեր մասին' }),
+    ).toHaveAttribute('href', '/hy/admin/cms/1');
     expect(screen.getByText('Հրապարակված')).toBeInTheDocument();
     expect(screen.getByText('Չհրապարակված')).toBeInTheDocument();
   });
@@ -77,7 +76,7 @@ describe('AdminCmsPageContent (apps/web/src/modules/admin)', () => {
       data: { id: 3, slug: 'new-page', is_published: false },
     });
     renderPage();
-    await screen.findByRole('link', { name: 'about' });
+    await screen.findByRole('link', { name: 'Մեր մասին' });
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Ավելացնել էջ' }));
@@ -96,7 +95,7 @@ describe('AdminCmsPageContent (apps/web/src/modules/admin)', () => {
   test('deleting a page requires confirmation, then calls the API', async () => {
     cmsApi.deleteCmsPage.mockResolvedValue({});
     renderPage();
-    await screen.findByRole('link', { name: 'about' });
+    await screen.findByRole('link', { name: 'Մեր մասին' });
 
     const user = userEvent.setup();
     const deleteButtons = screen.getAllByRole('button', { name: 'Ջնջել' });
@@ -108,5 +107,53 @@ describe('AdminCmsPageContent (apps/web/src/modules/admin)', () => {
 
     await waitFor(() => expect(cmsApi.deleteCmsPage).toHaveBeenCalledWith(1));
     expect(await screen.findByText('Էջը ջնջվել է։')).toBeInTheDocument();
+  });
+
+  test('says where visitors see each page, and which ones they never see', async () => {
+    cmsApi.getAdminCmsPages.mockResolvedValue({
+      data: [
+        { id: 1, slug: 'about', is_published: true },
+        { id: 9, slug: 'winter-notes', is_published: true },
+      ],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole('link', { name: '/hy/about' }),
+    ).toHaveAttribute('href', '/hy/about');
+    expect(
+      screen.getByRole('link', { name: 'winter-notes' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Կայքը չի օգտագործում')).toBeInTheDocument();
+  });
+
+  test('a new page can be published at once; a malformed slug is not sent', async () => {
+    cmsApi.createCmsPage.mockResolvedValue({ data: {} });
+    renderPage();
+    await screen.findByRole('link', { name: 'Մեր մասին' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Ավելացնել էջ' }));
+    await user.type(screen.getByLabelText(/^Slug/), 'New Page');
+    await user.click(screen.getByRole('switch', { name: 'Հրապարակված' }));
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    expect(screen.getByLabelText(/^Slug/)).toBeInvalid();
+    expect(cmsApi.createCmsPage).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText(/^Slug/));
+    await user.type(screen.getByLabelText(/^Slug/), 'new-page');
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    await waitFor(() =>
+      expect(cmsApi.createCmsPage).toHaveBeenCalledWith({
+        slug: 'new-page',
+        isPublished: true,
+      }),
+    );
+  });
+
+  test('without cms.manage the list is read-only', async () => {
+    useAuth.mockReturnValue({ permissions: [] });
+    renderPage();
+    await screen.findByRole('link', { name: 'Մեր մասին' });
+    expect(screen.queryByRole('button', { name: 'Ավելացնել էջ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ջնջել' })).toBeNull();
   });
 });

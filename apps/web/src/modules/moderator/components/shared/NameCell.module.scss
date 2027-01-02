@@ -1,0 +1,15 @@
+@use 'tokens' as tokens;
+
+.cell {
+  display: grid;
+  justify-items: start;
+  gap: tokens.$space-1;
+  min-width: 0;
+}
+
+.detail {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  overflow-wrap: anywhere;
+}

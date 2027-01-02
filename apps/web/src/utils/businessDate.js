@@ -75,4 +75,13 @@ export function addBusinessDays(isoDate, days) {
   return date.toISOString().slice(0, 10);
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Is it a real day? One typed into an address may be 31 February. */
+export function isCalendarDate(value) {
+  if (!ISO_DATE.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && addBusinessDays(value, 0) === value;
+}
+
 export default getBusinessToday;

@@ -11,31 +11,23 @@
  * local-only state, so a thread is directly linkable/bookmarkable and
  * survives a refresh.
  *
- * `variant="premium"` (2026 Customer Account redesign): an additive,
- * opt-in visual upgrade to this component's OWN container chrome only
- * (`ConversationListItem`/`MessageBubble`/`ChatWindow` — separate shared
- * components — are untouched, so their appearance is identical everywhere
- * they render). Defaults to `"default"`; only `pages/account/
- * MessagesPage.jsx` passes `"premium"` — Admin's identical
- * `<MessagingPageContent />` call site renders byte-for-byte as before.
+ * `variant="workspace"` (Customer Account, Partner Workspace): the page
+ * spacing of the pages around it, a height that follows its taller header,
+ * and below a laptop a way back from the thread to the list. Admin keeps the
+ * default.
  *
- * `variant="operational"` (Partner Workspace Sprint 4): the same additive
- * pattern, this time for the Partner Workspace's own restrained register
- * (Sprints 1-3's navy-anchor/Manrope canvas) rather than the customer's
- * cinematic one — a thin navy top border on the two-pane container, no
- * elevation/gradient. Only `pages/partner/PartnerMessagesPage.jsx` passes
- * it.
+ * `breadcrumbs` and `summary`: optional, for the workspaces.
  *
- * `breadcrumbs` (Admin Sprint 7): optional, defaults to none — Customer/
- * Partner call sites are unaffected. Only `AdminMessagesPage.jsx` passes
- * the real Home/Dashboard/Messages trail, matching every other Admin
- * page's `PageHeader` convention (this page previously had none).
+ * `describeSubject(conversation)` names what a conversation is about, as
+ * `{text, href}` or `null`; the workspace knows where its records are.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@desavii/ui/components/primitives';
 import { Section } from '@desavii/ui/components/layout';
 import { Tabs } from '@desavii/ui/components/navigation';
 import { Input } from '@desavii/ui/components/form-controls';
@@ -46,14 +38,16 @@ import ChatWindow from '../ChatWindow/ChatWindow.jsx';
 import styles from './MessagingPageContent.module.scss';
 
 const DEBOUNCE_MS = 300;
+const ICON_SIZE = 16;
 
 export default function MessagingPageContent({
   variant = 'default',
   breadcrumbs = [],
+  summary = undefined,
+  describeSubject = undefined,
 }) {
   const { t } = useTranslation();
-  const isPremium = variant === 'premium';
-  const isOperational = variant === 'operational';
+  const isWorkspace = variant === 'workspace';
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -73,12 +67,10 @@ export default function MessagingPageContent({
     ? Number(conversationId)
     : undefined;
 
+  const listPath = location.pathname.replace(/\/\d+$/, '');
   const selectConversation = useCallback(
-    (id) => {
-      const basePath = location.pathname.replace(/\/\d+$/, '');
-      navigate(`${basePath}/${id}`);
-    },
-    [location.pathname, navigate],
+    (id) => navigate(`${listPath}/${id}`),
+    [listPath, navigate],
   );
 
   const tabs = [
@@ -87,17 +79,14 @@ export default function MessagingPageContent({
   ];
 
   return (
-    <Section spacing="none">
+    <Section spacing={isWorkspace ? 'default' : 'none'}>
       <PageHeader
         title={t('messaging.page.heading')}
         breadcrumbs={breadcrumbs}
+        summary={summary}
       />
       <div
-        className={[
-          styles.layout,
-          isPremium && styles['layout--premium'],
-          isOperational && styles['layout--operational'],
-        ]
+        className={[styles.layout, isWorkspace && styles['layout--workspace']]
           .filter(Boolean)
           .join(' ')}
       >
@@ -120,6 +109,7 @@ export default function MessagingPageContent({
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder={t('messaging.list.searchPlaceholder')}
+              aria-label={t('messaging.list.searchPlaceholder')}
               size="sm"
             />
           </div>
@@ -134,6 +124,7 @@ export default function MessagingPageContent({
             onSelectConversation={selectConversation}
             status={status}
             search={debouncedSearch || undefined}
+            describeSubject={describeSubject}
           />
         </div>
         <div
@@ -144,8 +135,24 @@ export default function MessagingPageContent({
             .filter(Boolean)
             .join(' ')}
         >
+          {isWorkspace && activeConversationId && (
+            <div className={styles.back}>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconLeft={<ArrowLeft size={ICON_SIZE} aria-hidden="true" />}
+                onClick={() => navigate(listPath)}
+              >
+                {t('messaging.thread.backToList')}
+              </Button>
+            </div>
+          )}
           {activeConversationId ? (
-            <ChatWindow conversationId={activeConversationId} />
+            <ChatWindow
+              conversationId={activeConversationId}
+              describeSubject={describeSubject}
+              isWorkspace={isWorkspace}
+            />
           ) : (
             <p className={styles.selectPrompt}>
               {t('messaging.thread.selectPrompt')}
@@ -158,11 +165,13 @@ export default function MessagingPageContent({
 }
 
 MessagingPageContent.propTypes = {
-  variant: PropTypes.oneOf(['default', 'premium', 'operational']),
+  variant: PropTypes.oneOf(['default', 'workspace']),
   breadcrumbs: PropTypes.arrayOf(
     PropTypes.shape({
       label: PropTypes.string.isRequired,
       href: PropTypes.string.isRequired,
     }),
   ),
+  summary: PropTypes.string,
+  describeSubject: PropTypes.func,
 };

@@ -6,6 +6,7 @@ import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import AdminReviewModerationPageContent from './AdminReviewModerationPageContent.jsx';
 import { useAdminReviewsQuery } from '../../queries/useAdminReviewsQuery.js';
+import { useAuth } from '../../../../contexts/AuthContext.jsx';
 import { useUpdateReviewModerationStatusMutation } from '../../mutations/useUpdateReviewModerationStatusMutation.js';
 
 vi.mock('../../queries/useAdminReviewsQuery.js', () => ({
@@ -14,6 +15,8 @@ vi.mock('../../queries/useAdminReviewsQuery.js', () => ({
 vi.mock('../../mutations/useUpdateReviewModerationStatusMutation.js', () => ({
   useUpdateReviewModerationStatusMutation: vi.fn(),
 }));
+
+vi.mock('../../../../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
 
 function reviewFixture(overrides) {
   return {
@@ -56,6 +59,7 @@ describe('AdminReviewModerationPageContent (apps/web/src/modules/admin)', () => 
   let mutateAsync;
 
   beforeEach(() => {
+    useAuth.mockReturnValue({ permissions: ['review.moderate'] });
     mutateAsync = vi.fn().mockResolvedValue({});
     useUpdateReviewModerationStatusMutation.mockReturnValue({
       mutateAsync,
@@ -125,9 +129,32 @@ describe('AdminReviewModerationPageContent (apps/web/src/modules/admin)', () => 
     );
   });
 
+  test('only a review with an unanswered report can be kept from the list', () => {
+    useAdminReviewsQuery.mockReturnValue({
+      data: {
+        pages: [
+          {
+            results: [
+              reviewFixture({ id: 5, report_count: 2, open_report_count: 1 }),
+              reviewFixture({ id: 6, report_count: 1, open_report_count: 0 }),
+            ],
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    renderPage();
+
+    expect(
+      screen.getAllByRole('button', { name: 'Թողնել կարծիքը' }),
+    ).toHaveLength(1);
+  });
+
   test('approving a review asks for confirmation, then calls the mutation on confirm', async () => {
     useAdminReviewsQuery.mockReturnValue({
-      data: { pages: [{ results: [reviewFixture()] }] },
+      data: { pages: [{ results: [reviewFixture({ status: 'PENDING' })] }] },
       isPending: false,
       isError: false,
       ...noopQueryExtras,
@@ -168,5 +195,27 @@ describe('AdminReviewModerationPageContent (apps/web/src/modules/admin)', () => 
       status: 'REJECTED',
       notes: 'Guideline violation',
     });
+  });
+
+  test('an approved review offers only Reject, a rejected one only Approve', () => {
+    useAdminReviewsQuery.mockReturnValue({
+      data: {
+        pages: [
+          {
+            results: [
+              reviewFixture({ id: 1, status: 'APPROVED' }),
+              reviewFixture({ id: 2, status: 'REJECTED' }),
+            ],
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    renderPage();
+
+    expect(screen.getAllByRole('button', { name: 'Հաստատել' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Մերժել' })).toHaveLength(1);
   });
 });

@@ -15,6 +15,9 @@
  * write-side singleton through, matching how every other repository here
  * is instantiated fresh per container.
  *
+ * Phase 2.4 adds the moderation overview: how much waits for a decision and
+ * what has been decided, for the subjects the reader's role moderates.
+ *
  * Stage 11.8 adds a fourth pair for System Health — service + controller
  * only, no repository (see `systemHealthService.js`'s header comment for
  * why: it probes live infra, not a table).
@@ -29,6 +32,9 @@ import { createMarketplaceConfigController } from './controllers/marketplaceConf
 import { MySqlAuditLogRepository } from '../../infrastructure/database/repositories/auditLogRepository.js';
 import { AuditLogService } from './services/auditLogService.js';
 import { createAuditLogController } from './controllers/auditLogController.js';
+import { MySqlModerationRepository } from './repositories/mysqlModerationRepository.js';
+import { ModerationService } from './services/moderationService.js';
+import { createModerationController } from './controllers/moderationController.js';
 import { SystemHealthService } from './services/systemHealthService.js';
 import { createSystemHealthController } from './controllers/systemHealthController.js';
 import { MySqlSettingsRepository } from './repositories/mysqlSettingsRepository.js';
@@ -40,7 +46,10 @@ export default function createAdminContainer({
   auditLogger,
 } = {}) {
   const adminRepository = new MySqlAdminRepository();
-  const adminService = new AdminService({ adminRepository });
+  const adminService = new AdminService({
+    adminRepository,
+    permissionResolver,
+  });
   const adminController = createAdminController(adminService);
 
   const marketplaceConfigRepository = new MySqlMarketplaceConfigRepository();
@@ -59,6 +68,12 @@ export default function createAdminContainer({
     permissionResolver,
   });
   const auditLogController = createAuditLogController(auditLogService);
+
+  const moderationService = new ModerationService({
+    repository: new MySqlModerationRepository(),
+    permissionResolver,
+  });
+  const moderationController = createModerationController(moderationService);
 
   const systemHealthService = new SystemHealthService();
   const systemHealthController =
@@ -82,6 +97,8 @@ export default function createAdminContainer({
     auditLogRepository,
     auditLogService,
     auditLogController,
+    moderationService,
+    moderationController,
     systemHealthService,
     systemHealthController,
     settingsRepository,

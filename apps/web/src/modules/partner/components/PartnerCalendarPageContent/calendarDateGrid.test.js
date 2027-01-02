@@ -4,8 +4,6 @@ import {
   startOfWeek,
   weekDates,
   todayIso,
-  HOUR_ROWS,
-  timeToRowOffset,
 } from './calendarDateGrid.js';
 
 describe('calendarDateGrid (apps/web/src/modules/partner)', () => {
@@ -45,18 +43,4 @@ describe('calendarDateGrid (apps/web/src/modules/partner)', () => {
       expect(todayIso(new Date(instant))).toBe(expected);
     },
   );
-
-  test('HOUR_ROWS spans 06:00-23:00 inclusive', () => {
-    expect(HOUR_ROWS[0]).toBe('06:00');
-    expect(HOUR_ROWS[HOUR_ROWS.length - 1]).toBe('23:00');
-    expect(HOUR_ROWS).toHaveLength(18);
-  });
-
-  test('timeToRowOffset maps a time onto the hour axis, clamped to its bounds', () => {
-    expect(timeToRowOffset('06:00')).toBe(0);
-    expect(timeToRowOffset('09:30')).toBe(3.5);
-    expect(timeToRowOffset('23:00')).toBe(17);
-    expect(timeToRowOffset('02:00')).toBe(0);
-    expect(timeToRowOffset('23:59')).toBeLessThanOrEqual(18);
-  });
 });

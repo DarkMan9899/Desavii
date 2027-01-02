@@ -9,6 +9,7 @@
 
 import { z } from 'zod';
 import { PASSWORD_INPUT_MAX_LENGTH } from '../../../core/domain/passwordPolicy.js';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 import { newPasswordSchema } from '../../../validation/newPassword.js';
 
 const userIdParams = z.object({ id: z.coerce.number().int().positive() });
@@ -19,11 +20,30 @@ const passthroughQuery = z.object({}).passthrough();
 // admin-initiated one.
 export const ADMIN_SETTABLE_USER_STATUSES = ['ACTIVE', 'SUSPENDED', 'BANNED'];
 
+// An admin cannot set it, but must be able to find the accounts in it.
+const LISTED_USER_STATUSES = [
+  ...ADMIN_SETTABLE_USER_STATUSES,
+  'PENDING_DELETION',
+];
+
+// Seed `004_roles_and_permissions.js`.
+const LISTED_ROLES = [
+  'CUSTOMER',
+  'MANAGER',
+  'MARKETING',
+  'SUPPORT',
+  'MODERATOR',
+  'ADMIN',
+  'SUPER_ADMIN',
+];
+
 export const listUsersQuerySchema = z.object({
   params: z.object({}).passthrough(),
   query: z.object({
     keyword: z.string().trim().min(1).max(255).optional(),
-    status: z.enum(ADMIN_SETTABLE_USER_STATUSES).optional(),
+    status: z.enum(LISTED_USER_STATUSES).optional(),
+    role: z.enum(LISTED_ROLES).optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),
@@ -51,7 +71,8 @@ export const updateProfileSchema = z.object({
     .object({
       firstName: z.string().trim().min(1).max(100).optional(),
       lastName: z.string().trim().min(1).max(100).optional(),
-      phone: z.string().trim().min(3).max(30).optional(),
+      // `null` takes the number away again.
+      phone: z.string().trim().min(3).max(30).nullable().optional(),
       preferredLanguageId: z.coerce.number().int().positive().optional(),
       preferredCurrencyId: z.coerce.number().int().positive().optional(),
     })

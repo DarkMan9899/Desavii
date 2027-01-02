@@ -15,7 +15,7 @@
  *
  * Only the option set this design system actually uses has a CLDR
  * rebuild (`decimal`/`percent`/`currency` styles, fraction and integer
- * digits, on/off grouping); any other option set keeps plain `Intl`.
+ * digits, on/off grouping, sign and trailing-zero display); any other option set keeps plain `Intl`.
  */
 
 import hyNumbers from 'cldr-numbers-full/main/hy/numbers.json';
@@ -42,6 +42,8 @@ const SUPPORTED_OPTIONS = new Set([
   'minimumFractionDigits',
   'maximumFractionDigits',
   'useGrouping',
+  'signDisplay',
+  'trailingZeroDisplay',
 ]);
 
 const SUPPORTED_STYLES = new Set(['decimal', 'percent', 'currency']);

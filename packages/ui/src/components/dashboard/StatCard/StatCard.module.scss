@@ -1,6 +1,6 @@
 // StatCard — COMPONENT_LIBRARY.md Part II §8. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/typography' as typography;
@@ -12,14 +12,14 @@
 
 .skeleton {
   height: 64px;
-  background-color: colors.$color-gray-100;
+  background-color: theme.color(surface-muted);
   border-radius: radius.$radius-md;
 }
 
 .label {
   margin: 0 0 spacing.$space-2;
   font-size: fn.rem(typography.$font-size-small);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .value {
@@ -30,23 +30,23 @@
 }
 
 .value--neutral {
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .value--success {
-  color: colors.$color-success-strong;
+  color: theme.color(success-strong);
 }
 
 .value--warning {
-  color: colors.$color-warning-strong;
+  color: theme.color(warning-strong);
 }
 
 .value--danger {
-  color: colors.$color-danger-strong;
+  color: theme.color(danger-strong);
 }
 
 .value--info {
-  color: colors.$color-royal-blue;
+  color: theme.color(accent);
 }
 
 .trend {
@@ -64,9 +64,9 @@
 }
 
 .trend--up {
-  color: colors.$color-success-strong;
+  color: theme.color(success-strong);
 }
 
 .trend--down {
-  color: colors.$color-danger-strong;
+  color: theme.color(danger-strong);
 }

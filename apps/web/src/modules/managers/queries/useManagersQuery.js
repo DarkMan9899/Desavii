@@ -1,12 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { listManagers } from '../../../api/managers.js';
 import managersKeys from '../constants/queryKeys.js';
 
-/** `GET /managers/admin` — the full Manager roster (Admin). */
+/** `GET /managers/admin` — everyone with the Manager role, page by page (Admin). */
 export function useManagersQuery(filters = {}) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: managersKeys.admin.list(filters),
-    queryFn: () => listManagers(filters).then((res) => res.data),
+    queryFn: async ({ pageParam }) => {
+      const { data, meta } = await listManagers({
+        ...filters,
+        cursor: pageParam ?? undefined,
+      });
+      return { results: data, meta };
+    },
+    initialPageParam: null,
+    getNextPageParam: (lastPage) => lastPage.meta?.next_cursor ?? undefined,
   });
 }
 

@@ -1,0 +1,58 @@
+// WorkspaceShell — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+// The widest a page grows: beyond it, table rows get hard to follow.
+$content-max-width: 1680px;
+
+.shell {
+  --workspace-header-height: 64px;
+  --workspace-rail-width: 72px;
+  --workspace-sidebar-width: 272px;
+}
+
+.sidebar {
+  position: sticky;
+  top: var(--workspace-header-height);
+  flex-shrink: 0;
+  width: var(--workspace-sidebar-width);
+  height: calc(100vh - var(--workspace-header-height));
+  border-inline-end: 1px solid tokens.color(border);
+  background-color: tokens.color(surface);
+
+  > nav {
+    height: 100%;
+    padding: tokens.$space-4 tokens.$space-3;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+.sidebarRail {
+  width: var(--workspace-rail-width);
+}
+
+.content {
+  max-width: $content-max-width;
+  margin-inline: auto;
+  padding: tokens.$space-4;
+
+  @include respond.respond(tablet) {
+    padding: tokens.$space-6;
+  }
+
+  @include respond.respond(desktop) {
+    padding: tokens.$space-8;
+  }
+}
+
+.drawerControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-3;
+  margin-block-start: tokens.$space-4;
+  padding-block-start: tokens.$space-4;
+  border-block-start: 1px solid tokens.color(border);
+}

@@ -15,13 +15,13 @@
 import {
   isAccommodationUnitType,
   resolveConsumedRange,
-} from '../../../listings/utils/accommodationDateSemantics.js';
+} from '../../../listings/index.js';
 
 export const MAX_DATE_SPAN_DAYS = 366;
 
 const MS_PER_DAY = 86_400_000;
 
-function daysBetween(fromIso, toIso) {
+export function daysBetween(fromIso, toIso) {
   return Math.round(
     (new Date(`${toIso}T00:00:00Z`) - new Date(`${fromIso}T00:00:00Z`)) /
       MS_PER_DAY,
@@ -43,5 +43,3 @@ export function describeInventorySpan(bookableUnitType, dateFrom, dateTo) {
     isAccommodationUnitType(bookableUnitType) && dateFrom !== dateTo;
   return { unit: isNightly ? 'nights' : 'days', count };
 }
-
-export default describeInventorySpan;

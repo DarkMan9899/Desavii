@@ -5,11 +5,12 @@
  * shape response. No business logic, no direct database access.
  */
 
+import readRequestLocale from '../../../middleware/requestLocale.js';
 import {
   toManagerSummaryResponse,
   toAssignmentResponse,
   toManagerDetailResponse,
-  toDashboardResponse,
+  toMyDashboardResponse,
   toAnalyticsResponse,
 } from '../dto/managerDto.js';
 
@@ -40,14 +41,15 @@ export function createManagerController(managerService) {
 
     async list(req, res, next) {
       try {
-        const { limit } = req.validated.query;
-        const rows = await managerService.listManagers(req.principal, {
-          limit,
-        });
+        const { sort, cursor, limit } = req.validated.query;
+        const { rows, meta } = await managerService.listManagers(
+          req.principal,
+          { sort, cursor, limit },
+        );
         res.status(200).json({
           success: true,
           data: rows.map(toManagerSummaryResponse),
-          meta: null,
+          meta,
           error: null,
         });
       } catch (err) {
@@ -117,6 +119,7 @@ export function createManagerController(managerService) {
           req.principal,
           userId,
           req.validated.query,
+          readRequestLocale(req),
         );
         res.status(200).json({
           success: true,
@@ -147,10 +150,13 @@ export function createManagerController(managerService) {
 
     async getMyDashboard(req, res, next) {
       try {
-        const dashboard = await managerService.getDashboard(req.principal);
+        const dashboard = await managerService.getDashboard(
+          req.principal,
+          readRequestLocale(req),
+        );
         res.status(200).json({
           success: true,
-          data: toDashboardResponse(dashboard),
+          data: toMyDashboardResponse(dashboard),
           meta: null,
           error: null,
         });
@@ -164,6 +170,7 @@ export function createManagerController(managerService) {
         const analytics = await managerService.getAnalytics(
           req.principal,
           req.validated.query,
+          readRequestLocale(req),
         );
         res.status(200).json({
           success: true,

@@ -1,0 +1,87 @@
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+$queue-min-width: 15rem;
+$icon-box: 2.5rem;
+
+.queues {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, $queue-min-width), 1fr)
+  );
+  gap: tokens.$space-3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue {
+  display: grid;
+  grid-template-columns: $icon-box 1fr;
+  column-gap: tokens.$space-3;
+  align-content: start;
+  height: 100%;
+  padding: tokens.$space-3;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-md;
+  color: tokens.color(text);
+  text-decoration: none;
+  transition: border-color tokens.$motion-micro ease;
+
+  &:hover {
+    border-color: tokens.color(accent);
+  }
+
+  @include focus.focus-ring;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.icon {
+  display: grid;
+  grid-row: span 2;
+  align-self: start;
+  place-items: center;
+  width: $icon-box;
+  height: $icon-box;
+  border-radius: tokens.$radius-md;
+  background: tokens.color(warning, 0.12);
+  color: tokens.color(warning-strong);
+}
+
+.count {
+  font-family: tokens.$font-heading;
+  font-size: tokens.$font-size-h3;
+  font-weight: 700;
+  line-height: tokens.$line-height-h3;
+}
+
+.label {
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+  overflow-wrap: anywhere;
+}
+
+.queue--empty {
+  .icon {
+    background: tokens.color(surface-muted);
+    color: tokens.color(text-muted);
+  }
+
+  .count,
+  .label {
+    color: tokens.color(text-muted);
+  }
+}
+
+.allClear {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin: 0;
+  color: tokens.color(success-strong);
+  font-weight: 600;
+}

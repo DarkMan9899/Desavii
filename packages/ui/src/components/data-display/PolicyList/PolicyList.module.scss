@@ -2,7 +2,7 @@
 // value): one column on a phone, two from tablet. Title and value share a
 // line and wrap cleanly for long Armenian/Russian titles.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/sizes' as sizes;
 @use '../../../tokens/typography' as typography;
@@ -23,7 +23,7 @@
 }
 
 .item {
-  border-bottom: 1px solid colors.$color-gray-200;
+  border-bottom: 1px solid theme.color(border);
 }
 
 .row {
@@ -39,19 +39,19 @@
   flex-shrink: 0;
   width: sizes.$icon-size-md;
   height: sizes.$icon-size-md;
-  color: colors.$color-royal-blue;
+  color: theme.color(accent);
 }
 
 .title {
   font-size: fn.rem(typography.$font-size-body);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .value {
   margin-inline-start: auto;
   font-size: fn.rem(typography.$font-size-body);
   font-weight: 600;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   text-align: end;
 }
 
@@ -64,13 +64,13 @@
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 
   .value {
     text-decoration: underline;
-    text-decoration-color: colors.$color-gray-400;
+    text-decoration-color: theme.color(text-subtle);
     text-underline-offset: spacing.$space-1;
   }
 }
@@ -79,5 +79,5 @@
   margin: 0;
   padding-block-end: spacing.$space-3;
   font-size: fn.rem(typography.$font-size-small);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }

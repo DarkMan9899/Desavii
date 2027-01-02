@@ -121,19 +121,74 @@ export async function login(page, { email, password }, expectedUrlPattern) {
   await expect(page).toHaveURL(expectedUrlPattern);
 }
 
+/**
+ * Chooses which of the listing's units the Partner Calendar shows. The
+ * picker is named after what the units are; a listing with one unit has none.
+ */
+export async function chooseCalendarUnit(page, unitLabel) {
+  await page
+    .getByRole('combobox', { name: /^(Hotel room|Tour departure)$/ })
+    .click();
+  await page.getByRole('option', { name: unitLabel, exact: true }).click();
+}
+
+/** Takes `quantity` units out of the chosen dates through the block dialog. */
+export async function blockChosenDates(page, quantity) {
+  await page.getByRole('button', { name: 'Block units', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Block units' });
+  await dialog.getByLabel('Quantity to block').fill(String(quantity));
+  await dialog.getByRole('button', { name: 'Block', exact: true }).click();
+  await expect(page.getByText('The units are blocked.')).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(dialog).toBeHidden();
+}
+
+/** Opens the dialog for a reservation made outside Desavii. */
+export async function openExternalReservation(page) {
+  await page
+    .getByRole('button', {
+      name: 'Add a reservation from elsewhere',
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Reservation from elsewhere',
+  });
+  await expect(
+    dialog.getByRole('button', { name: 'Record reservation', exact: true }),
+  ).toBeVisible();
+  return dialog;
+}
+
+/** Records a reservation made elsewhere on the chosen dates. */
+export async function recordExternalReservation(page, quantity) {
+  const dialog = await openExternalReservation(page);
+  await dialog.getByLabel(/^Quantity/).fill(String(quantity));
+  await dialog
+    .getByRole('button', { name: 'Record reservation', exact: true })
+    .click();
+  await expect(page.getByText('External reservation recorded.')).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(dialog).toBeHidden();
+}
+
 /** Navigates the Partner Calendar to a listing/resource and selects a single future day. */
 export async function openPartnerCalendarDay(
   page,
   { listingLabel, unitLabel, iso },
 ) {
   await page.goto('/en/partner/calendar');
-  await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Calendar', level: 1, exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Listing', exact: true }).click();
   await page.getByRole('option', { name: listingLabel, exact: true }).click();
 
   if (unitLabel) {
-    await page.getByRole('button', { name: unitLabel, exact: true }).click();
+    await chooseCalendarUnit(page, unitLabel);
   }
 
   await clickNextMonthUntil(page, iso, monthsFromToday(iso));

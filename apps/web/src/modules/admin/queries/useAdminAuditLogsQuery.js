@@ -13,15 +13,25 @@ export function useAdminAuditLogsQuery({
   targetType,
   targetId,
   action,
+  actorId,
+  dateFrom,
+  dateTo,
   enabled = true,
 } = {}) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'audit-logs', { targetType, targetId, action }],
+    queryKey: [
+      'admin',
+      'audit-logs',
+      { targetType, targetId, action, actorId, dateFrom, dateTo },
+    ],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getAuditLogs({
         targetType: targetType || undefined,
         targetId: targetId || undefined,
         action: action || undefined,
+        actorId: actorId || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
         limit: ADMIN_AUDIT_LOGS_LIMIT,
         cursor: pageParam ?? undefined,
       });

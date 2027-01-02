@@ -5,6 +5,7 @@
  * shape response. No business logic, no direct database access.
  */
 
+import readRequestLocale from '../../../middleware/requestLocale.js';
 import {
   toBookingResponse,
   toBookingSummaryResponse,
@@ -33,7 +34,9 @@ export function createBookingController(bookingService) {
     async get(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const booking = await bookingService.getBooking(req.principal, id);
+        const booking = await bookingService.getBooking(req.principal, id, {
+          languageCode: readRequestLocale(req),
+        });
         res.status(200).json({
           success: true,
           data: toBookingResponse(booking),
@@ -74,6 +77,12 @@ export function createBookingController(bookingService) {
           unitId,
           from,
           to,
+          keyword,
+          createdFrom,
+          createdTo,
+          listingId,
+          group,
+          sort,
           cursor,
           limit,
         } = req.validated.query;
@@ -88,8 +97,14 @@ export function createBookingController(bookingService) {
             unitId,
             from,
             to,
+            keyword,
+            createdFrom,
+            createdTo,
+            listingId,
+            group,
+            languageCode: readRequestLocale(req),
           },
-          { cursor, limit },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,

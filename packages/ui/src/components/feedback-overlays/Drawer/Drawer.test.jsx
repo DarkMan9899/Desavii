@@ -188,7 +188,7 @@ describe('Drawer (COMPONENT_LIBRARY.md Part II §4)', () => {
   });
 
   test('supports every documented anchor without throwing', () => {
-    ['auto', 'right', 'bottom'].forEach((anchor) => {
+    ['auto', 'right', 'left', 'bottom'].forEach((anchor) => {
       const { unmount } = render(
         <Drawer isOpen onClose={() => {}} title="Test" anchor={anchor}>
           Content

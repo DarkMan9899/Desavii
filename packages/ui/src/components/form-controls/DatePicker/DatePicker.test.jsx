@@ -266,6 +266,26 @@ describe('DatePicker (COMPONENT_LIBRARY.md Part II §2)', () => {
     });
   });
 
+  // `visibility: hidden` computes on for a moment under reduced motion, and
+  // a browser refuses focus inside it: the calendar opened without focus.
+  test('the day gets its focus in a panel that is never hidden', async () => {
+    const user = userEvent.setup();
+    const visibilities = [];
+    const focus = vi
+      .spyOn(HTMLElement.prototype, 'focus')
+      .mockImplementation(function recordVisibility() {
+        const panel = this.closest('[role="dialog"]');
+        if (panel) visibilities.push(panel.style.visibility);
+      });
+    onTestFinished(() => focus.mockRestore());
+    render(<ControlledDatePicker label="Travel date" />);
+
+    await user.click(screen.getByLabelText('Travel date'));
+
+    expect(visibilities.length).toBeGreaterThan(0);
+    expect(visibilities).not.toContain('hidden');
+  });
+
   // Nested-dismiss contract (useFocusTrap): every Escape that closes the
   // panel is marked with preventDefault(), wherever focus is inside it,
   // so a Modal/Drawer around the DatePicker stays open.
@@ -426,5 +446,27 @@ describe('DatePicker — business date and browser timezone', () => {
     expect(
       screen.getByRole('gridcell', { name: 'Oct 31, 2026' }),
     ).toHaveAttribute('aria-current', 'date');
+  });
+
+  test('an empty field opens on the month it is told to, a chosen date on its own', async () => {
+    const user = userEvent.setup();
+    const renderField = (value) => (
+      <DatePicker
+        label="New end date"
+        value={value}
+        onChange={vi.fn()}
+        today="2026-12-26"
+        minDate="2027-07-09"
+        openTo="2027-07-09"
+      />
+    );
+    const { rerender } = render(renderField(null));
+    await user.click(screen.getByLabelText('New end date'));
+    expect(screen.getByText('July 2027')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    rerender(renderField('2027-09-01'));
+    await user.click(screen.getByLabelText('New end date'));
+    expect(screen.getByText('September 2027')).toBeInTheDocument();
   });
 });

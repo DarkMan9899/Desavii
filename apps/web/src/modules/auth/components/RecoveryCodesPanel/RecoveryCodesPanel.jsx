@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Checkbox } from '@desavii/ui/components/form-controls';
 import { Button } from '@desavii/ui/components/primitives';
 import { Stack } from '@desavii/ui/components/layout';
-import CopyButton from '../CopyButton/CopyButton.jsx';
+import CopyButton from '../../../../components/CopyButton/CopyButton.jsx';
 import text from '../../styles/text.module.scss';
 import styles from './RecoveryCodesPanel.module.scss';
 

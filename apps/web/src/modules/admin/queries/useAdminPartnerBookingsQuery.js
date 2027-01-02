@@ -12,14 +12,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { listMyBookings } from '../../../api/bookings.js';
 
-export function useAdminPartnerBookingsQuery(partnerId) {
+export function useAdminPartnerBookingsQuery(
+  partnerId,
+  { enabled = true } = {},
+) {
   return useQuery({
     queryKey: ['admin', 'partners', partnerId, 'bookings'],
     queryFn: async () => {
       const { data } = await listMyBookings({ partnerId, limit: 10 });
       return data;
     },
-    enabled: Boolean(partnerId),
+    enabled: enabled && Boolean(partnerId),
   });
 }
 

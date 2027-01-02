@@ -145,15 +145,18 @@ test.describe('Admin AI moderation', () => {
       page.getByRole('heading', { name: 'AI Moderation' }),
     ).toBeVisible();
 
-    const scoreButtons = page.getByRole('button', { name: 'Score' });
+    const scoreButtons = page.getByRole('button', {
+      name: 'Check',
+      exact: true,
+    });
     await expect(scoreButtons.first()).toBeVisible({ timeout: 10_000 });
     await scoreButtons.first().click();
 
-    await expect(
-      page.getByRole('heading', { name: 'Listing score' }),
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Heuristic score:')).toBeVisible();
-    await expect(page.getByText('AI note:')).toBeVisible();
+    const result = page.getByRole('dialog', { name: 'Listing check' });
+    await expect(result).toBeVisible({ timeout: 15_000 });
+    await expect(result.getByText('Suspicion')).toBeVisible();
+    await expect(result.getByText(/^\d+ of 100$/)).toBeVisible();
+    await expect(result.getByText('AI note')).toBeVisible();
   });
 
   test('a customer cannot reach the admin AI usage dashboard', async ({

@@ -1,0 +1,73 @@
+// ActionCards — tokens only, consumed from @desavii/ui.
+
+@use 'tokens' as tokens;
+@use 'mixins/focus-ring' as focus;
+
+$card-min-width: 15rem;
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, #{$card-min-width}), 1fr)
+  );
+  gap: tokens.$space-4;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-3;
+  height: 100%;
+  padding: tokens.$space-4;
+  border: 1px solid tokens.color(border);
+  border-radius: tokens.$radius-lg;
+  background-color: tokens.color(surface);
+  color: tokens.color(text);
+  text-decoration: none;
+  @include focus.focus-ring;
+
+  &:hover {
+    border-color: tokens.color(accent);
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: tokens.$button-height-md;
+  height: tokens.$button-height-md;
+  border-radius: tokens.$radius-md;
+  background-color: tokens.color(accent, 0.1);
+  color: tokens.color(accent);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  color: tokens.color(heading);
+  font-weight: 600;
+}
+
+.hint {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.arrow {
+  flex-shrink: 0;
+  color: tokens.color(text-subtle);
+}

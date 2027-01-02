@@ -64,7 +64,7 @@ export default function RecommendationsSection() {
   return (
     <Card as="div" padding="lg">
       <Stack gap="3">
-        <h2>{t('ai.recommendations.heading')}</h2>
+        <h2 className={styles.heading}>{t('ai.recommendations.heading')}</h2>
         {basedOnParts.length > 0 && (
           <p className={styles.basedOn}>
             {t('ai.recommendations.basedOnPrefix')} {basedOnParts.join(' · ')}

@@ -8,6 +8,8 @@ const favoriteKeys = {
   all: ['favorites'],
   ids: () => [...favoriteKeys.all, 'ids'],
   lists: () => [...favoriteKeys.all, 'list'],
+  // Titles and city names come in the page's language, so each has its own.
+  list: (locale) => [...favoriteKeys.lists(), locale],
 };
 
 export default favoriteKeys;

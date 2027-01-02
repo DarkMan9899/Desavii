@@ -13,9 +13,20 @@ import { listMyBookings } from '../../../api/bookings.js';
 
 export const ADMIN_BOOKINGS_LIMIT = 20;
 
-export function useAdminBookingsQuery({ status, refundStatus } = {}) {
+export function useAdminBookingsQuery({
+  status,
+  refundStatus,
+  keyword,
+  createdFrom,
+  createdTo,
+  sort,
+} = {}) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'bookings', { status, refundStatus }],
+    queryKey: [
+      'admin',
+      'bookings',
+      { status, refundStatus, keyword, createdFrom, createdTo, sort },
+    ],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listMyBookings({
         viewAll: true,
@@ -24,6 +35,10 @@ export function useAdminBookingsQuery({ status, refundStatus } = {}) {
         // (mysqlBookingRepository.js#list), not a client-side narrowing
         // of one already-paginated page.
         refundStatus: refundStatus || undefined,
+        keyword: keyword || undefined,
+        createdFrom: createdFrom || undefined,
+        createdTo: createdTo || undefined,
+        sort,
         limit: ADMIN_BOOKINGS_LIMIT,
         cursor: pageParam ?? undefined,
       });

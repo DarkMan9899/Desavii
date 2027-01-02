@@ -39,17 +39,17 @@
   inset-inline-start: 0;
   width: tokens.$icon-size-md;
   height: tokens.$icon-size-md;
-  color: tokens.$color-royal-blue;
+  color: tokens.color(accent);
 }
 
 .label {
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .value {
   margin: 0;
   font-weight: 500;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   overflow-wrap: anywhere;
 }

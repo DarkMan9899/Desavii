@@ -7,8 +7,9 @@
 Breadcrumb/Sidebar/Pagination/Tabs), built for `PartnerListingWizard`'s
 step indicator on the same "zero-domain-knowledge structural primitive
 belongs in ui/, just uncataloged" precedent the `layout` group's README
-documents. `Pagination`, `Tabs` (COMPONENT_LIBRARY.md Part II Section 3)
-remain scaffolded, not implemented — out of scope so far.
+documents. `Tabs` is implemented; the arrow keys, Home and End move both the
+selection and the focus. `Pagination` (COMPONENT_LIBRARY.md Part II
+Section 3) is not used so far.
 
 Each component, when implemented, follows the full specification in
 `COMPONENT_LIBRARY.md` (Purpose, Props, States, Variants, Accessibility,
@@ -27,7 +28,8 @@ location indicator for nested dashboard/account contexts.
 once `items.length` exceeds it) · `linkComponent` (element type,
 default `'a'` — inject a router's link component; it always receives an
 `href` prop, so a `to`-based router link needs a small local adapter)
-· `className`.
+· `className` · `ariaLabel` (string, default `'Breadcrumb'` — the name of
+the landmark in the page's language).
 
 **Usage:**
 

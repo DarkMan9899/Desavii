@@ -11,13 +11,14 @@ import { listPayments } from '../../../api/payments.js';
 
 export const ADMIN_PAYMENTS_LIMIT = 20;
 
-export function useAdminPaymentsQuery({ status } = {}) {
+export function useAdminPaymentsQuery({ status, sort } = {}) {
   return useInfiniteQuery({
-    queryKey: ['admin', 'payments', { status }],
+    queryKey: ['admin', 'payments', { status, sort }],
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listPayments({
         viewAll: true,
         status: status || undefined,
+        sort,
         limit: ADMIN_PAYMENTS_LIMIT,
         cursor: pageParam ?? undefined,
       });

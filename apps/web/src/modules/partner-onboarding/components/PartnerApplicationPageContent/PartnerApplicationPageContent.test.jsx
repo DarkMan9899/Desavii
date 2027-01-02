@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
+import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import PartnerApplicationPageContent from './PartnerApplicationPageContent.jsx';
 import AuthContext from '../../../../contexts/AuthContext.jsx';
 import ApiError from '../../../../api/ApiError.js';
@@ -20,26 +21,30 @@ vi.mock('../../../../api/partners.js', () => ({
 
 const VERIFIED = { email: 'ani@example.test', is_email_verified: true };
 
+const refreshUser = vi.fn().mockResolvedValue({});
+
 function renderPage(user = VERIFIED) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const auth = { user, refreshUser: vi.fn() };
+  const auth = { user, partnerships: [], refreshUser };
   return render(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={['/hy/partner/apply']}>
           <ToastProvider>
-            <Routes>
-              <Route
-                path="/:locale/partner/apply"
-                element={<PartnerApplicationPageContent />}
-              />
-              <Route
-                path="/:locale/partner"
-                element={<div>Partner Dashboard</div>}
-              />
-            </Routes>
+            <ConfirmProvider>
+              <Routes>
+                <Route
+                  path="/:locale/partner/apply"
+                  element={<PartnerApplicationPageContent />}
+                />
+                <Route
+                  path="/:locale/partner"
+                  element={<div>Partner Dashboard</div>}
+                />
+              </Routes>
+            </ConfirmProvider>
           </ToastProvider>
         </MemoryRouter>
       </QueryClientProvider>
@@ -50,6 +55,7 @@ function renderPage(user = VERIFIED) {
 describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    refreshUser.mockResolvedValue({});
   });
 
   test('shows the create form for a first-time applicant', async () => {
@@ -161,19 +167,8 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
     expect(
       screen.queryByRole('button', { name: 'Պահպանել սևագիրը' }),
     ).not.toBeInTheDocument();
-    // The pending notice comes from useMyApplicationsQuery (the first,
-    // outer query) and is already visible by the time the `await
-    // findByText` above resolves. The form itself - including this field
-    // - only renders once the second, sequential useApplicationQuery
-    // (gated behind `enabled: Boolean(inProgressSummary)`, so it can't
-    // even start until the first query resolves) finishes too; it's
-    // rendered behind a Skeleton until then. A synchronous getByLabelText
-    // right after the notice appears races that second query - this
-    // await is what the real component's own async data flow requires.
-    const businessNameInput = await screen.findByLabelText(
-      /Հանրային բիզնես անվանում/,
-    );
-    expect(businessNameInput).toBeDisabled();
+    expect(await screen.findByText('Ararat Adventures LLC')).toBeVisible();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   test('shows the admin review note while NEEDS_CHANGES and allows resubmission', async () => {
@@ -302,14 +297,14 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
       'New Co',
     );
     await user.type(
-      screen.getByLabelText('Իրավաբանական անվանում'),
+      screen.getByLabelText(/^Իրավաբանական անվանում/),
       'New Co LLC',
     );
     await user.type(
-      screen.getByLabelText('Բիզնես էլ. փոստ'),
+      screen.getByLabelText(/^Բիզնես էլ. փոստ/),
       'contact@newco.example',
     );
-    await user.type(screen.getByLabelText('Բիզնես հեռախոս'), '+37400000002');
+    await user.type(screen.getByLabelText(/^Բիզնես հեռախոս/), '+37400000002');
 
     await user.click(
       screen.getByRole('button', { name: 'Ուղարկել վերանայման' }),
@@ -353,5 +348,62 @@ describe('PartnerApplicationPageContent (apps/web/src/modules/partner-onboarding
       await screen.findByText(hy.apiErrors.codes.EMAIL_NOT_VERIFIED),
     ).toBeInTheDocument();
     expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  test('says which fields are missing instead of sending an incomplete application', async () => {
+    partnersApi.getMyApplications.mockResolvedValue({ data: [] });
+    const user = userEvent.setup();
+    renderPage();
+    const name = await screen.findByLabelText(/Հանրային բիզնես անվանում/);
+    const send = screen.getByRole('button', { name: 'Ուղարկել վերանայման' });
+    const missing = () =>
+      screen.findAllByText(hy.partnerOnboarding.fields.requiredToSubmit);
+    await user.click(send);
+    expect(await missing()).toHaveLength(4);
+    expect(name).toHaveFocus();
+
+    await user.type(name, 'New Co');
+    await user.click(send);
+    expect(await missing()).toHaveLength(3);
+    expect(screen.getByLabelText(/^Իրավաբանական անվանում/)).toHaveFocus();
+    expect(partnersApi.createPartnerApplication).not.toHaveBeenCalled();
+  });
+
+  test('offers no empty form over a draft that could not be loaded', async () => {
+    partnersApi.getMyApplications.mockResolvedValue({
+      data: [
+        {
+          partner_id: 2,
+          display_name: 'Sunrise Tours',
+          verification_status: 'DRAFT',
+        },
+      ],
+    });
+    partnersApi.getPartnerApplication.mockRejectedValue(new Error('down'));
+    renderPage();
+    expect(
+      await screen.findByText(hy.workspace.common.loadError),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Պահպանել սևագիրը' }),
+    ).not.toBeInTheDocument();
+  });
+
+  test('reads the access again when an approval is news to this tab', async () => {
+    partnersApi.getMyApplications.mockResolvedValue({
+      data: [
+        {
+          partner_id: 5,
+          display_name: 'Yerevan Hosts',
+          verification_status: 'APPROVED',
+        },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByText('Yerevan Hosts')).toBeVisible();
+    expect(refreshUser).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('link', { name: hy.partnerOnboarding.approved.open }),
+    ).toHaveAttribute('href', '/hy/partner');
   });
 });

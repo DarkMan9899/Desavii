@@ -12,6 +12,7 @@ export function useDeleteReviewReplyMutation(listingId) {
       queryClient.invalidateQueries({
         queryKey: reviewKeys.forListing(listingId),
       });
+      queryClient.invalidateQueries({ queryKey: reviewKeys.companies() });
     },
   });
 }

@@ -77,7 +77,11 @@ async function loginAsAdmin(page) {
 }
 
 function conversationListItems(page) {
-  return page.getByRole('listitem').filter({ has: page.locator('button') });
+  // The page itself: the workspace navigation is a list with buttons too.
+  return page
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: page.locator('button') });
 }
 
 // The customer Account Overview page also shows a "Messages" quick-link
@@ -93,12 +97,16 @@ function customerMessagesNavLink(page) {
     .getByRole('link', { name: 'Messages' });
 }
 
-// Phase 14.9: "message the host about this booking" — the real entry
+/** The message itself: the list beside the thread previews the same text. */
+const messageInThread = (page, body) =>
+  page.getByRole('paragraph').filter({ hasText: body });
+
+// Phase 14.9: "message the company about this booking" — the real entry
 // point for `useCreateConversationMutation` (previously wired but never
 // reachable from any UI). Reuses the customer's real demo booking
 // history rather than a fixture.
 test.describe('Starting a conversation from a booking', () => {
-  test('clicking "Message host" opens a booking-scoped conversation, and clicking it again reopens the SAME thread', async ({
+  test('clicking "Message the company" opens a booking-scoped conversation, and clicking it again reopens the SAME thread', async ({
     page,
   }) => {
     await loginAsDemoCustomer(page);
@@ -113,7 +121,7 @@ test.describe('Starting a conversation from a booking', () => {
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+$/);
 
     const messageHostButton = page.getByRole('button', {
-      name: 'Message host',
+      name: 'Message the company',
     });
     await expect(messageHostButton).toBeVisible();
     await messageHostButton.click();
@@ -124,12 +132,12 @@ test.describe('Starting a conversation from a booking', () => {
     });
     const conversationUrl = page.url();
 
-    // Back to the same booking and click Message host a second time —
+    // Back to the same booking and click Message the company a second time —
     // the backend's idempotent-by-context reuse (conversationService.js)
     // must land on the exact same conversation, never a duplicate.
     await page.goBack();
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+$/);
-    await page.getByRole('button', { name: 'Message host' }).click();
+    await page.getByRole('button', { name: 'Message the company' }).click();
     await expect(page).toHaveURL(conversationUrl);
   });
 });
@@ -179,7 +187,9 @@ test.describe.serial('Messaging page (customer)', () => {
     await page.getByPlaceholder('Write a message…').fill(uniqueBody);
     await page.getByRole('button', { name: 'Send' }).click();
 
-    await expect(page.getByText(uniqueBody)).toBeVisible({ timeout: 10_000 });
+    await expect(messageInThread(page, uniqueBody)).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('searching finds a message by its body and jumps to its conversation', async ({
@@ -194,7 +204,9 @@ test.describe.serial('Messaging page (customer)', () => {
     const uniqueBody = `Searchable message ${Date.now()}`;
     await page.getByPlaceholder('Write a message…').fill(uniqueBody);
     await page.getByRole('button', { name: 'Send' }).click();
-    await expect(page.getByText(uniqueBody)).toBeVisible({ timeout: 10_000 });
+    await expect(messageInThread(page, uniqueBody)).toBeVisible({
+      timeout: 10_000,
+    });
 
     await page.getByPlaceholder('Search conversations').fill(uniqueBody);
     const resultButton = page.getByRole('button', { name: uniqueBody });
@@ -302,12 +314,16 @@ test.describe('Cross-persona delivery', () => {
       const uniqueBody = `Cross-persona E2E ${Date.now()}`;
       await customerPage.getByPlaceholder('Write a message…').fill(uniqueBody);
       await customerPage.getByRole('button', { name: 'Send' }).click();
-      await expect(customerPage.getByText(uniqueBody)).toBeVisible({
+      await expect(messageInThread(customerPage, uniqueBody)).toBeVisible({
         timeout: 10_000,
       });
 
       await loginAsDemoPartner(partnerPage);
       await partnerPage.getByRole('link', { name: 'Messages' }).click();
+      // The dashboard being left has lists with buttons of its own.
+      await expect(
+        partnerPage.getByRole('heading', { name: 'Messages', level: 1 }),
+      ).toBeVisible();
       await expect(conversationListItems(partnerPage).first()).toBeVisible({
         timeout: 10_000,
       });
@@ -316,7 +332,7 @@ test.describe('Cross-persona delivery', () => {
 
       // The transport polls every 4s (`messagingTransport.js`) — give it
       // a couple of cycles to pick up the new message.
-      await expect(partnerPage.getByText(uniqueBody)).toBeVisible({
+      await expect(messageInThread(partnerPage, uniqueBody)).toBeVisible({
         timeout: 15_000,
       });
     } finally {
@@ -346,14 +362,14 @@ test.describe('Admin moderation & view_all visibility', () => {
       const uniqueBody = `Moderation target ${Date.now()}`;
       await customerPage.getByPlaceholder('Write a message…').fill(uniqueBody);
       await customerPage.getByRole('button', { name: 'Send' }).click();
-      await expect(customerPage.getByText(uniqueBody)).toBeVisible({
+      await expect(messageInThread(customerPage, uniqueBody)).toBeVisible({
         timeout: 10_000,
       });
 
       await loginAsAdmin(adminPage);
       await adminPage.goto(`/en/admin/messages/${conversationId}`);
 
-      await expect(adminPage.getByText(uniqueBody)).toBeVisible({
+      await expect(messageInThread(adminPage, uniqueBody)).toBeVisible({
         timeout: 10_000,
       });
       // Not a participant: no composer, no archive control — only
@@ -365,9 +381,9 @@ test.describe('Admin moderation & view_all visibility', () => {
         adminPage.getByRole('button', { name: 'Archive' }),
       ).not.toBeVisible();
 
-      const messageRow = adminPage
-        .getByText(uniqueBody)
-        .locator('xpath=ancestor::li');
+      const messageRow = messageInThread(adminPage, uniqueBody).locator(
+        'xpath=ancestor::li',
+      );
       await messageRow.getByRole('button', { name: 'Delete message' }).click();
       await expect(adminPage.getByText(uniqueBody)).toHaveCount(0, {
         timeout: 10_000,

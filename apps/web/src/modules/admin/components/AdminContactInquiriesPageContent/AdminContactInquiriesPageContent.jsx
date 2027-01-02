@@ -1,201 +1,104 @@
 /**
- * AdminContactInquiriesPageContent — `/:locale/admin/contact-inquiries`
- * (Sprint G). Admin-only inbox for public Contact form submissions
- * (`GET /contact/admin`, `contact.manage`). A status filter (All/New/
- * Resolved) plus a row-click-to-detail Modal — same "no separate detail
- * route for a low-volume inbox" shape as `AdminManagersPageContent`'s
- * own list+detail split would be overkill for, given every field here
- * is already small enough to show in a Modal (spec §14/§37 "smallest
- * coherent flow").
+ * AdminContactInquiriesPageContent — `/:locale/admin/contact-inquiries`.
+ * Messages sent through the public Contact page. One opens beside the list,
+ * so the list keeps its place.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router-dom';
-import { Section, Stack, Inline } from '@desavii/ui/components/layout';
-import { Button, Badge } from '@desavii/ui/components/primitives';
-import { Select } from '@desavii/ui/components/form-controls';
-import { DataTable } from '@desavii/ui/components/dashboard';
-import { Modal, ErrorState } from '@desavii/ui/components/feedback-overlays';
-import {
-  createDateFormatter,
-  NUMERIC_DATE_TIME,
-} from '@desavii/ui/utils/dateFormat';
-import PageHeader from '../../../../components/PageHeader/PageHeader.jsx';
-import { useToast } from '../../../../contexts/ToastContext.jsx';
-import {
-  useAdminContactInquiriesQuery,
-  useAdminContactInquiryDetailQuery,
-  useResolveContactInquiryMutation,
-} from '../../../contact/index.js';
-import styles from './AdminContactInquiriesPageContent.module.scss';
+import { useAdminContactInquiriesQuery } from '../../../contact/index.js';
+import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
+import useAdminFormat from '../../hooks/useAdminFormat.js';
+import { ADMIN_STATUS_KINDS, statusOptions } from '../../utils/adminStatus.js';
+import ActionButton from '../shared/ActionButton.jsx';
+import AdminFilters from '../shared/AdminFilters.jsx';
+import AdminFilterSelect from '../shared/AdminFilterSelect.jsx';
+import AdminPage from '../shared/AdminPage.jsx';
+import AdminSortSelect, { DEFAULT_SORT } from '../shared/AdminSortSelect.jsx';
+import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
+import AdminTable from '../shared/AdminTable.jsx';
+import InquiryDrawer from './InquiryDrawer.jsx';
 
-const STATUS_FILTERS = ['', 'NEW', 'RESOLVED'];
+const PREFIX = 'admin.contactInquiries';
+const DEFAULT_FILTERS = { status: '', sort: DEFAULT_SORT };
+const STATUSES = Object.keys(ADMIN_STATUS_KINDS.inquiry.variants);
 
 export default function AdminContactInquiriesPageContent() {
   const { t } = useTranslation();
-  const { locale } = useParams();
-  const { showToast } = useToast();
-
-  const [statusFilter, setStatusFilter] = useState('');
-  const [selectedId, setSelectedId] = useState(null);
-
-  const {
-    data: inquiries,
-    isPending,
-    isError,
-    refetch,
-  } = useAdminContactInquiriesQuery({
-    status: statusFilter || undefined,
+  const { formatDateTime } = useAdminFormat();
+  const { filters, updateFilters, activeCount, clearFilters } =
+    useAdminListFilters(DEFAULT_FILTERS);
+  const query = useAdminContactInquiriesQuery({
+    status: filters.status || undefined,
+    sort: filters.sort,
   });
-  const { data: detail } = useAdminContactInquiryDetailQuery(selectedId);
-  const resolveMutation = useResolveContactInquiryMutation();
-
-  const statusOptions = STATUS_FILTERS.map((code) => ({
-    value: code,
-    label: code
-      ? t(`contact.statuses.${code}`)
-      : t('admin.contactInquiries.filters.statusAll'),
-  }));
-
-  async function handleResolve(id) {
-    try {
-      await resolveMutation.mutateAsync(id);
-      showToast(t('admin.contactInquiries.resolveSuccess'), {
-        variant: 'success',
-      });
-    } catch (error) {
-      showToast(error.message || t('admin.contactInquiries.resolveError'), {
-        variant: 'danger',
-      });
-    }
-  }
+  const inquiries = useMemo(
+    () => query.data?.pages.flatMap((page) => page.results) ?? [],
+    [query.data],
+  );
+  const [opened, setOpened] = useState(null);
 
   const columns = [
-    {
-      key: 'subject',
-      header: t('admin.contactInquiries.columns.subject'),
-      render: (row) => row.subject,
-    },
+    { key: 'subject', header: t(`${PREFIX}.columns.subject`) },
     {
       key: 'type',
-      header: t('admin.contactInquiries.columns.type'),
+      header: t(`${PREFIX}.columns.type`),
       render: (row) => t(`contact.inquiryTypes.${row.type}`),
     },
-    {
-      key: 'email',
-      header: t('admin.contactInquiries.columns.email'),
-      render: (row) => row.email,
-    },
+    { key: 'email', header: t(`${PREFIX}.columns.email`) },
     {
       key: 'status',
-      header: t('admin.contactInquiries.columns.status'),
-      render: (row) => (
-        <Badge
-          variant={row.status === 'NEW' ? 'warning' : 'success'}
-          size="sm"
-          label={t(`contact.statuses.${row.status}`)}
-        />
-      ),
+      header: t(`${PREFIX}.columns.status`),
+      render: (row) => <AdminStatusBadge kind="inquiry" status={row.status} />,
     },
     {
       key: 'createdAt',
-      header: t('admin.contactInquiries.columns.date'),
-      render: (row) =>
-        createDateFormatter(locale, NUMERIC_DATE_TIME).format(
-          new Date(row.created_at),
-        ),
+      header: t(`${PREFIX}.columns.date`),
+      render: (row) => formatDateTime(row.created_at),
+    },
+    {
+      key: 'actions',
+      header: '',
+      render: (row) => (
+        <ActionButton
+          action={{
+            label: t(`${PREFIX}.viewAction`),
+            run: () => setOpened(row),
+          }}
+        />
+      ),
     },
   ];
 
   return (
-    <Section spacing="default">
-      <PageHeader
-        title={t('admin.contactInquiries.heading')}
-        description={t('admin.contactInquiries.description')}
-        breadcrumbs={[
-          { label: t('nav.home'), href: `/${locale}` },
-          { label: t('admin.nav.dashboard'), href: `/${locale}/admin` },
-          {
-            label: t('admin.contactInquiries.heading'),
-            href: `/${locale}/admin/contact-inquiries`,
-          },
-        ]}
+    <AdminPage
+      title={t(`${PREFIX}.heading`)}
+      description={t(`${PREFIX}.description`)}
+    >
+      <AdminFilters activeCount={activeCount} onClear={clearFilters}>
+        <AdminFilterSelect
+          label={t(`${PREFIX}.filters.statusLabel`)}
+          allLabel={t(`${PREFIX}.filters.statusAll`)}
+          options={statusOptions(t, 'inquiry', STATUSES)}
+          value={filters.status}
+          onChange={(status) => updateFilters({ status })}
+        />
+        <AdminSortSelect
+          value={filters.sort}
+          onChange={(sort) => updateFilters({ sort })}
+        />
+      </AdminFilters>
+      <AdminTable
+        caption={t(`${PREFIX}.heading`)}
+        columns={columns}
+        rows={inquiries}
+        query={query}
+        emptyTitle={t(`${PREFIX}.empty.title`)}
+        emptyDescription={t(`${PREFIX}.empty.description`)}
       />
-
-      <Stack gap="6">
-        <Inline gap="3" align="flex-end">
-          <Select
-            label={t('admin.contactInquiries.filters.statusLabel')}
-            options={statusOptions}
-            value={statusFilter}
-            onChange={setStatusFilter}
-          />
-        </Inline>
-
-        {isError ? (
-          <ErrorState
-            title={t('admin.contactInquiries.error.title')}
-            retryLabel={t('admin.contactInquiries.error.retry')}
-            onRetry={refetch}
-          />
-        ) : (
-          <DataTable
-            columns={columns}
-            rows={inquiries ?? []}
-            isLoading={isPending}
-            onRowClick={(row) => setSelectedId(row.id)}
-            emptyTitle={t('admin.contactInquiries.empty.title')}
-            emptyDescription={t('admin.contactInquiries.empty.description')}
-          />
-        )}
-      </Stack>
-
-      <Modal
-        isOpen={Boolean(selectedId)}
-        onClose={() => setSelectedId(null)}
-        title={detail?.subject ?? ''}
-      >
-        {detail ? (
-          <Stack gap="4" className={styles.detail}>
-            <dl className={styles.fields}>
-              <dt>{t('admin.contactInquiries.columns.name')}</dt>
-              <dd>{detail.name}</dd>
-              <dt>{t('admin.contactInquiries.columns.email')}</dt>
-              <dd>{detail.email}</dd>
-              <dt>{t('admin.contactInquiries.columns.type')}</dt>
-              <dd>{t(`contact.inquiryTypes.${detail.type}`)}</dd>
-              <dt>{t('admin.contactInquiries.columns.status')}</dt>
-              <dd>{t(`contact.statuses.${detail.status}`)}</dd>
-              <dt>{t('admin.contactInquiries.detail.receivedLabel')}</dt>
-              <dd>
-                {createDateFormatter(locale, NUMERIC_DATE_TIME).format(
-                  new Date(detail.created_at),
-                )}
-              </dd>
-            </dl>
-            <div>
-              <p className={styles.messageLabel}>
-                {t('admin.contactInquiries.detail.messageLabel')}
-              </p>
-              <p className={styles.message}>{detail.message}</p>
-            </div>
-            {detail.status === 'NEW' && (
-              <Inline justify="flex-end">
-                <Button
-                  variant="primary"
-                  onClick={() => handleResolve(detail.id)}
-                  loading={resolveMutation.isPending}
-                >
-                  {t('admin.contactInquiries.resolveAction')}
-                </Button>
-              </Inline>
-            )}
-          </Stack>
-        ) : (
-          <span aria-hidden="true" />
-        )}
-      </Modal>
-    </Section>
+      {opened && (
+        <InquiryDrawer inquiry={opened} onClose={() => setOpened(null)} />
+      )}
+    </AdminPage>
   );
 }

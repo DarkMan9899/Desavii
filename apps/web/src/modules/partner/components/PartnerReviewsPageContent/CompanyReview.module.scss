@@ -1,0 +1,57 @@
+@use 'tokens' as tokens;
+
+.review {
+  display: grid;
+  gap: tokens.$space-3;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: tokens.$space-2 tokens.$space-4;
+}
+
+.who {
+  display: grid;
+  gap: tokens.$space-1;
+  min-width: 0;
+}
+
+.about {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  line-height: tokens.$line-height-small;
+}
+
+.words {
+  display: grid;
+  gap: tokens.$space-1;
+  white-space: pre-line;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.reply {
+  display: grid;
+  gap: tokens.$space-1;
+  padding: tokens.$space-3 tokens.$space-4;
+  border-radius: tokens.$radius-md;
+  background: tokens.color(surface-muted);
+  white-space: pre-line;
+}
+
+.replyLabel {
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  font-weight: 600;
+  line-height: tokens.$line-height-small;
+}

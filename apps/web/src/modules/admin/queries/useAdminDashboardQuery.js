@@ -1,21 +1,21 @@
 /**
- * `useAdminDashboardQuery` — wraps `GET /admin/dashboard`
- * (FRONTEND_ARCHITECTURE.md §14). This module's first query.
- * `staleTime` is short (30s) unlike most reference-data queries in this
- * app — dashboard metrics (pending counts, recent activity) are exactly
- * the kind of number an admin expects to be close to live.
+ * `useAdminDashboardQuery` — wraps `GET /admin/dashboard`. The figures of
+ * the period shown before stay until the new ones arrive. `staleTime` is
+ * short: an administrator expects the waiting work to be close to live.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getDashboard } from '../../../api/admin.js';
 
-export function useAdminDashboardQuery() {
+/** @param {{range: string, from?: string, to?: string}} period */
+export function useAdminDashboardQuery(period) {
   return useQuery({
-    queryKey: ['admin', 'dashboard'],
+    queryKey: ['admin', 'dashboard', period],
     queryFn: async () => {
-      const { data } = await getDashboard();
+      const { data } = await getDashboard(period);
       return data;
     },
+    placeholderData: keepPreviousData,
     staleTime: 30 * 1000,
   });
 }

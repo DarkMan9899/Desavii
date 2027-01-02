@@ -1,4 +1,4 @@
-import { AdminBlogPageContent } from '../../modules/blog/index.js';
+import { AdminBlogPageContent } from '../../modules/admin/index.js';
 
 export default function AdminBlogPage() {
   return <AdminBlogPageContent />;

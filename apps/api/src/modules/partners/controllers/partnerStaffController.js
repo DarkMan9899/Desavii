@@ -4,6 +4,7 @@
  */
 
 import {
+  toAcceptedInvitationResponse,
   toStaffMemberResponse,
   toInvitationResponse,
   toInvitationPreviewResponse,
@@ -126,13 +127,13 @@ export function createPartnerStaffController(partnerStaffService) {
     async acceptInvitation(req, res, next) {
       try {
         const { token } = req.validated.params;
-        const staff = await partnerStaffService.acceptInvitation(
+        const { staff, partnerId } = await partnerStaffService.acceptInvitation(
           req.principal,
           token,
         );
         res.status(200).json({
           success: true,
-          data: toStaffMemberResponse(staff),
+          data: toAcceptedInvitationResponse(staff, partnerId),
           meta: null,
           error: null,
         });

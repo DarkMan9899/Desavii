@@ -27,6 +27,7 @@ function buildService(overrides = {}) {
     listConversationIdsForUser: jest.fn().mockResolvedValue([1, 2]),
     listForUser: jest.fn().mockResolvedValue({ rows: [], meta: {} }),
     listParticipantProfiles: jest.fn().mockResolvedValue([]),
+    listContextDetails: jest.fn().mockResolvedValue([]),
     ...overrides.conversationRepository,
   };
   const permissionResolver = {

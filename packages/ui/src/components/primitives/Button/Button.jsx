@@ -35,6 +35,8 @@ export default function Button({
   onClick = undefined,
   ariaLabel = undefined,
   ariaHasPopup = undefined,
+  ariaPressed = undefined,
+  formId = undefined,
 }) {
   const iconOnly = !children && (iconLeft || iconRight);
 
@@ -57,6 +59,8 @@ export default function Button({
       aria-busy={loading || undefined}
       aria-label={ariaLabel}
       aria-haspopup={ariaHasPopup}
+      aria-pressed={ariaPressed}
+      form={formId}
       onClick={onClick}
     >
       <span className={styles.content}>
@@ -96,6 +100,11 @@ Button.propTypes = {
   // The kind of popup this button opens (WAI-ARIA `aria-haspopup`), e.g. a
   // "Show all" button that opens a dialog.
   ariaHasPopup: PropTypes.oneOf(['dialog', 'menu', 'listbox']),
+  // Whether this choice of a group, or this toggle, is on.
+  ariaPressed: PropTypes.bool,
+  // The form this button submits when it stands outside of it, e.g. in a
+  // dialog's footer.
+  formId: PropTypes.string,
 };
 
 export { VARIANTS as BUTTON_VARIANTS, SIZES as BUTTON_SIZES };

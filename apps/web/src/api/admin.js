@@ -9,12 +9,15 @@
 import apiClient from './client.js';
 
 /**
- * `GET /admin/dashboard` — marketplace metrics: counts, pending actions,
- * booking value by currency, a 14-day bookings series, and recent
- * audit-log activity (`adminDto.js`'s `toDashboardResponse`).
+ * `GET /admin/dashboard` — what waits for someone, totals, and what
+ * happened in a period (`range`: today, 7d, 30d, 90d, or custom with `from`
+ * and `to`) next to the period before it. Figures the role may not see come
+ * back as `null` (`adminDto.js`'s `toDashboardResponse`).
  */
-export function getDashboard() {
-  return apiClient.get('/admin/dashboard').then((response) => response.data);
+export function getDashboard(params) {
+  return apiClient
+    .get('/admin/dashboard', { params })
+    .then((response) => response.data);
 }
 
 /**
@@ -252,5 +255,32 @@ export function deleteFeatureFlag(id) {
 export function createAnnouncement(input) {
   return apiClient
     .post('/notifications/announcements', input)
+    .then((response) => response.data);
+}
+
+/**
+ * What waits for a moderator's decision: `{ listings, companies, reviews,
+ * reported_reviews }`, `null` for what this person does not moderate.
+ */
+export function getModerationQueues() {
+  return apiClient
+    .get('/admin/moderation/queues')
+    .then((response) => response.data);
+}
+
+/**
+ * Decisions already made, the newest first.
+ * @param {{ subject?: string, targetId?: number, decision?: string, isOwn?: boolean, dateFrom?: string, dateTo?: string, cursor?: string, limit?: number }} params
+ */
+export function getModerationDecisions(params) {
+  return apiClient
+    .get('/admin/moderation/decisions', { params })
+    .then((response) => response.data);
+}
+
+/** The decisions of a period, counted: `{ range }` or `{ range, from, to }`. */
+export function getModerationDecisionSummary(params) {
+  return apiClient
+    .get('/admin/moderation/decisions/summary', { params })
     .then((response) => response.data);
 }

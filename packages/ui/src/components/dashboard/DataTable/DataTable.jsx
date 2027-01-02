@@ -22,6 +22,13 @@
  * had a click handler but no way to reach or activate it without a
  * mouse. Scoped to only the `onRowClick` branch — a plain, non-clickable
  * row is unaffected.
+ *
+ * Phase 2.1 (Admin workspace), all optional: `caption` names the table for
+ * assistive technology, `dense` suits long operational lists, and
+ * `isStacked` turns each row into a labeled card below the tablet
+ * breakpoint instead of scrolling sideways. The cards are made with CSS
+ * `display`, which drops a table's native semantics in some browsers, so a
+ * stacked table states its roles explicitly.
  */
 
 import PropTypes from 'prop-types';
@@ -32,9 +39,16 @@ import styles from './DataTable.module.scss';
 
 const SKELETON_ROW_COUNT = 5;
 
+const classNames = (...names) => names.filter(Boolean).join(' ') || undefined;
+
 function resolveRowKey(rowKey, row, rowIndex) {
   if (typeof rowKey === 'function') return rowKey(row, rowIndex);
   return row[rowKey] ?? rowIndex;
+}
+
+function rowRole(isClickable, isStacked) {
+  if (isClickable) return 'button';
+  return isStacked ? 'row' : undefined;
 }
 
 function handleRowKeyDown(event, row, onRowClick) {
@@ -52,37 +66,61 @@ export default function DataTable({
   isLoading = false,
   emptyTitle,
   emptyDescription = undefined,
+  emptyHeadingLevel = 3,
   hasMore = false,
   isLoadingMore = false,
   onLoadMore = undefined,
   loadMoreLabel = undefined,
   onRowClick = undefined,
+  caption = undefined,
+  dense = false,
+  isStacked = false,
 }) {
+  const stackedRole = (role) => (isStacked ? role : undefined);
+  const cellProps = (column) => ({
+    role: stackedRole('cell'),
+    'data-label':
+      isStacked && typeof column.header === 'string' && column.header
+        ? column.header
+        : undefined,
+  });
+
   return (
     <div className={styles.tableWrapper}>
-      <table className={styles.table}>
-        <thead>
-          <tr>
+      <table
+        role={stackedRole('table')}
+        className={classNames(
+          styles.table,
+          dense && styles['table--dense'],
+          isStacked && styles['table--stacked'],
+        )}
+      >
+        {caption && <caption className={styles.caption}>{caption}</caption>}
+        <thead role={stackedRole('rowgroup')}>
+          <tr role={stackedRole('row')}>
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className={
-                  column.align ? styles[`align-${column.align}`] : undefined
-                }
+                role={stackedRole('columnheader')}
+                className={classNames(
+                  column.align && styles[`align-${column.align}`],
+                  column.isPinned && styles.pinned,
+                )}
               >
                 {column.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role={stackedRole('rowgroup')}>
           {isLoading &&
             Array.from({ length: SKELETON_ROW_COUNT }, (_, rowIndex) => (
               // eslint-disable-next-line react/no-array-index-key -- fixed-count skeleton placeholder rows, no real identity
-              <tr key={rowIndex}>
+              <tr key={rowIndex} role={stackedRole('row')}>
                 {columns.map((column) => (
-                  <td key={column.key}>
+                  // eslint-disable-next-line react/jsx-props-no-spreading -- role and label of a stacked cell, see `cellProps`
+                  <td key={column.key} {...cellProps(column)}>
                     <Skeleton variant="text" />
                   </td>
                 ))}
@@ -100,14 +138,18 @@ export default function DataTable({
                     : undefined
                 }
                 tabIndex={onRowClick ? 0 : undefined}
-                role={onRowClick ? 'button' : undefined}
+                role={rowRole(Boolean(onRowClick), isStacked)}
               >
                 {columns.map((column) => (
                   <td
                     key={column.key}
-                    className={
-                      column.align ? styles[`align-${column.align}`] : undefined
-                    }
+                    // eslint-disable-next-line react/jsx-props-no-spreading -- role and label of a stacked cell, see `cellProps`
+                    {...cellProps(column)}
+                    className={classNames(
+                      column.align && styles[`align-${column.align}`],
+                      column.isNoWrap && styles.noWrap,
+                      column.isPinned && styles.pinned,
+                    )}
                   >
                     {column.render ? column.render(row) : row[column.key]}
                   </td>
@@ -118,7 +160,11 @@ export default function DataTable({
       </table>
 
       {!isLoading && rows.length === 0 && (
-        <EmptyState title={emptyTitle} description={emptyDescription} />
+        <EmptyState
+          title={emptyTitle}
+          description={emptyDescription}
+          headingLevel={emptyHeadingLevel}
+        />
       )}
 
       {!isLoading && hasMore && onLoadMore && (
@@ -140,6 +186,10 @@ const columnShape = PropTypes.shape({
   key: PropTypes.string.isRequired,
   header: PropTypes.node.isRequired,
   align: PropTypes.oneOf(['left', 'center', 'right']),
+  // Keeps short values, such as dates, on one line.
+  isNoWrap: PropTypes.bool,
+  // Stays in view while the other columns scroll sideways; the last one only.
+  isPinned: PropTypes.bool,
   render: PropTypes.func,
 });
 
@@ -151,9 +201,14 @@ DataTable.propTypes = {
   isLoading: PropTypes.bool,
   emptyTitle: PropTypes.string.isRequired,
   emptyDescription: PropTypes.string,
+  emptyHeadingLevel: PropTypes.oneOf([1, 2, 3, 4, 5, 6]),
   hasMore: PropTypes.bool,
   isLoadingMore: PropTypes.bool,
   onLoadMore: PropTypes.func,
   loadMoreLabel: PropTypes.string,
   onRowClick: PropTypes.func,
+  // Read by assistive technology, not shown.
+  caption: PropTypes.string,
+  dense: PropTypes.bool,
+  isStacked: PropTypes.bool,
 };

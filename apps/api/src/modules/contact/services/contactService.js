@@ -93,9 +93,9 @@ export class ContactService {
     return { id: inquiryId };
   }
 
-  async listInquiries(principal, { limit, statusCode } = {}) {
+  async listInquiries(principal, filters = {}) {
     await this.#assertAdminPermission(principal);
-    return this.#contactRepository.list({ limit, statusCode });
+    return this.#contactRepository.list(filters);
   }
 
   async getInquiry(principal, id) {

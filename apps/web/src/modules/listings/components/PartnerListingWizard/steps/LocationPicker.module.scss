@@ -15,14 +15,14 @@
 .hint {
   margin: 0;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .map {
   width: 100%;
   height: 280px;
   border-radius: tokens.$radius-lg;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   z-index: 0;
   cursor: crosshair;
 }

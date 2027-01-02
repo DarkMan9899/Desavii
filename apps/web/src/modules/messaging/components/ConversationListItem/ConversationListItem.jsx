@@ -20,6 +20,7 @@ import styles from './ConversationListItem.module.scss';
 export default function ConversationListItem({
   conversation,
   isActive = false,
+  subject = undefined,
   onClick,
 }) {
   const { t } = useTranslation();
@@ -52,6 +53,7 @@ export default function ConversationListItem({
               </span>
             )}
           </div>
+          {subject && <span className={styles.subject}>{subject}</span>}
           <div className={styles.previewRow}>
             <span
               className={[
@@ -85,5 +87,7 @@ ConversationListItem.propTypes = {
   // eslint-disable-next-line react/forbid-prop-types
   conversation: PropTypes.object.isRequired,
   isActive: PropTypes.bool,
+  // What it is about: a company, a booking.
+  subject: PropTypes.string,
   onClick: PropTypes.func.isRequired,
 };

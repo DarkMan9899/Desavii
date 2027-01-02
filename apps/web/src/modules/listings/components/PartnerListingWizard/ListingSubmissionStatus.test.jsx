@@ -7,6 +7,10 @@ import ListingSubmissionStatus, {
 } from './ListingSubmissionStatus.jsx';
 
 const t = (key) => i18n.t(key);
+const renderFor = (listing, canUnpublish = undefined) =>
+  render(
+    <ListingSubmissionStatus listing={listing} canUnpublish={canUnpublish} />,
+  );
 
 describe('ListingSubmissionStatus (Phase A1)', () => {
   test.each([
@@ -22,25 +26,19 @@ describe('ListingSubmissionStatus (Phase A1)', () => {
   });
 
   test('renders nothing for an ordinary draft', () => {
-    const { container } = render(
-      <ListingSubmissionStatus
-        listing={{ status: 'DRAFT', moderation_status: 'PENDING' }}
-      />,
-    );
+    const { container } = renderFor({
+      status: 'DRAFT',
+      moderation_status: 'PENDING',
+    });
     expect(container).toBeEmptyDOMElement();
   });
 
   test('a returned listing shows the moderator note as plain text', () => {
-    render(
-      <ListingSubmissionStatus
-        listing={{
-          status: 'DRAFT',
-          moderation_status: 'REJECTED',
-          moderation_notes:
-            '<img src=x onerror=alert(1)> Add the entrance photo.',
-        }}
-      />,
-    );
+    renderFor({
+      status: 'DRAFT',
+      moderation_status: 'REJECTED',
+      moderation_notes: '<img src=x onerror=alert(1)> Add the entrance photo.',
+    });
     expect(
       screen.getByText(
         t('partner.listingWizard.submissionStatus.returned.title'),
@@ -53,11 +51,7 @@ describe('ListingSubmissionStatus (Phase A1)', () => {
   });
 
   test('a returned listing without a note still explains what to do', () => {
-    render(
-      <ListingSubmissionStatus
-        listing={{ status: 'DRAFT', moderation_status: 'REJECTED' }}
-      />,
-    );
+    renderFor({ status: 'DRAFT', moderation_status: 'REJECTED' });
     expect(
       screen.getByText(
         t('partner.listingWizard.submissionStatus.returned.description'),
@@ -68,5 +62,18 @@ describe('ListingSubmissionStatus (Phase A1)', () => {
         t('partner.listingWizard.submissionStatus.returned.noteLabel'),
       ),
     ).toBeNull();
+  });
+
+  test.each([
+    ['by default (Admin has no company)', undefined, 'description'],
+    ['when they may unpublish', true, 'description'],
+    ['when only the owner may', false, 'askOwner'],
+  ])('a published listing says what to do: %s', (_, canUnpublish, key) => {
+    renderFor({ status: 'PUBLISHED' }, canUnpublish);
+    expect(
+      screen.getByText(
+        t(`partner.listingWizard.submissionStatus.published.${key}`),
+      ),
+    ).toBeInTheDocument();
   });
 });

@@ -12,22 +12,44 @@
  */
 
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { listMyBookings } from '../../../api/bookings.js';
 import bookingKeys from '../constants/queryKeys.js';
 
 export const PARTNER_BOOKINGS_LIMIT = 10;
 
 /**
- * @param {{ partnerId: number, status?: string }} filters
+ * @param {{ partnerId: number, status?: string, limit?: number,
+ *   keyword?: string, listingId?: string, from?: string, to?: string,
+ *   createdFrom?: string, createdTo?: string, sort?: string }} request - `from`/`to` are days of the stay,
+ *   `createdFrom`/`createdTo` the days the booking was made; an empty
+ *   filter is left out.
  */
-export function usePartnerBookingsQuery({ partnerId, status } = {}) {
+export function usePartnerBookingsQuery({
+  partnerId,
+  status,
+  limit = PARTNER_BOOKINGS_LIMIT,
+  ...filters
+} = {}) {
+  const { i18n } = useTranslation();
+  const chosen = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => Boolean(value)),
+  );
   return useInfiniteQuery({
-    queryKey: bookingKeys.list({ partnerId, status }),
+    queryKey: bookingKeys.list({
+      partnerId,
+      status,
+      limit,
+      // The listing names come in it.
+      language: i18n.language,
+      ...chosen,
+    }),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await listMyBookings({
         partnerId,
         status: status || undefined,
-        limit: PARTNER_BOOKINGS_LIMIT,
+        ...chosen,
+        limit,
         cursor: pageParam ?? undefined,
       });
       return { results: data, meta };

@@ -20,6 +20,7 @@ export const createConnectionSchema = z.object({
   body: z.object({
     partnerId: z.coerce.number().int().positive(),
     listingId: z.coerce.number().int().positive().optional(),
+    bookableUnitId: z.coerce.number().int().positive().optional(),
     connectorType: z.enum(CONNECTOR_TYPES),
     direction: z.enum(CONNECTION_DIRECTIONS),
     name: z.string().min(1).max(150),

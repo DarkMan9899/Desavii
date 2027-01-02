@@ -75,7 +75,10 @@ describe('BlogPostPreviewContent (Sprint H)', () => {
     getAdminPostDetail.mockRejectedValue({ status: 404 });
     renderPage();
     expect(
-      await screen.findByRole('heading', { name: 'Էջը չի գտնվել' }),
+      await screen.findByRole('heading', { level: 1, name: 'Էջը չի գտնվել' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Վերադառնալ գրառումներին' }),
     ).toBeInTheDocument();
   });
 });

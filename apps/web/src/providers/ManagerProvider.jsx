@@ -17,13 +17,20 @@
  * access re-check (`useAccessRevalidation.js`), so an ended assignment
  * disappears from the switcher; when one does, cached data fetched for it
  * is dropped (`usePurgeOnAccessLoss.js`).
+ *
+ * The assigned companies are also given out as the `PartnerContext` of the
+ * company pages both workspaces share (Phase 2.3): an assigned platform
+ * manager acts as a company's Manager there (D24, `resolveCompanyRole` of
+ * the API), whatever company role the same person may have of their own.
  */
 
 import { useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import ManagerContext from '../contexts/ManagerContext.jsx';
+import PartnerContext from '../contexts/PartnerContext.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useMyManagedCompaniesQuery } from '../modules/managers/index.js';
+import { COMPANY_ROLES } from '../modules/availability/utils/partnerCapabilities.js';
 import useActiveCompany from '../hooks/useActiveCompany.js';
 import { onAccessRevalidated } from '../api/authEvents.js';
 import usePurgeOnAccessLoss from './usePurgeOnAccessLoss.js';
@@ -74,8 +81,28 @@ export default function ManagerProvider({ children }) {
     ],
   );
 
+  const companyContext = useMemo(() => {
+    const partnerships = (companies ?? []).map((company) => ({
+      ...company,
+      role: COMPANY_ROLES.MANAGER,
+    }));
+    return {
+      partnerships,
+      activePartnerId: activeCompanyId,
+      activePartner:
+        partnerships.find(
+          ({ partner_id: companyId }) => companyId === activeCompanyId,
+        ) ?? null,
+      setActivePartnerId: selectCompany,
+    };
+  }, [companies, activeCompanyId, selectCompany]);
+
   return (
-    <ManagerContext.Provider value={value}>{children}</ManagerContext.Provider>
+    <ManagerContext.Provider value={value}>
+      <PartnerContext.Provider value={companyContext}>
+        {children}
+      </PartnerContext.Provider>
+    </ManagerContext.Provider>
   );
 }
 

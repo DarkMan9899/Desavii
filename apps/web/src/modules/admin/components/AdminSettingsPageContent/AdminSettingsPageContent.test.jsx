@@ -164,4 +164,58 @@ describe('AdminSettingsPageContent (apps/web/src/modules/admin)', () => {
       isEnabled: true,
     });
   });
+
+  test('a value that is not JSON is explained and not sent', async () => {
+    renderPage();
+    await screen.findByText('site_name');
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: 'Ավելացնել կարգավորում' }),
+    );
+    await user.type(screen.getByLabelText(/^Բանալի/), 'new_setting');
+    await user.type(screen.getByLabelText(/^Արժեք \(JSON\)/), 'hello');
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    expect(screen.getByLabelText(/^Արժեք \(JSON\)/)).toBeInvalid();
+    expect(adminApi.createSetting).not.toHaveBeenCalled();
+  });
+
+  test('renaming a flag keeps it on or off, and its code cannot change', async () => {
+    adminApi.getFeatureFlags.mockResolvedValue({
+      data: [{ ...FLAG_ROWS[0], is_enabled: true }],
+    });
+    adminApi.updateFeatureFlag.mockResolvedValue({ data: {} });
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('tab', { name: 'Հատկանիշների անջատիչներ' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Խմբագրել' }));
+    expect(screen.getByLabelText(/^Կոդ/)).toBeDisabled();
+    const name = screen.getByLabelText(/^Անուն/);
+    await user.clear(name);
+    await user.type(name, 'Maintenance');
+    await user.click(screen.getByRole('button', { name: 'Պահպանել' }));
+    expect(adminApi.updateFeatureFlag).toHaveBeenCalledWith(1, {
+      code: 'maintenance_mode',
+      name: 'Maintenance',
+      description: 'Show a maintenance banner.',
+      isEnabled: true,
+    });
+  });
+
+  test('asks only for the open tab', async () => {
+    renderPage();
+    await screen.findByText('site_name');
+    expect(adminApi.getFeatureFlags).not.toHaveBeenCalled();
+  });
+
+  test('without settings.manage everything is read-only', async () => {
+    useAuth.mockReturnValue({ permissions: [] });
+    renderPage();
+    await screen.findByText('site_name');
+    expect(screen.queryByRole('button', { name: 'Խմբագրել' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Ավելացնել կարգավորում' }),
+    ).toBeNull();
+  });
 });

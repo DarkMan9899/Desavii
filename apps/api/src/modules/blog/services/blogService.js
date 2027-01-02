@@ -87,12 +87,9 @@ export class BlogService {
   }
 
   // --- Marketing/SMM role assignment (spec §17, `marketing.assign`) —
-  // deliberately a plain user-id input, not a user picker, same
-  // rationale `ManagerService#promoteToManager`'s own header gives: an
-  // Admin already knows which existing user (found via `/admin/users`)
-  // they mean, and a second user-search UI here would just duplicate
-  // that page. Reuses `UserService#assignRole`/`#revokeRole`, never a
-  // parallel role-assignment mechanism. ---
+  // takes the id of an existing user, found through `GET /users`. Reuses
+  // `UserService#assignRole`/`#revokeRole`, never a parallel
+  // role-assignment mechanism. ---
 
   async promoteToMarketing(principal, userId) {
     await this.#assertCanAssignMarketing(principal);

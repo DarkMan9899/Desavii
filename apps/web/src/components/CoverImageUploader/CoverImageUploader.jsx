@@ -13,10 +13,17 @@ import { useTranslation } from 'react-i18next';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { Button } from '@desavii/ui/components/primitives';
 import { Spinner } from '@desavii/ui/components/feedback-overlays';
+import {
+  findPictureIssue,
+  PICTURE_ISSUES,
+  PICTURE_MIME_TYPES,
+} from '../../utils/pictureFile.js';
 import styles from './CoverImageUploader.module.scss';
 
-const ACCEPTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const ISSUE_KEYS = {
+  [PICTURE_ISSUES.TYPE]: 'marketing.editor.coverErrorType',
+  [PICTURE_ISSUES.SIZE]: 'marketing.editor.coverErrorSize',
+};
 
 export default function CoverImageUploader({
   src = undefined,
@@ -33,22 +40,20 @@ export default function CoverImageUploader({
     event.target.value = '';
     if (!file) return;
 
-    if (!ACCEPTED_MIME_TYPES.includes(file.type)) {
-      onValidationError(t('marketing.editor.coverErrorType'));
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      onValidationError(t('marketing.editor.coverErrorSize'));
-      return;
-    }
-    onUpload(file);
+    const issue = findPictureIssue(file);
+    if (issue) onValidationError(t(ISSUE_KEYS[issue]));
+    else onUpload(file);
   }
 
   return (
     <div className={styles.uploader}>
+      {/* The picture is a larger pointer target for the button below, which
+          is the one keyboards and assistive technology use. */}
       <button
         type="button"
         className={styles.trigger}
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={() => inputRef.current?.click()}
         disabled={isUploading}
       >
@@ -68,7 +73,7 @@ export default function CoverImageUploader({
       <input
         ref={inputRef}
         type="file"
-        accept={ACCEPTED_MIME_TYPES.join(',')}
+        accept={PICTURE_MIME_TYPES.join(',')}
         className={styles.input}
         onChange={handleFileChange}
         aria-hidden="true"

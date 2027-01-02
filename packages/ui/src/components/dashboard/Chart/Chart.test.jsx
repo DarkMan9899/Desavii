@@ -13,6 +13,7 @@ import Chart from './Chart.jsx';
 const barSpy = vi.fn();
 const lineSpy = vi.fn();
 const pieSpy = vi.fn();
+const axisSpy = vi.fn();
 
 /* eslint-disable react/prop-types -- lightweight recharts stand-ins local to this mock factory, not a real exported component */
 vi.mock('recharts', () => ({
@@ -33,8 +34,14 @@ vi.mock('recharts', () => ({
     return props.children ?? null;
   },
   Cell: () => null,
-  XAxis: () => null,
-  YAxis: () => null,
+  XAxis: (props) => {
+    axisSpy('x', props);
+    return null;
+  },
+  YAxis: (props) => {
+    axisSpy('y', props);
+    return null;
+  },
   CartesianGrid: () => null,
   Tooltip: () => null,
 }));
@@ -186,5 +193,71 @@ describe('Chart (packages/ui) — reduced motion (Step A6.2, brief §8/§9/§10)
     );
     expect(getByText('Aug 24')).toBeInTheDocument();
     expect(getByText('20')).toBeInTheDocument();
+  });
+});
+
+describe('Chart — names, formats and whole numbers', () => {
+  beforeEach(() => {
+    barSpy.mockClear();
+    axisSpy.mockClear();
+    mockMatchMedia(true);
+  });
+
+  /* eslint-disable react/jsx-props-no-spreading -- each test sets its own few */
+  const renderBars = (props) =>
+    render(<Chart type="bar" data={DATA} xKey="day" yKey="value" {...props} />);
+  /* eslint-enable react/jsx-props-no-spreading */
+  const axis = (name) => axisSpy.mock.calls.find(([key]) => key === name)[1];
+
+  test('without them the axes keep their usual ticks and the table its keys', () => {
+    const { getByRole } = renderBars();
+    expect(axis('y').allowDecimals).toBe(true);
+    expect(axis('x').tickFormatter).toBeUndefined();
+    expect(getByRole('columnheader', { name: 'day' })).toBeInTheDocument();
+    expect(getByRole('columnheader', { name: 'value' })).toBeInTheDocument();
+  });
+
+  test('names the series and its rows, and formats them the same way everywhere', () => {
+    const { getByRole } = renderBars({
+      categoryLabel: 'Date',
+      seriesLabel: 'New users',
+      formatCategory: (day) => `on ${day}`,
+      isWholeNumbers: true,
+      maxBarSize: 24,
+    });
+    expect(barSpy.mock.calls[0][0]).toMatchObject({
+      name: 'New users',
+      maxBarSize: 24,
+    });
+    expect(axis('y').allowDecimals).toBe(false);
+    expect(axis('x').tickFormatter('Aug 24')).toBe('on Aug 24');
+    expect(getByRole('columnheader', { name: 'Date' })).toBeInTheDocument();
+    expect(getByRole('cell', { name: 'on Aug 24' })).toBeInTheDocument();
+  });
+});
+
+describe('Chart — as a table', () => {
+  beforeEach(() => mockMatchMedia(true));
+
+  test('shows the values in the chart’s place, in an area the keyboard can scroll', () => {
+    const { container, getByRole } = render(
+      <Chart
+        type="bar"
+        data={DATA}
+        xKey="day"
+        yKey="value"
+        ariaLabel="Views"
+        isTable
+      />,
+    );
+    expect(container.querySelector('svg')).toBeNull();
+    expect(getByRole('region', { name: 'Views' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+    expect(getByRole('table', { name: 'Views' }).className).not.toMatch(
+      /hidden/i,
+    );
+    expect(getByRole('cell', { name: '20' })).toBeInTheDocument();
   });
 });

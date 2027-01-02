@@ -5,20 +5,20 @@
 
 .intro {
   margin: 0 0 tokens.$space-4;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // 2026 Partner Workspace redesign (Sprint 3).
 .localeNotice {
   margin: 0 0 tokens.$space-3;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 }
 
 .sectionHint {
   margin: tokens.$space-1 0 tokens.$space-3;
   font-size: 0.875rem;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .row {
@@ -48,7 +48,7 @@
   margin: 0;
   font-size: tokens.$font-size-body;
   font-weight: 600;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
 }
 
 .stepCard {
@@ -56,7 +56,7 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding: tokens.$space-4;
-  border: 1px solid tokens.$color-gray-200;
+  border: 1px solid tokens.color(border);
   border-radius: tokens.$radius-md;
 }
 
@@ -73,8 +73,8 @@
   width: tokens.$space-6;
   height: tokens.$space-6;
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-gray-100;
-  color: tokens.$color-gray-900;
+  background-color: tokens.color(surface-muted);
+  color: tokens.color(text);
   font-size: 0.75rem;
   font-weight: 600;
 }

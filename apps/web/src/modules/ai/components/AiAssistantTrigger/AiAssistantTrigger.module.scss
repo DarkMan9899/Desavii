@@ -9,11 +9,11 @@
   border: none;
   border-radius: tokens.$radius-full;
   background: transparent;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
-    background-color: tokens.$color-gray-100;
+    background-color: tokens.color(surface-muted);
   }
 }

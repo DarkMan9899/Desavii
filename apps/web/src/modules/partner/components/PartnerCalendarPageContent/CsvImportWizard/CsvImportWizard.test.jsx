@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
 import ToastProvider from '../../../../../providers/ToastProvider.jsx';
 import CsvImportWizard from './CsvImportWizard.jsx';
 import { useBulkImportExternalReservationsMutation } from '../../../../availability/index.js';
@@ -45,7 +46,12 @@ describe('CsvImportWizard (apps/web/src/modules/partner)', () => {
       data: {
         results: [
           { index: 0, status: 'CREATED', reservationId: 11 },
-          { index: 1, status: 'FAILED', error: 'Capacity conflict' },
+          {
+            index: 1,
+            status: 'FAILED',
+            code: 'AVAILABILITY_CONFLICT',
+            error: 'Capacity conflict',
+          },
         ],
       },
     });
@@ -104,6 +110,11 @@ describe('CsvImportWizard (apps/web/src/modules/partner)', () => {
     expect(
       await screen.findByText('2 տողից 1-ը ստեղծվեց։'),
     ).toBeInTheDocument();
+    // Why a row failed is said in the partner's language.
+    expect(
+      screen.getByText(i18n.t('apiErrors.codes.AVAILABILITY_CONFLICT')),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Capacity conflict')).not.toBeInTheDocument();
   });
 
   // Step L4.1 (brief §21) — `quantity: "0"` previously matched the old

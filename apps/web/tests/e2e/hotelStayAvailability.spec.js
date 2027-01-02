@@ -352,8 +352,14 @@ test.describe('Sprint C-3 — Hotel date-range stay availability', () => {
 
     await page.getByRole('button', { name: 'Confirm booking request' }).click();
     await expect(page).toHaveURL(/\/en\/account\/bookings\/\d+$/);
+    // The booking's own page, not the checkout that may still be on screen
+    // while it loads.
+    await expect(page.getByText(/^Booking BK-/)).toBeVisible();
     await expect(
-      page.locator('dt', { hasText: 'Room type' }).locator('+ dd'),
+      page
+        .getByRole('main')
+        .locator('dt', { hasText: 'Room type' })
+        .locator('+ dd'),
     ).toHaveText('Spacious Room');
   });
 });

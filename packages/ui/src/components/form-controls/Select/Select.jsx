@@ -180,6 +180,7 @@ const Select = forwardRef(function Select(
     ariaLabel = undefined,
     error = undefined,
     size = 'md',
+    isCompact = false,
     disabled = false,
     placeholder = 'Select…',
     required = false,
@@ -475,6 +476,7 @@ const Select = forwardRef(function Select(
           className={[
             styles.trigger,
             styles[`trigger--${size}`],
+            isCompact && styles['trigger--compact'],
             error && styles['trigger--error'],
             disabled && styles['trigger--disabled'],
           ]
@@ -633,6 +635,8 @@ Select.propTypes = {
   ariaLabel: PropTypes.string,
   error: PropTypes.string,
   size: PropTypes.oneOf(SIZES),
+  // Small text on at most two lines, for a bar of a fixed height.
+  isCompact: PropTypes.bool,
   disabled: PropTypes.bool,
   placeholder: PropTypes.string,
   required: PropTypes.bool,

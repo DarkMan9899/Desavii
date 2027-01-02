@@ -1,30 +1,22 @@
 /**
  * PartnerCalendarEditor — COMPONENT_LIBRARY.md Part II §8 "Partner
- * Calendar Editor": an always-open month grid (no popover chrome)
- * reusing `DatePicker`'s calendar-math and grid/keyboard-navigation
- * shape (`PartnerCalendarPageContent.jsx`). `statusByDate` values are a
- * small closed vocabulary (`available`/`blocked`/`booked`) the caller
- * maps backend codes onto — same "variant not business logic" contract
- * `Badge` uses. Price-override editing is deliberately out of scope
- * (no shared popover-editing primitive exists yet); this only toggles
- * a date/date-range `selection` for the caller's own blackout form.
+ * Calendar Editor": an always-open month grid for choosing a date or a
+ * range. What a day means is the caller's: it gives each date a status
+ * from a closed list, the sources that touch it (a dot each) and, where a
+ * cell has the room, a line or two of text such as the free units and the
+ * price of the night. The same words are part of the cell's accessible
+ * name at every size.
  *
- * `viewMonth` is a plain `{year, month}` pair (0-indexed month, like
- * `Date#getMonth()`) rather than a `Date` instance — the caller's own
- * `monthRange()`/`todayViewMonth()` helpers already work in that shape
- * (a `Date`'s time-of-day/timezone components carry no meaning for "which
- * month is showing"), so this matches rather than forcing a conversion.
+ * `viewMonth` is a plain `{year, month}` pair (0-indexed month) and dates
+ * are `YYYY-MM-DD` strings; `today` is the caller's, in the business time
+ * zone. Every status also has a cue that is not a color: a hatch for
+ * blocked, a struck-through number for full, a bar for partial.
  *
- * Calendar Excellence: a weekday header (`weekStartsOn` lets the caller
- * match its own Week view), `today` (a `YYYY-MM-DD` string the caller
- * resolves in the business timezone — this component never guesses one)
- * marking today and dimming past dates, and a legend for every status and
- * every source dot. Each status also carries a non-color cue (a hatch for
- * blocked, a struck-through number for fully booked, a fill bar for
- * partial), so the grid never relies on color alone.
+ * The grid is one tab stop: the arrow keys, Home and End move inside the
+ * month, Enter or Space chooses.
  */
 
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import Skeleton from '../../feedback-overlays/Skeleton/Skeleton.jsx';
 import { createDateFormatter } from '../../../utils/dateFormat.js';
@@ -78,6 +70,102 @@ function chunkIntoWeeks(cells) {
 
 const SOURCE_KEYS = ['booking', 'hold', 'block', 'external'];
 
+function isWithin(selection, iso) {
+  if (!selection?.start) return false;
+  return iso >= selection.start && iso <= (selection.end ?? selection.start);
+}
+
+function DayCell({
+  iso,
+  dayNumber,
+  dateLabel,
+  status = undefined,
+  statusLabels,
+  sources = undefined,
+  sourceLabels = null,
+  details = undefined,
+  isToday,
+  isPast,
+  isSelected,
+  isTabStop,
+  disabled,
+  onFocus,
+  onChoose,
+}) {
+  const presentSources = SOURCE_KEYS.filter((key) => sources?.[key]);
+  const name = [
+    dateLabel,
+    status && (statusLabels[status] ?? status),
+    ...presentSources.map((key) => sourceLabels?.[key]),
+    ...(details ?? []),
+  ].filter(Boolean);
+
+  return (
+    <button
+      type="button"
+      role="gridcell"
+      data-date={iso}
+      tabIndex={isTabStop ? 0 : -1}
+      disabled={disabled}
+      aria-label={name.join(', ')}
+      aria-selected={isSelected || undefined}
+      aria-current={isToday ? 'date' : undefined}
+      className={[
+        styles.day,
+        status && styles[`day--${status}`],
+        isPast && styles['day--past'],
+        isToday && styles['day--today'],
+        isSelected && styles['day--selected'],
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onFocus={onFocus}
+      onClick={onChoose}
+    >
+      <span className={styles.dayCellInner}>
+        <span className={styles.dayNumber}>{dayNumber}</span>
+        {presentSources.length > 0 && (
+          <span className={styles.sourceDots} aria-hidden="true">
+            {presentSources.map((key) => (
+              <span
+                key={key}
+                className={[styles.sourceDot, styles[`sourceDot--${key}`]].join(
+                  ' ',
+                )}
+              />
+            ))}
+          </span>
+        )}
+      </span>
+      {details && (
+        <span className={styles.details} aria-hidden="true">
+          {details.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
+DayCell.propTypes = {
+  iso: PropTypes.string.isRequired,
+  dayNumber: PropTypes.number.isRequired,
+  dateLabel: PropTypes.string.isRequired,
+  status: PropTypes.string,
+  statusLabels: PropTypes.objectOf(PropTypes.string).isRequired,
+  sources: PropTypes.objectOf(PropTypes.bool),
+  sourceLabels: PropTypes.objectOf(PropTypes.string),
+  details: PropTypes.arrayOf(PropTypes.string),
+  isToday: PropTypes.bool.isRequired,
+  isPast: PropTypes.bool.isRequired,
+  isSelected: PropTypes.bool.isRequired,
+  isTabStop: PropTypes.bool.isRequired,
+  disabled: PropTypes.bool.isRequired,
+  onFocus: PropTypes.func.isRequired,
+  onChoose: PropTypes.func.isRequired,
+};
+
 export default function PartnerCalendarEditor({
   viewMonth,
   onViewMonthChange,
@@ -90,12 +178,10 @@ export default function PartnerCalendarEditor({
   nextMonthLabel,
   disabled = false,
   isLoading = false,
-  // Sprint D-2: `{ [isoDate]: { booking, hold, block, external } }` —
-  // which of the four calendar source types touch that date, for a
-  // compact per-day dot row. Entirely optional/additive: omitted, the
-  // grid renders exactly as it always did.
   sourceIndicatorsByDate = null,
   sourceLabels = null,
+  detailsByDate = null,
+  headerAction = null,
   today = null,
   weekStartsOn = 0,
 }) {
@@ -136,9 +222,31 @@ export default function PartnerCalendarEditor({
     [viewMonth],
   );
 
-  function handleDayClick(day) {
-    if (disabled) return;
-    const iso = toISODate(day);
+  const [focusedDate, setFocusedDate] = useState(null);
+  const monthDates = weeks.flat().filter(Boolean).map(toISODate);
+  const tabStop =
+    [focusedDate, selection?.start, today].find((iso) =>
+      monthDates.includes(iso),
+    ) ?? monthDates[0];
+
+  function handleGridKeyDown(event) {
+    const position = monthDates.indexOf(tabStop);
+    const target = {
+      Home: 0,
+      End: monthDates.length - 1,
+      ArrowLeft: position - 1,
+      ArrowRight: position + 1,
+      ArrowUp: position - DAYS_PER_WEEK,
+      ArrowDown: position + DAYS_PER_WEEK,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    event.currentTarget
+      .querySelector(`[data-date="${monthDates[target]}"]`)
+      ?.focus();
+  }
+
+  function handleDayClick(iso) {
     if (!selection?.start || (selection.start && selection.end)) {
       onSelectionChange({ start: iso, end: null });
     } else if (iso < selection.start) {
@@ -176,6 +284,7 @@ export default function PartnerCalendarEditor({
         >
           &rsaquo;
         </button>
+        {headerAction}
       </div>
 
       <ul className={styles.legend}>
@@ -208,7 +317,17 @@ export default function PartnerCalendarEditor({
       {isLoading ? (
         <Skeleton variant="rect" height={240} />
       ) : (
-        <div role="grid" className={styles.grid} aria-labelledby={monthLabelId}>
+        <div
+          role="grid"
+          // The tab stop is a day; -1 only marks the grid as focusable.
+          tabIndex={-1}
+          className={[styles.grid, detailsByDate && styles['grid--detailed']]
+            .filter(Boolean)
+            .join(' ')}
+          aria-labelledby={monthLabelId}
+          aria-multiselectable="true"
+          onKeyDown={handleGridKeyDown}
+        >
           <div role="row" className={styles.weekRow}>
             {weekdayLabels.map((weekday) => (
               <span
@@ -229,67 +348,25 @@ export default function PartnerCalendarEditor({
                   return <EmptyDayCell key={dayIndex} />;
                 }
                 const iso = toISODate(day);
-                const status = statusByDate[iso];
-                const isToday = iso === today;
-                const isPast = Boolean(today) && iso < today;
-                const isSelected =
-                  selection?.start &&
-                  (iso === selection.start ||
-                    (selection.end &&
-                      iso >= selection.start &&
-                      iso <= selection.end));
-                const sources = sourceIndicatorsByDate?.[iso];
-                const presentSourceKeys = sources
-                  ? SOURCE_KEYS.filter((key) => sources[key])
-                  : [];
-                const sourceLabelText = presentSourceKeys
-                  .map((key) => sourceLabels?.[key])
-                  .filter(Boolean)
-                  .join(', ');
-
                 return (
-                  <button
+                  <DayCell
                     key={iso}
-                    type="button"
-                    role="gridcell"
+                    iso={iso}
+                    dayNumber={day.getDate()}
+                    dateLabel={dayFormatter.format(day)}
+                    status={statusByDate[iso]}
+                    statusLabels={statusLabels}
+                    sources={sourceIndicatorsByDate?.[iso]}
+                    sourceLabels={sourceLabels}
+                    details={detailsByDate?.[iso]}
+                    isToday={iso === today}
+                    isPast={Boolean(today) && iso < today}
+                    isSelected={isWithin(selection, iso)}
+                    isTabStop={iso === tabStop}
                     disabled={disabled}
-                    aria-label={[
-                      dayFormatter.format(day),
-                      status ? (statusLabels[status] ?? status) : null,
-                      sourceLabelText || null,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                    aria-selected={isSelected || undefined}
-                    aria-current={isToday ? 'date' : undefined}
-                    className={[
-                      styles.day,
-                      status && styles[`day--${status}`],
-                      isPast && styles['day--past'],
-                      isToday && styles['day--today'],
-                      isSelected && styles['day--selected'],
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={() => handleDayClick(day)}
-                  >
-                    <span className={styles.dayCellInner}>
-                      <span className={styles.dayNumber}>{day.getDate()}</span>
-                      {presentSourceKeys.length > 0 && (
-                        <span className={styles.sourceDots} aria-hidden="true">
-                          {presentSourceKeys.map((key) => (
-                            <span
-                              key={key}
-                              className={[
-                                styles.sourceDot,
-                                styles[`sourceDot--${key}`],
-                              ].join(' ')}
-                            />
-                          ))}
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                    onFocus={() => setFocusedDate(iso)}
+                    onChoose={() => handleDayClick(iso)}
+                  />
                 );
               })}
             </div>
@@ -306,10 +383,10 @@ PartnerCalendarEditor.propTypes = {
     month: PropTypes.number.isRequired,
   }).isRequired,
   onViewMonthChange: PropTypes.func.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types -- values are a closed available/blocked/booked vocabulary the caller maps codes onto, not a fixed shape worth naming
-  statusByDate: PropTypes.object.isRequired,
-  // eslint-disable-next-line react/forbid-prop-types -- keys are caller-chosen status codes, not a fixed shape
-  statusLabels: PropTypes.object.isRequired,
+  // Date -> `available`, `partial`, `full`, `blocked` or `booked`.
+  statusByDate: PropTypes.objectOf(PropTypes.string).isRequired,
+  // The names of the statuses in use, in the order of the legend.
+  statusLabels: PropTypes.objectOf(PropTypes.string).isRequired,
   selection: PropTypes.shape({
     start: PropTypes.string,
     end: PropTypes.string,
@@ -320,10 +397,15 @@ PartnerCalendarEditor.propTypes = {
   nextMonthLabel: PropTypes.string.isRequired,
   disabled: PropTypes.bool,
   isLoading: PropTypes.bool,
-  // eslint-disable-next-line react/forbid-prop-types -- date-keyed map of caller-chosen source-presence flags, not a fixed shape
-  sourceIndicatorsByDate: PropTypes.object,
-  // eslint-disable-next-line react/forbid-prop-types -- keys are the caller's own source keys (booking/hold/block/external)
-  sourceLabels: PropTypes.object,
+  // Date -> which of `booking`, `hold`, `block`, `external` touch it.
+  sourceIndicatorsByDate: PropTypes.objectOf(
+    PropTypes.objectOf(PropTypes.bool),
+  ),
+  sourceLabels: PropTypes.objectOf(PropTypes.string),
+  // Date -> short lines shown under its number where there is room.
+  detailsByDate: PropTypes.objectOf(PropTypes.arrayOf(PropTypes.string)),
+  // Beside the month: a way back to today, for example.
+  headerAction: PropTypes.node,
   // `YYYY-MM-DD`, resolved by the caller in the business timezone.
   today: PropTypes.string,
   // 0 = Sunday, 1 = Monday.

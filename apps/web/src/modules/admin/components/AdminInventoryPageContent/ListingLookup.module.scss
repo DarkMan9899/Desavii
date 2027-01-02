@@ -1,0 +1,14 @@
+@use 'tokens' as tokens;
+
+$number-field-width: 14rem;
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: tokens.$space-3;
+}
+
+.field {
+  flex: 0 1 $number-field-width;
+}

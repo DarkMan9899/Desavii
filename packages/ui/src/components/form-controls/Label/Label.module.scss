@@ -1,6 +1,6 @@
 // Label — shared form-field label. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../functions' as fn;
 
@@ -9,7 +9,7 @@
   align-items: center;
   gap: spacing.$space-1;
   font-weight: 600;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   cursor: pointer;
 }
 
@@ -29,10 +29,10 @@
 }
 
 .label--disabled {
-  color: colors.$color-gray-400;
+  color: theme.color(text-subtle);
   cursor: not-allowed;
 }
 
 .required {
-  color: colors.$color-danger;
+  color: theme.color(danger);
 }

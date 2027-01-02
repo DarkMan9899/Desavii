@@ -8,9 +8,21 @@ Rules, Error Strategy, and Validation Strategy.
 **Endpoint contract:** see `API_SPECIFICATION.md` for this module's exact
 request/response shapes.
 
-**Sprint 1 status:** folder scaffold only. No controllers, services,
-repositories, or business logic exist yet — this module is implemented in
-a future sprint per the project roadmap.
+**Status:** implemented — reviews of completed bookings, their moderation and
+reports, and the company's replies.
+
+**Phase 2.2 — a company's reviews:** `GET /reviews/company` lists what
+travelers see, for those who may answer (`RESPOND_TO_REVIEWS`), with the
+company's rating and how many reviews still wait for a reply. See
+`API_SPECIFICATION.md` §54.
+
+**Phase 2.6 — own reviews:** `GET /reviews/mine` lists what the signed-in person
+wrote, with its moderation status and the booking it is about.
+
+**Phase 2.4 — decisions:** an approval or a rejection closes the review's open
+reports, also when it only confirms the status the review has. The row is
+locked, and a decision made on an older version than the current one is
+refused (`core/domain/decisionGuard.js`). `API_SPECIFICATION.md` §68.
 
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 

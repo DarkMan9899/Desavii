@@ -98,15 +98,24 @@ export class ConversationService {
 
   /**
    * Enriches conversation rows with the OTHER participants' display
-   * profile (name/avatar) — a chat UI is unusable without knowing who
-   * you're talking to. Read-only, display-only: never used for the
-   * access-control decisions above, which stay on `isParticipant`/
-   * `listParticipantUserIds` alone.
+   * profile (name/avatar) and with the company and booking they are about —
+   * a chat UI is unusable without knowing who you're talking to, and someone
+   * who works in several companies has to know for which one they answer.
+   * Read-only, display-only: never used for the access-control decisions
+   * above, which stay on `isParticipant`/`listParticipantUserIds` alone.
    */
-  async #attachParticipants(conversations, excludingUserId) {
+  async #attachDetails(conversations, excludingUserId) {
     if (conversations.length === 0) return conversations;
-    const profiles = await this.#conversationRepository.listParticipantProfiles(
-      conversations.map((conversation) => conversation.id),
+    const ids = conversations.map((conversation) => conversation.id);
+    const [profiles, contexts] = await Promise.all([
+      this.#conversationRepository.listParticipantProfiles(ids),
+      this.#conversationRepository.listContextDetails(ids),
+    ]);
+    const contextById = new Map(
+      contexts.map(({ conversationId, ...context }) => [
+        conversationId,
+        context,
+      ]),
     );
     const byConversationId = new Map();
     const otherProfiles = profiles.filter(
@@ -124,6 +133,7 @@ export class ConversationService {
     }
     return conversations.map((conversation) => ({
       ...conversation,
+      ...contextById.get(conversation.id),
       participants: byConversationId.get(conversation.id) ?? [],
     }));
   }
@@ -162,7 +172,7 @@ export class ConversationService {
         existing &&
         (await this.#isCurrentParticipant(principal, existing.id))
       ) {
-        const [withParticipants] = await this.#attachParticipants(
+        const [withParticipants] = await this.#attachDetails(
           [existing],
           principal.userId,
         );
@@ -212,7 +222,7 @@ export class ConversationService {
       }),
     );
 
-    const [withParticipants] = await this.#attachParticipants(
+    const [withParticipants] = await this.#attachDetails(
       [conversation],
       principal.userId,
     );
@@ -229,10 +239,7 @@ export class ConversationService {
           await this.#accessPolicy.listLostConversationIds(principal),
       },
     );
-    const withParticipants = await this.#attachParticipants(
-      rows,
-      principal.userId,
-    );
+    const withParticipants = await this.#attachDetails(rows, principal.userId);
     return { rows: withParticipants, meta };
   }
 
@@ -252,7 +259,7 @@ export class ConversationService {
         )
       : await this.#conversationRepository.findById(conversationId);
     if (!conversation) throw new NotFoundError('Conversation not found.');
-    const [withParticipants] = await this.#attachParticipants(
+    const [withParticipants] = await this.#attachDetails(
       [conversation],
       principal.userId,
     );
@@ -310,7 +317,7 @@ export class ConversationService {
       conversationId,
       principal.userId,
     );
-    const [withParticipants] = await this.#attachParticipants(
+    const [withParticipants] = await this.#attachDetails(
       [conversation],
       principal.userId,
     );

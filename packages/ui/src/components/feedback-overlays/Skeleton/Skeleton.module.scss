@@ -1,7 +1,7 @@
 // Skeleton — COMPONENT_LIBRARY.md Part II §4. Tokens only (dimensions
 // excepted — see Skeleton.jsx's file header).
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/motion' as motion;
@@ -16,9 +16,9 @@
   display: block;
   background: linear-gradient(
     90deg,
-    colors.$color-gray-100 25%,
-    colors.$color-gray-200 50%,
-    colors.$color-gray-100 75%
+    theme.color(surface-muted) 25%,
+    theme.color(surface-strong) 50%,
+    theme.color(surface-muted) 75%
   );
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.5s ease-in-out infinite;

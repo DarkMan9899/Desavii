@@ -213,6 +213,45 @@ describe('External reservations — single create + bulk import (CSV wizard)', (
     expect(statuses).toContain('FAILED');
   });
 
+  test('a bulk-import row that fails leaves nothing behind: no reservation and no night taken', async () => {
+    const listingId = await createListing(`Bulk Import Clean ${Date.now()}`);
+    const unitId = await registerUnit(listingId, 2);
+    const send = (rows) =>
+      request(app)
+        .post('/api/v1/availability/external-reservations/bulk-import')
+        .set('Authorization', `Bearer ${vendor.accessToken}`)
+        .send({ unitId, sourceCode: 'OTHER', rows });
+
+    // 11 May is full, so the second row fails on its second day, after its
+    // first day has already been written.
+    const res = await send([
+      { dateFrom: '2027-05-11', dateTo: '2027-05-11', quantity: 2 },
+      { dateFrom: '2027-05-10', dateTo: '2027-05-12', quantity: 1 },
+    ]);
+    expect(res.body.data.results).toEqual([
+      expect.objectContaining({ index: 0, status: 'CREATED' }),
+      expect.objectContaining({
+        index: 1,
+        status: 'FAILED',
+        code: 'AVAILABILITY_CONFLICT',
+      }),
+    ]);
+
+    const list = await request(app)
+      .get(`/api/v1/availability/external-reservations?listingId=${listingId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
+    expect(list.status).toBe(200);
+    expect(list.body.data).toHaveLength(1);
+
+    const [ledger] = await pool.query(
+      `SELECT COUNT(DISTINCT date) AS days FROM inventory_ledger
+        WHERE bookable_unit_id = ?
+          AND source_type = 'EXTERNAL_RESERVATION'`,
+      [unitId],
+    );
+    expect(Number(ledger[0].days)).toBe(1);
+  });
+
   test("bulk-import is rejected for a customer on another partner's unpublished listing", async () => {
     const listingId = await createListing(`Bulk Import RBAC ${Date.now()}`);
     const unitId = await registerUnit(listingId, 5);

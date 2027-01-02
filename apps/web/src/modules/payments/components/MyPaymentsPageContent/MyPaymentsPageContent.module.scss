@@ -1,0 +1,26 @@
+// MyPaymentsPageContent — tokens only.
+
+@use 'tokens' as tokens;
+
+.payments {
+  display: grid;
+  gap: tokens.$space-3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: tokens.$space-2 tokens.$space-6;
+}
+
+.reference {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+  overflow-wrap: anywhere;
+}

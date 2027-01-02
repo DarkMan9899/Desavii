@@ -88,7 +88,9 @@ export function buildSitemapXml(manifest, origin, defaultLocale) {
 const DISALLOWED_PATH_SEGMENTS = [
   'account',
   'partner',
+  'employee',
   'manager',
+  'moderator',
   'marketing',
   'admin',
 ];

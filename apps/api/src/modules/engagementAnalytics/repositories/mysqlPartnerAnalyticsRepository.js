@@ -35,6 +35,7 @@
 
 import { getMysqlPool } from '../../../infrastructure/database/mysqlPool.js';
 import { toDateString } from '../../../infrastructure/database/dateFormat.js';
+import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
 import {
   decodeCursor,
   buildPageMeta,
@@ -55,10 +56,8 @@ const RANGE_START_UTC_EXPR =
   "TIMESTAMP(DATE_SUB(?, INTERVAL 1 DAY), '20:00:00')";
 const RANGE_END_UTC_EXPR = "TIMESTAMP(?, '20:00:00')";
 
-const LISTING_TITLE_JOIN = `
-       LEFT JOIN listing_translations lt ON lt.listing_id = l.id AND lt.language_id = (SELECT id FROM languages WHERE is_default = 1 LIMIT 1)
-       LEFT JOIN listing_translations lt2 ON lt2.listing_id = l.id`;
-const LISTING_TITLE_SELECT = "COALESCE(lt.title, lt2.title, '') AS title";
+/** A listing's title in the reader's language. One parameter: that language. */
+const LISTING_TITLE = `COALESCE(${listingTitleIn('l.id')}, '')`;
 
 const LISTINGS_SORT_COLUMNS = Object.freeze({
   views: 'views_count',
@@ -326,11 +325,17 @@ export class MySqlPartnerAnalyticsRepository {
    * `null` so neither can be distinguished by a caller (no enumeration
    * oracle, matching this module's existing convention elsewhere).
    */
-  async getListingRangeDetail({ partnerId, listingId, fromDay, toDay }) {
+  async getListingRangeDetail({
+    partnerId,
+    listingId,
+    fromDay,
+    toDay,
+    locale = null,
+  }) {
     const [[row]] = await this.#pool.query(
       `SELECT
          l.id AS listing_id, l.slug, ltype.code AS listing_type_code,
-         ${LISTING_TITLE_SELECT},
+         ${LISTING_TITLE} AS title,
          COALESCE(SUM(lad.impressions_count), 0) AS impressions_count,
          COALESCE(SUM(lad.views_count), 0) AS views_count,
          COALESCE(SUM(lad.favorite_adds_count), 0) AS favorite_adds_count,
@@ -346,10 +351,9 @@ export class MySqlPartnerAnalyticsRepository {
        JOIN listing_types ltype ON ltype.id = l.listing_type_id
        LEFT JOIN listing_analytics_daily lad
          ON lad.listing_id = l.id AND lad.day >= ? AND lad.day <= ?
-       ${LISTING_TITLE_JOIN}
        WHERE l.id = ? AND l.partner_id = ?
-       GROUP BY l.id, l.slug, ltype.code, lt.title, lt2.title`,
-      [fromDay, toDay, listingId, partnerId],
+       GROUP BY l.id, l.slug, ltype.code`,
+      [locale, fromDay, toDay, listingId, partnerId],
     );
     if (!row) return null;
     return {
@@ -420,7 +424,15 @@ export class MySqlPartnerAnalyticsRepository {
    * §39 explicitly permits keeping this minimal rather than building a
    * computed-expression sort/keyset).
    */
-  async listListingsRange({ partnerId, fromDay, toDay, sort, cursor, limit }) {
+  async listListingsRange({
+    partnerId,
+    fromDay,
+    toDay,
+    sort,
+    cursor,
+    limit,
+    locale = null,
+  }) {
     const sortColumn =
       LISTINGS_SORT_COLUMNS[sort] ?? LISTINGS_SORT_COLUMNS.views;
     const sortField = LISTINGS_SORT_FIELDS[sort] ?? LISTINGS_SORT_FIELDS.views;
@@ -442,7 +454,7 @@ export class MySqlPartnerAnalyticsRepository {
     const [rows] = await this.#pool.query(
       `SELECT
          l.id AS listing_id, l.slug, ltype.code AS listing_type_code,
-         ${LISTING_TITLE_SELECT},
+         ${LISTING_TITLE} AS title,
          COALESCE(SUM(lad.impressions_count), 0) AS impressions_count,
          COALESCE(SUM(lad.views_count), 0) AS views_count,
          COALESCE(SUM(lad.favorite_adds_count), 0) AS favorite_adds_count,
@@ -458,13 +470,13 @@ export class MySqlPartnerAnalyticsRepository {
        JOIN listing_types ltype ON ltype.id = l.listing_type_id
        LEFT JOIN listing_analytics_daily lad
          ON lad.listing_id = l.id AND lad.day >= ? AND lad.day <= ?
-       ${LISTING_TITLE_JOIN}
        WHERE l.partner_id = ? AND l.deleted_at IS NULL
-       GROUP BY l.id, l.slug, ltype.code, lt.title, lt2.title
+       GROUP BY l.id, l.slug, ltype.code
        ${havingClause}
        ORDER BY ${sortColumn} DESC, l.id DESC
        LIMIT ?`,
       [
+        locale,
         fromDay,
         toDay,
         partnerId,
@@ -499,7 +511,14 @@ export class MySqlPartnerAnalyticsRepository {
    * guarantees the listing row always physically exists, so a plain JOIN
    * (not LEFT JOIN) is safe here, unlike `title`'s own CASE.
    */
-  async listPromotionsRange({ partnerId, fromDay, toDay, cursor, limit }) {
+  async listPromotionsRange({
+    partnerId,
+    fromDay,
+    toDay,
+    cursor,
+    limit,
+    locale = null,
+  }) {
     const decoded = decodeCursor(cursor);
     const hasCursor =
       decoded &&
@@ -514,22 +533,22 @@ export class MySqlPartnerAnalyticsRepository {
          ad.id AS promotion_id, ad.listing_id,
          apt.code AS placement_code, ads.code AS status_code,
          ad.start_date, ad.end_date,
-         CASE WHEN l.deleted_at IS NOT NULL THEN NULL ELSE COALESCE(lt.title, lt2.title, '') END AS title,
+         CASE WHEN l.deleted_at IS NOT NULL THEN NULL ELSE ${LISTING_TITLE} END AS title,
          COALESCE(SUM(pad.impressions_count), 0) AS impressions_count,
          COALESCE(SUM(pad.clicks_count), 0) AS clicks_count
        FROM advertisements ad
        JOIN ad_placement_types apt ON apt.id = ad.ad_placement_type_id
        JOIN advertisement_statuses ads ON ads.id = ad.status_id
        JOIN listings l ON l.id = ad.listing_id
-       ${LISTING_TITLE_JOIN}
        LEFT JOIN promotion_analytics_daily pad
          ON pad.promotion_id = ad.id AND pad.day >= ? AND pad.day <= ?
        WHERE ad.partner_id = ? AND ad.deleted_at IS NULL
-       GROUP BY ad.id, ad.listing_id, apt.code, ads.code, ad.start_date, ad.end_date, l.deleted_at, lt.title, lt2.title
+       GROUP BY ad.id, ad.listing_id, apt.code, ads.code, ad.start_date, ad.end_date, l.deleted_at
        ${havingClause}
        ORDER BY impressions_count DESC, ad.id DESC
        LIMIT ?`,
       [
+        locale,
         fromDay,
         toDay,
         partnerId,

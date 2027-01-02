@@ -10,7 +10,6 @@ export { default as BlogPostPageContent } from './components/BlogPostPageContent
 export { default as BlogPostsPageContent } from './components/BlogPostsPageContent/BlogPostsPageContent.jsx';
 export { default as BlogPostEditorContent } from './components/BlogPostEditorContent/BlogPostEditorContent.jsx';
 export { default as MarketingDashboardPageContent } from './components/MarketingDashboardPageContent/MarketingDashboardPageContent.jsx';
-export { default as AdminBlogPageContent } from './components/AdminBlogPageContent/AdminBlogPageContent.jsx';
 export { default as BlogPostPreviewContent } from './components/BlogPostPreviewContent/BlogPostPreviewContent.jsx';
 
 export { default as usePublicPostsQuery } from './queries/usePublicPostsQuery.js';
@@ -20,6 +19,7 @@ export {
   usePublicTagsQuery,
 } from './queries/usePublicTaxonomyQuery.js';
 export { default as useAdminPostsQuery } from './queries/useAdminPostsQuery.js';
+export { default as useAdminPostPagesQuery } from './queries/useAdminPostPagesQuery.js';
 export { default as useAdminPostDetailQuery } from './queries/useAdminPostDetailQuery.js';
 
 export { default as useCreateDraftMutation } from './mutations/useCreateDraftMutation.js';

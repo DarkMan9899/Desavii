@@ -24,8 +24,9 @@ import net from 'node:net';
 import { InventoryConnector } from './InventoryConnector.js';
 import { parseIcalEvents } from './icalParser.js';
 import { ExternalServiceError } from '../../../errors/AppError.js';
+import { DEFAULT_MAPPING_KEY } from '../constants/connectionMapping.js';
+import { createFeedError } from './feedErrors.js';
 
-const DEFAULT_MAPPING_KEY = 'default';
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PROTOCOLS = new Set(['https:']);
@@ -36,16 +37,10 @@ function parseSafeFeedUrl(feedUrl) {
   try {
     parsed = new URL(feedUrl);
   } catch {
-    throw new ExternalServiceError(
-      'The iCal feed URL is not a valid URL.',
-      'INVALID_FEED_URL',
-    );
+    throw createFeedError('INVALID_FEED_URL');
   }
   if (!ALLOWED_PROTOCOLS.has(parsed.protocol) || !parsed.hostname) {
-    throw new ExternalServiceError(
-      'The iCal feed URL must be an https URL.',
-      'INVALID_FEED_URL',
-    );
+    throw createFeedError('INVALID_FEED_URL');
   }
   return parsed;
 }
@@ -92,10 +87,7 @@ function isDisallowedAddress(address) {
 async function readBodyWithLimit(response) {
   const contentLength = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
-    throw new ExternalServiceError(
-      'The iCal feed response is too large.',
-      'FEED_RESPONSE_TOO_LARGE',
-    );
+    throw createFeedError('FEED_RESPONSE_TOO_LARGE');
   }
   const reader = response.body?.getReader?.();
   if (!reader) return response.text();
@@ -111,10 +103,7 @@ async function readBodyWithLimit(response) {
     if (bytesRead > MAX_RESPONSE_BYTES) {
       // eslint-disable-next-line no-await-in-loop -- cleanup for the sequential read above, on the same abort path.
       await reader.cancel();
-      throw new ExternalServiceError(
-        'The iCal feed response is too large.',
-        'FEED_RESPONSE_TOO_LARGE',
-      );
+      throw createFeedError('FEED_RESPONSE_TOO_LARGE');
     }
     text += decoder.decode(value, { stream: true });
   }
@@ -136,16 +125,10 @@ async function fetchIcsText(feedUrl, fetchImpl, dnsLookupImpl) {
       : await dnsLookupImpl(parsed.hostname, { all: true })
           .then((records) => records.map((r) => r.address))
           .catch(() => {
-            throw new ExternalServiceError(
-              'The iCal feed URL could not be resolved.',
-              'FEED_URL_UNRESOLVABLE',
-            );
+            throw createFeedError('FEED_URL_UNRESOLVABLE');
           });
   if (addresses.length === 0 || addresses.some(isDisallowedAddress)) {
-    throw new ExternalServiceError(
-      'The iCal feed URL resolves to a disallowed network address.',
-      'FEED_URL_BLOCKED',
-    );
+    throw createFeedError('FEED_URL_BLOCKED');
   }
 
   const controller = new AbortController();
@@ -160,20 +143,15 @@ async function fetchIcsText(feedUrl, fetchImpl, dnsLookupImpl) {
       redirect: 'manual',
     });
     if (response.status >= 300 && response.status < 400) {
-      throw new ExternalServiceError(
-        'The iCal feed redirected to another URL, which is not allowed.',
-        'FEED_URL_BLOCKED',
-      );
+      throw createFeedError('FEED_REDIRECTED');
     }
     if (!response.ok) {
-      throw new ExternalServiceError(
-        `iCal feed returned HTTP ${response.status}.`,
-      );
+      throw createFeedError('FEED_HTTP_ERROR', ` ${response.status}.`);
     }
     return await readBodyWithLimit(response);
   } catch (err) {
     if (err instanceof ExternalServiceError) throw err;
-    throw new ExternalServiceError('Failed to fetch the iCal feed.');
+    throw createFeedError('FEED_UNREACHABLE');
   } finally {
     clearTimeout(timeout);
   }
@@ -200,22 +178,33 @@ export class IcalConnector extends InventoryConnector {
     return ['IMPORT_AVAILABILITY', 'POLLING', 'ICAL', 'BULK_IMPORT'];
   }
 
+  /**
+   * The events of the connection's calendar. A page that is not a calendar
+   * (a sign-in screen, an error page) is refused: read as "no events", it
+   * would put every date imported so far back on sale.
+   */
+  async #readEvents(connectionRecord) {
+    const icsText = await this.#readIcsText(connectionRecord);
+    if (!icsText.includes('BEGIN:VCALENDAR')) {
+      throw createFeedError('FEED_NOT_A_CALENDAR');
+    }
+    return parseIcalEvents(icsText);
+  }
+
   async #readIcsText(connectionRecord) {
     const { feedUrl, fixtureIcs } = connectionRecord.config ?? {};
     if (fixtureIcs) return fixtureIcs;
     if (!feedUrl) {
-      throw new ExternalServiceError(
-        'This iCal connection has no feedUrl configured.',
-      );
+      throw createFeedError('FEED_URL_MISSING');
     }
     return fetchIcsText(feedUrl, this.#fetchImpl, this.#dnsLookupImpl);
   }
 
   async testConnection(connectionRecord) {
-    const icsText = await this.#readIcsText(connectionRecord);
-    const events = parseIcalEvents(icsText);
+    const events = await this.#readEvents(connectionRecord);
     return {
       ok: true,
+      eventsCount: events.length,
       message: `Feed reachable — ${events.length} event(s) found.`,
     };
   }
@@ -235,8 +224,7 @@ export class IcalConnector extends InventoryConnector {
     cancelReservation,
     previouslyImportedUids,
   }) {
-    const icsText = await this.#readIcsText(connectionRecord);
-    const events = parseIcalEvents(icsText);
+    const events = await this.#readEvents(connectionRecord);
     const unitId = resolveUnitId(DEFAULT_MAPPING_KEY);
 
     const conflicts = [];

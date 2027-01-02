@@ -62,6 +62,7 @@ export default function MessageSearchResults({ query, onSelectConversation }) {
       {!isPending && results.length === 0 && (
         <EmptyState
           title={t('messaging.search.emptyTitle')}
+          headingLevel={2}
           description={t('messaging.search.emptyDescription')}
         />
       )}

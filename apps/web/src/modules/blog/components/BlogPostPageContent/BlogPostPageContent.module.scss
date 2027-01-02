@@ -47,7 +47,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: tokens.$color-gold;
+  color: tokens.color(premium);
 }
 
 .title {
@@ -55,7 +55,7 @@
   font-family: tokens.$font-display;
   font-size: tokens.$font-size-h1;
   line-height: tokens.$line-height-h1;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
   text-wrap: balance;
 
   @include respond.respond(tablet) {
@@ -70,13 +70,13 @@
   align-items: center;
   gap: tokens.$space-2;
   margin: 0;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
   font-size: tokens.$font-size-small;
 
   span:not(:last-child)::after {
     content: '·';
     margin-inline-start: tokens.$space-2;
-    color: tokens.$color-gray-400;
+    color: tokens.color(text-subtle);
   }
 }
 
@@ -93,7 +93,7 @@
   flex-direction: column;
   gap: tokens.$space-2;
   padding-block-start: tokens.$space-4;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .tagsLabel {
@@ -102,13 +102,13 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 .related {
   margin-block-start: tokens.$space-4;
   padding-block-start: tokens.$space-6;
-  border-top: 1px solid tokens.$color-gray-200;
+  border-top: 1px solid tokens.color(border);
 }
 
 .relatedHeading {
@@ -116,7 +116,7 @@
   font-family: tokens.$font-display;
   font-size: tokens.$font-size-h4;
   line-height: tokens.$line-height-h4;
-  color: tokens.$color-navy;
+  color: tokens.color(heading);
 }
 
 .relatedGrid {
@@ -134,7 +134,7 @@
   flex-direction: column;
   gap: tokens.$space-2;
   text-decoration: none;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   font-size: tokens.$font-size-small;
   font-weight: 600;
 
@@ -158,6 +158,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: tokens.$color-gray-100;
-  color: tokens.$color-gray-400;
+  background-color: tokens.color(surface-muted);
+  color: tokens.color(text-subtle);
 }

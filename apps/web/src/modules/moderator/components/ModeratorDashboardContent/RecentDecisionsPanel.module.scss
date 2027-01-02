@@ -1,0 +1,9 @@
+@use 'tokens' as tokens;
+
+.entry {
+  display: grid;
+  justify-items: start;
+  gap: tokens.$space-1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -12,6 +12,9 @@
  * variable rather than through a wrapper component — a wrapper would
  * receive those injected props instead of forwarding them to the real
  * `<BarChart>`/`<PieChart>`/`<LineChart>`, breaking auto-sizing.
+ *
+ * `isTable` shows that table in the chart's place, for whoever cannot point
+ * at the chart to read a value; the page offers the switch.
  */
 
 import PropTypes from 'prop-types';
@@ -35,14 +38,19 @@ import usePrefersReducedMotion from '../../../hooks/usePrefersReducedMotion.js';
 import styles from './Chart.module.scss';
 
 const TYPES = ['line', 'bar', 'donut'];
-// recharts takes raw color strings as SVG fill/stroke props, not CSS
-// classes — no SCSS token is reachable from JS, so these mirror
-// `_colors.scss`'s `$color-royal-blue`/`$color-gold` exactly (primary
-// series, then gold only for a secondary comparison series, per
-// COMPONENT_LIBRARY.md's "never a rainbow palette" rule). Keep in sync
-// with `_colors.scss` if those tokens ever change.
-const SERIES_COLORS = ['#1d5fd6', '#c9a24b'];
-const GRID_COLOR = '#e4e8ec'; // $color-gray-200
+// recharts takes color strings as SVG props, not CSS classes; the values
+// behind these properties come from the theme (`Chart.module.scss`).
+// Primary series, then gold only for a secondary comparison series, per
+// COMPONENT_LIBRARY.md's "never a rainbow palette" rule.
+const SERIES_COLORS = ['var(--chart-series)', 'var(--chart-series-second)'];
+const GRID_COLOR = 'var(--chart-grid)';
+const AXIS_COLOR = 'var(--chart-axis)';
+const TICK = { fontSize: 12, fill: AXIS_COLOR };
+const TOOLTIP_STYLE = {
+  background: 'var(--chart-tooltip)',
+  borderColor: 'var(--chart-tooltip-border)',
+};
+const CURSOR = { stroke: 'var(--chart-cursor)', fill: 'var(--chart-cursor)' };
 
 function buildChartElement({
   type,
@@ -51,21 +59,54 @@ function buildChartElement({
   yKey,
   xAxisLabel,
   yAxisLabel,
+  seriesLabel,
+  formatCategory,
+  isWholeNumbers,
+  maxBarSize,
   isAnimationActive,
 }) {
+  // recharts' own focusable layer is off: the table beside the chart is what
+  // a screen reader and the keyboard use.
+  const xAxis = (
+    <XAxis
+      dataKey={xKey}
+      tick={TICK}
+      stroke={AXIS_COLOR}
+      label={xAxisLabel}
+      tickFormatter={formatCategory}
+    />
+  );
+  const yAxis = (
+    <YAxis
+      tick={TICK}
+      stroke={AXIS_COLOR}
+      label={yAxisLabel}
+      allowDecimals={!isWholeNumbers}
+    />
+  );
+  const tooltip = (
+    <RechartsTooltip
+      contentStyle={TOOLTIP_STYLE}
+      cursor={CURSOR}
+      labelFormatter={formatCategory}
+    />
+  );
+
   if (type === 'bar') {
     return (
-      <BarChart data={data}>
+      <BarChart data={data} accessibilityLayer={false}>
         <CartesianGrid
           strokeDasharray="3 3"
           stroke={GRID_COLOR}
           vertical={false}
         />
-        <XAxis dataKey={xKey} tick={{ fontSize: 12 }} label={xAxisLabel} />
-        <YAxis tick={{ fontSize: 12 }} label={yAxisLabel} />
-        <RechartsTooltip />
+        {xAxis}
+        {yAxis}
+        {tooltip}
         <Bar
           dataKey={yKey}
+          name={seriesLabel}
+          maxBarSize={maxBarSize}
           fill={SERIES_COLORS[0]}
           radius={[4, 4, 0, 0]}
           isAnimationActive={isAnimationActive}
@@ -76,7 +117,7 @@ function buildChartElement({
 
   if (type === 'donut') {
     return (
-      <PieChart>
+      <PieChart accessibilityLayer={false}>
         <Pie
           data={data}
           dataKey={yKey}
@@ -92,24 +133,25 @@ function buildChartElement({
             />
           ))}
         </Pie>
-        <RechartsTooltip />
+        {tooltip}
       </PieChart>
     );
   }
 
   return (
-    <LineChart data={data}>
+    <LineChart data={data} accessibilityLayer={false}>
       <CartesianGrid
         strokeDasharray="3 3"
         stroke={GRID_COLOR}
         vertical={false}
       />
-      <XAxis dataKey={xKey} tick={{ fontSize: 12 }} label={xAxisLabel} />
-      <YAxis tick={{ fontSize: 12 }} label={yAxisLabel} />
-      <RechartsTooltip />
+      {xAxis}
+      {yAxis}
+      {tooltip}
       <Line
         type="monotone"
         dataKey={yKey}
+        name={seriesLabel}
         stroke={SERIES_COLORS[0]}
         strokeWidth={2}
         dot={false}
@@ -129,6 +171,12 @@ export default function Chart({
   emptyMessage = 'Not enough data yet',
   xAxisLabel = undefined,
   yAxisLabel = undefined,
+  categoryLabel = undefined,
+  seriesLabel = undefined,
+  formatCategory = undefined,
+  isWholeNumbers = false,
+  maxBarSize = undefined,
+  isTable = false,
   ariaLabel = undefined,
 }) {
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -141,6 +189,44 @@ export default function Chart({
     return <EmptyState title={emptyMessage} />;
   }
 
+  const table = (
+    <table
+      className={isTable ? styles.table : undefined}
+      aria-label={ariaLabel}
+    >
+      <thead>
+        <tr>
+          <th scope="col">{categoryLabel ?? xAxisLabel ?? xKey}</th>
+          <th scope="col">{seriesLabel ?? yAxisLabel ?? yKey}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.map((row) => (
+          <tr key={row[xKey]}>
+            <td>{formatCategory ? formatCategory(row[xKey]) : row[xKey]}</td>
+            <td>{row[yKey]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
+  if (isTable) {
+    return (
+      <div
+        className={[styles.chart, styles.tableArea].join(' ')}
+        style={{ height }}
+        role="region"
+        aria-label={ariaLabel}
+        // Scrolls, so the keyboard has to reach it.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+      >
+        {table}
+      </div>
+    );
+  }
+
   const chartElement = buildChartElement({
     type,
     data,
@@ -148,6 +234,10 @@ export default function Chart({
     yKey,
     xAxisLabel,
     yAxisLabel,
+    seriesLabel,
+    formatCategory,
+    isWholeNumbers,
+    maxBarSize,
     isAnimationActive: !prefersReducedMotion,
   });
 
@@ -159,22 +249,7 @@ export default function Chart({
         </ResponsiveContainer>
       </div>
 
-      <table className={styles.visuallyHiddenTable} aria-label={ariaLabel}>
-        <thead>
-          <tr>
-            <th scope="col">{xAxisLabel ?? xKey}</th>
-            <th scope="col">{yAxisLabel ?? yKey}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((row) => (
-            <tr key={row[xKey]}>
-              <td>{row[xKey]}</td>
-              <td>{row[yKey]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className={styles.visuallyHiddenTable}>{table}</div>
     </div>
   );
 }
@@ -190,5 +265,17 @@ Chart.propTypes = {
   emptyMessage: PropTypes.string,
   xAxisLabel: PropTypes.string,
   yAxisLabel: PropTypes.string,
+  // What the rows and the values are called in the tooltip and the table,
+  // for a chart whose title already says it and whose axes stay bare.
+  categoryLabel: PropTypes.string,
+  seriesLabel: PropTypes.string,
+  // Turns an `xKey` value into what is shown for it.
+  formatCategory: PropTypes.func,
+  // Counts have no halves: keeps fractions off the value axis.
+  isWholeNumbers: PropTypes.bool,
+  // The widest a bar may get when there are only a few, in pixels.
+  maxBarSize: PropTypes.number,
+  // Shows the values as a table in the chart's place.
+  isTable: PropTypes.bool,
   ariaLabel: PropTypes.string,
 };

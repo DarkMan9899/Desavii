@@ -1,116 +1,25 @@
 // DashboardOverviewContent — tokens only.
 
 @use 'tokens' as tokens;
-@use 'mixins/respond' as respond;
 
-.sectionHeading {
-  margin: 0;
-  font-family: tokens.$font-heading;
-  font-size: tokens.$font-size-h4;
-  line-height: tokens.$line-height-h4;
-  color: tokens.$color-gray-900;
-}
+$column-min-width: 22rem;
 
-.quickLinks {
-  // Inline already wraps; this file only owns the pill's own look.
-}
+.rest {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-6;
 
-.quickLink {
-  display: inline-flex;
-  align-items: center;
-  gap: tokens.$space-2;
-  padding: tokens.$space-2 tokens.$space-4;
-  border-radius: tokens.$radius-full;
-  background-color: tokens.$color-white;
-  color: tokens.$color-gray-600;
-  font-size: tokens.$font-size-small;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    background-color tokens.$motion-micro tokens.$ease-out,
-    box-shadow tokens.$motion-micro tokens.$ease-out;
-  @include tokens.elevation-0;
-
-  &:hover {
-    background-color: tokens.$color-gray-100;
-    color: tokens.$color-royal-blue;
+  &[hidden] {
+    display: none;
   }
 }
 
-.quickLinkIcon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.quickLinkCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding-inline: 6px;
-  border-radius: tokens.$radius-full;
-  background-color: tokens.$color-royal-blue;
-  color: tokens.$color-white;
-  font-size: tokens.$font-size-micro;
-  font-weight: 700;
-}
-
-.favoritesTeaser {
+.columns {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: tokens.$space-4;
-
-  @include respond.respond(mobile-large) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @include respond.respond(laptop) {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-.tripPlannerCta {
-  background: tokens.$gradient-navy-royal;
-  color: tokens.$color-white;
-}
-
-.tripPlannerIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  border-radius: tokens.$radius-full;
-  background-color: rgba(tokens.$color-white, 0.14);
-  color: tokens.$color-gold;
-
-  svg {
-    width: 22px;
-    height: 22px;
-  }
-}
-
-.tripPlannerCta .sectionHeading {
-  color: tokens.$color-white;
-}
-
-.tripPlannerDescription {
-  margin: 0;
-  font-size: tokens.$font-size-small;
-  color: rgba(tokens.$color-white, 0.82);
-  max-width: 46ch;
-}
-
-.tripPlannerAction {
-  font-family: tokens.$font-heading;
-  font-size: tokens.$font-size-small;
-  font-weight: 700;
-  color: tokens.$color-white;
-  white-space: nowrap;
-  padding: tokens.$space-2 tokens.$space-4;
-  border-radius: tokens.$radius-full;
-  background-color: rgba(tokens.$color-white, 0.14);
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, #{$column-min-width}), 1fr)
+  );
+  align-items: start;
+  gap: tokens.$space-6;
 }

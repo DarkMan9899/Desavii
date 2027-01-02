@@ -1,7 +1,7 @@
 /**
  * "Last used workspace" persistence (Phase 10 redesign) — a signed-in
- * user who owns/works for a partner org can act as either a Customer or
- * a Partner; this remembers which one they last chose so a later login
+ * user who owns/works for a partner org can act as a Customer, a Partner
+ * or an Employee; this remembers which one they last chose so a later login
  * lands them back where they left off, per the redesign's role-aware
  * login requirement. Plain `localStorage`, not a context — read only at
  * the two moments that matter (post-login redirect, workspace switch),
@@ -15,7 +15,7 @@
 
 const STORAGE_KEY = 'desavii:lastWorkspace';
 const LEGACY_STORAGE_KEY = 'travelhub:lastWorkspace';
-const WORKSPACES = ['customer', 'partner'];
+const WORKSPACES = ['customer', 'partner', 'employee'];
 
 export function getLastWorkspace() {
   try {

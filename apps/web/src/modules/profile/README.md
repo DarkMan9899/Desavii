@@ -5,23 +5,28 @@ Module Architecture) for this module's dependency rules, and the
 corresponding `API_SPECIFICATION.md` module for the endpoints it will
 consume.
 
-**Phase 8 (Auth / User Dashboard) status:** real. Owns the three
-`RequireAuth`-guarded routes `/:locale/account` (`DashboardOverviewContent`
-— quick stats + recent/upcoming bookings, reusing the `bookings` module's
-own data layer), `/:locale/account/profile` (`ProfilePageContent` — avatar
-upload, personal info, language/currency preferences, all via `PATCH
-/users/:id` and `POST /users/:id/avatar`; plus the shared
-`EmailVerificationNotice` while the address is unconfirmed), and `/:locale/account/settings`
-(`SettingsPageContent` — change password via `POST
-/users/:id/change-password`, two-factor authentication and active sessions
-(the `auth` module's panels, Phase 1.8), plus an honest, non-interactive Danger Zone
-since no self-service account-deletion endpoint exists). Bookings itself
-stays `bookings`-owned, per the cross-module reuse rule.
+## What it does
 
-Deliberately out of scope (documented limitations, not oversights — no
-backend support exists for any of these): favorites/saved listings,
-reviews, notifications, timezone, and notification preferences. See the
-Phase 8 implementation report for the full audit.
+The account's own pages, all behind `RequireAuth`:
+
+- `/:locale/account` — `DashboardOverviewContent`: the nearest confirmed trip,
+  requests still waiting for an answer (apart: they are not reservations),
+  later trips, booking news, conversations and saved places. Each part comes
+  from the module that owns it and fails on its own.
+  What stands below the trips is asked for at once but shown only when the
+  trips are known, so nothing jumps down; a stay already under way is
+  called the current trip, not the next one.
+- `/:locale/account/profile` — `ProfilePageContent`: photo, name, phone,
+  language and currency. The email address is shown, not edited: changing it
+  needs a flow of its own that does not exist yet (TD-098).
+- `/:locale/account/security` — `SecurityPageContent`: password, two-factor
+  authentication and active sessions (the panels of the `auth` module).
+- `/:locale/account/settings` — `SettingsPageContent`: which notifications to
+  get, and where to ask for the account to be closed; there is no endpoint
+  to close it.
+
+`AccountSettings` is the same security and preferences on one page, for the
+staff workspaces.
 
 ## Folder contents (per FRONTEND_ARCHITECTURE.md §3.2 / §6.2)
 

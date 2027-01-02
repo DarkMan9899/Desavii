@@ -1,0 +1,31 @@
+@use 'tokens' as tokens;
+@use 'mixins/respond' as respond;
+
+.fields {
+  display: grid;
+  gap: tokens.$space-4;
+
+  @include respond.respond(tablet) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.wide {
+  @include respond.respond(tablet) {
+    grid-column: 1 / -1;
+  }
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: tokens.$space-2 tokens.$space-4;
+}
+
+.state {
+  margin: 0;
+  font-size: tokens.$font-size-small;
+  color: tokens.color(text-muted);
+}

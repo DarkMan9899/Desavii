@@ -1,6 +1,6 @@
 // PartnerCalendarEditor — COMPONENT_LIBRARY.md Part II §8. Tokens only.
 
-@use '../../../tokens/colors' as colors;
+@use '../../../tokens/theme' as theme;
 @use '../../../tokens/spacing' as spacing;
 @use '../../../tokens/radius' as radius;
 @use '../../../tokens/typography' as typography;
@@ -9,26 +9,30 @@
 
 // Non-color status cues, shared by the day cells and the legend swatches.
 @mixin partial-cue {
-  background-color: rgba(colors.$color-warning, 0.14);
-  box-shadow: inset 0 calc(-1 * #{spacing.$space-1}) 0
-    rgba(colors.$color-warning, 0.6);
+  background-color: theme.color(warning, 0.14);
+  box-shadow: inset 0 calc(-1 * #{spacing.$space-1}) 0 theme.color(warning, 0.6);
 }
 
 @mixin full-cue {
-  background-color: rgba(colors.$color-danger, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(colors.$color-danger, 0.45);
+  background-color: theme.color(danger, 0.12);
+  box-shadow: inset 0 0 0 1px theme.color(danger, 0.45);
 }
 
 @mixin blocked-cue {
-  background-color: rgba(colors.$color-gray-600, 0.08);
+  background-color: theme.color(text-muted, 0.08);
   background-image: repeating-linear-gradient(
     135deg,
     transparent 0 spacing.$space-1,
-    rgba(colors.$color-gray-600, 0.22) spacing.$space-1 spacing.$space-2
+    theme.color(text-muted, 0.22) spacing.$space-1 spacing.$space-2
   );
 }
 
+// A cell with this much of the month holds a line of text too.
+$detailed-from: 40rem;
+$detailed-day-height: 5.25rem;
+
 .editor {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: spacing.$space-4;
@@ -36,42 +40,49 @@
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: spacing.$space-2;
 }
 
 .navButton {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: sizes.$button-height-md;
+  height: sizes.$button-height-md;
   font-size: fn.rem(20px);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   background: none;
   border: none;
   border-radius: radius.$radius-sm;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background-color: colors.$color-gray-100;
+    background-color: theme.color(surface-muted);
   }
 
   &:disabled {
-    color: colors.$color-gray-400;
+    color: theme.color(text-subtle);
     cursor: not-allowed;
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 2px;
   }
 }
 
 .monthLabel {
+  flex: 1;
+  text-align: center;
   font-weight: 600;
-  color: colors.$color-gray-900;
-  text-transform: capitalize;
+  color: theme.color(text);
+
+  // Only the month: "Декабрь 2026 г."
+  &::first-letter {
+    text-transform: uppercase;
+  }
 }
 
 .legend {
@@ -88,7 +99,7 @@
   align-items: center;
   gap: spacing.$space-2;
   font-size: fn.rem(typography.$font-size-small);
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 // Each status swatch is a miniature of its day cell — same tint, same
@@ -97,11 +108,11 @@
   width: spacing.$space-4;
   height: spacing.$space-4;
   border-radius: radius.$radius-sm;
-  background-color: colors.$color-gray-100;
+  background-color: theme.color(surface-muted);
 }
 
 .legendSwatch--available {
-  background-color: rgba(colors.$color-success, 0.24);
+  background-color: theme.color(success, 0.24);
 }
 
 .legendSwatch--partial {
@@ -117,7 +128,7 @@
 }
 
 .legendSwatch--booked {
-  background-color: rgba(colors.$color-royal-blue, 0.24);
+  background-color: theme.color(accent, 0.24);
 }
 
 .grid {
@@ -139,7 +150,7 @@
   padding-block: spacing.$space-1;
   font-size: fn.rem(typography.$font-size-micro);
   font-weight: 600;
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -154,15 +165,15 @@
   justify-content: center;
   min-width: 0;
   height: sizes.$button-height-md;
-  background-color: colors.$color-gray-100;
+  background-color: theme.color(surface-muted);
   border: 1px solid transparent;
   border-radius: radius.$radius-sm;
   font-size: fn.rem(typography.$font-size-small);
-  color: colors.$color-gray-900;
+  color: theme.color(text);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    border-color: colors.$color-gray-400;
+    border-color: theme.color(border-strong);
   }
 
   &:disabled {
@@ -171,28 +182,24 @@
   }
 
   &:focus-visible {
-    outline: 2px solid colors.$color-royal-blue;
+    outline: 2px solid theme.color(accent);
     outline-offset: 1px;
   }
 }
 
 .day--available {
-  background-color: rgba(colors.$color-success, 0.12);
-  color: colors.$color-success-strong;
+  background-color: theme.color(success, 0.12);
+  color: theme.color(success-strong);
 }
 
-// Sprint D-2: the authoritative 4-state vocabulary (available/partial/
-// full/blocked) TimeSlotBlock.jsx's Week/Day timeline already used —
-// unified here so Month reads the same real remaining-capacity signal
-// instead of the raw AVAILABLE/BLOCKED status flag alone.
 .day--partial {
   @include partial-cue;
-  color: colors.$color-warning-strong;
+  color: theme.color(warning-strong);
 }
 
 .day--full {
   @include full-cue;
-  color: colors.$color-danger-strong;
+  color: theme.color(danger-strong);
 
   .dayNumber {
     text-decoration: line-through;
@@ -201,31 +208,31 @@
 
 .day--blocked {
   @include blocked-cue;
-  color: colors.$color-gray-900;
+  color: theme.color(text);
 }
 
 .day--booked {
-  background-color: rgba(colors.$color-royal-blue, 0.12);
-  color: colors.$color-royal-blue;
+  background-color: theme.color(accent, 0.12);
+  color: theme.color(accent);
 }
 
 // Past dates stay readable and editable (a partner may still correct
 // them) but recede behind today and the dates still ahead.
 .day--past {
-  color: colors.$color-gray-600;
+  color: theme.color(text-muted);
 }
 
 .day--today {
-  border-color: colors.$color-royal-blue;
+  border-color: theme.color(accent);
 
   .dayNumber {
     font-weight: 700;
-    color: colors.$color-royal-blue;
+    color: theme.color(accent);
   }
 }
 
 .day--selected {
-  outline: 2px solid colors.$color-royal-blue;
+  outline: 2px solid theme.color(accent);
   outline-offset: -2px;
 }
 
@@ -240,11 +247,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-// Sprint D-2: a compact per-source presence row (booking/hold/block/
-// external) — deliberately small dots, never per-event text, so Month
-// stays scannable at a glance (P0 brief's own compact-Month requirement).
-// Source identity is never color-only: each dot's meaning is also spelled
-// out in the cell's own `aria-label` and named in the legend.
+// One small dot per source: what it means is in the legend and in the
+// name of the cell.
 .sourceDots {
   display: flex;
   gap: 2px;
@@ -258,17 +262,55 @@
 }
 
 .sourceDot--booking {
-  background-color: colors.$color-royal-blue;
+  background-color: theme.color(accent);
 }
 
 .sourceDot--hold {
-  background-color: colors.$color-warning;
+  background-color: theme.color(warning);
 }
 
 .sourceDot--block {
-  background-color: colors.$color-gray-600;
+  background-color: theme.color(text-muted);
 }
 
 .sourceDot--external {
-  background-color: colors.$color-danger;
+  background-color: theme.color(danger);
+}
+
+.details {
+  display: none;
+}
+
+.grid--detailed {
+  @container (min-width: #{$detailed-from}) {
+    .day,
+    .emptyCell {
+      height: $detailed-day-height;
+    }
+
+    .day {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      padding: spacing.$space-2;
+    }
+
+    .dayCellInner {
+      flex-direction: row;
+      justify-content: space-between;
+    }
+
+    .details {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      overflow: hidden;
+      font-size: fn.rem(typography.$font-size-micro);
+      font-variant-numeric: tabular-nums;
+      // A long line goes on below instead of losing its beginning.
+      line-height: fn.rem(typography.$line-height-micro);
+      text-align: end;
+      text-wrap: balance;
+    }
+  }
 }

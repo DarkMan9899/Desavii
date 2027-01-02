@@ -5,12 +5,12 @@
   align-items: flex-start;
   gap: tokens.$space-3;
   padding: tokens.$space-3 tokens.$space-4;
-  border-bottom: 1px solid tokens.$color-gray-200;
+  border-bottom: 1px solid tokens.color(border);
   position: relative;
   min-width: 0;
 
   &--unread {
-    background-color: rgba(29, 95, 214, 0.05);
+    background-color: tokens.color(accent, 0.05);
   }
 }
 
@@ -23,8 +23,8 @@
   width: 36px;
   height: 36px;
   border-radius: tokens.$radius-full;
-  background-color: tokens.$color-gray-100;
-  color: tokens.$color-navy;
+  background-color: tokens.color(surface-muted);
+  color: tokens.color(heading);
 }
 
 .body {
@@ -35,7 +35,7 @@
 .message {
   margin: 0;
   font-size: tokens.$font-size-small;
-  color: tokens.$color-gray-900;
+  color: tokens.color(text);
   line-height: 1.4;
   overflow-wrap: anywhere;
 
@@ -44,11 +44,22 @@
   }
 }
 
+// In a workspace a row leads to its record like any other link there, and
+// not in the browser's own blue, which no theme controls.
+:global([data-workspace-theme]) .message a {
+  color: tokens.color(accent);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .timestamp {
   display: block;
   margin-top: tokens.$space-1;
   font-size: tokens.$font-size-micro;
-  color: tokens.$color-gray-600;
+  color: tokens.color(text-muted);
 }
 
 // Anchored to the icon avatar's corner rather than sitting as its own
@@ -62,7 +73,7 @@
   height: 10px;
   border-radius: tokens.$radius-full;
   background-color: tokens.$color-royal-blue;
-  border: 2px solid tokens.$color-white;
+  border: 2px solid tokens.color(surface);
 }
 
 // Icon-only Buttons (COMPONENT_LIBRARY's `iconOnly` variant) — never
@@ -76,4 +87,45 @@
   display: flex;
   align-items: flex-start;
   gap: tokens.$space-1;
+}
+
+// The narrowest screens (and 400% zoom) in the Admin Workspace: the actions
+// go under the message instead of leaving it one word per line.
+@media (max-width: 22rem) {
+  :global([data-workspace-theme]) .row {
+    flex-wrap: wrap;
+  }
+
+  :global([data-workspace-theme]) .body {
+    flex-basis: 60%;
+  }
+
+  :global([data-workspace-theme]) .actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+
+// A traveller reads these as sentences, not as a column of links, and on a
+// phone the words need the whole width.
+$beside-from: 34rem;
+$icon-size: 36px;
+
+.row--stackable {
+  .message a {
+    color: tokens.color(heading);
+  }
+
+  @container notifications (max-width: #{$beside-from}) {
+    flex-wrap: wrap;
+
+    .body {
+      flex-basis: calc(100% - #{$icon-size} - #{tokens.$space-3});
+    }
+
+    .actions {
+      flex-basis: 100%;
+      padding-inline-start: calc(#{$icon-size} + #{tokens.$space-1});
+    }
+  }
 }

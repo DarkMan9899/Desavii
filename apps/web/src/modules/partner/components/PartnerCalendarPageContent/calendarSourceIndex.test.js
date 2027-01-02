@@ -3,12 +3,16 @@ import {
   SOURCE_TYPES,
   buildDaySourceIndex,
   getDaySources,
+  getPeriodSources,
 } from './calendarSourceIndex.js';
 
 const UNIT_ID = 42;
 const OTHER_UNIT_ID = 99;
+// A tour takes every day of its range; a room gives its last day back.
+const TOUR = { id: UNIT_ID, bookable_unit_type: 'TOUR_DEPARTURE' };
+const ROOM = { id: UNIT_ID, bookable_unit_type: 'HOTEL_ROOM' };
 
-describe('calendarSourceIndex (Sprint D-2)', () => {
+describe('calendarSourceIndex (apps/web/src/modules/partner)', () => {
   test('expands a booking spanning several days into one event per date', () => {
     const index = buildDaySourceIndex(
       {
@@ -23,7 +27,7 @@ describe('calendarSourceIndex (Sprint D-2)', () => {
           },
         ],
       },
-      UNIT_ID,
+      TOUR,
     );
 
     expect(getDaySources(index, '2027-07-01')).toHaveLength(1);
@@ -87,7 +91,7 @@ describe('calendarSourceIndex (Sprint D-2)', () => {
           },
         ],
       },
-      UNIT_ID,
+      TOUR,
     );
 
     const sources = getDaySources(index, '2027-07-01').map((e) => e.sourceType);
@@ -118,7 +122,7 @@ describe('calendarSourceIndex (Sprint D-2)', () => {
           },
         ],
       },
-      UNIT_ID,
+      TOUR,
     );
 
     expect(getDaySources(index, '2027-07-01')).toHaveLength(0);
@@ -136,7 +140,7 @@ describe('calendarSourceIndex (Sprint D-2)', () => {
           },
         ],
       },
-      UNIT_ID,
+      TOUR,
       { from: '2027-07-01', to: '2027-07-02' },
     );
 
@@ -166,14 +170,78 @@ describe('calendarSourceIndex (Sprint D-2)', () => {
           },
         ],
       },
-      UNIT_ID,
+      TOUR,
     );
 
     expect(getDaySources(index, '2027-07-01')).toHaveLength(2);
   });
 
   test('getDaySources returns an empty array (never undefined) for a date with no events', () => {
-    const index = buildDaySourceIndex({}, UNIT_ID);
+    const index = buildDaySourceIndex({}, TOUR);
     expect(getDaySources(index, '2027-07-01')).toEqual([]);
+  });
+
+  test('the day a guest leaves a room is free again', () => {
+    const index = buildDaySourceIndex(
+      {
+        bookings: [
+          {
+            id: 1,
+            date_from: '2027-07-01',
+            date_to: '2027-07-03',
+            status: 'CONFIRMED',
+          },
+        ],
+      },
+      ROOM,
+    );
+
+    expect(getDaySources(index, '2027-07-02')).toHaveLength(1);
+    expect(getDaySources(index, '2027-07-03')).toHaveLength(0);
+  });
+
+  test.each([
+    'DRAFT',
+    'REJECTED',
+    'CANCELLED_BY_CUSTOMER',
+    'CANCELLED_BY_VENDOR',
+    'EXPIRED',
+  ])('a %s booking takes no day', (status) => {
+    const index = buildDaySourceIndex(
+      {
+        bookings: [
+          { id: 1, date_from: '2027-07-01', date_to: '2027-07-01', status },
+        ],
+      },
+      TOUR,
+    );
+    expect(getDaySources(index, '2027-07-01')).toHaveLength(0);
+  });
+
+  test('getPeriodSources names a record once, however many of the days it takes', () => {
+    const index = buildDaySourceIndex(
+      {
+        bookings: [
+          {
+            id: 1,
+            date_from: '2027-07-01',
+            date_to: '2027-07-03',
+            status: 'CONFIRMED',
+          },
+        ],
+        blocks: [
+          {
+            id: 1,
+            bookable_unit_id: UNIT_ID,
+            date_from: '2027-07-03',
+            date_to: '2027-07-03',
+            reason_code: 'MAINTENANCE',
+          },
+        ],
+      },
+      TOUR,
+    );
+    expect(getPeriodSources(index, '2027-07-01', '2027-07-03')).toHaveLength(2);
+    expect(getPeriodSources(index, '2027-07-01', '2027-07-02')).toHaveLength(1);
   });
 });

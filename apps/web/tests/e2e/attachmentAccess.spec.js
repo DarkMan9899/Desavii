@@ -17,6 +17,7 @@
 import { test, expect, request as playwrightRequest } from './fixtures.js';
 import { registerByApi } from './accounts.js';
 import { loginPageReturningTo } from './loginReturn.js';
+import { joinAsEmployee, removeFromStaff } from './partnerFixtures.js';
 import { apiAccessToken } from './secondFactor.js';
 
 const API_ORIGIN = 'http://localhost:4000';
@@ -52,32 +53,6 @@ async function register(label) {
   return { ...account, api: await api(account.token) };
 }
 
-async function joinAsStaff(ownerApi, partnerId, person) {
-  const invited = await ownerApi.post(
-    `partners/${partnerId}/staff/invitations`,
-    {
-      data: { email: person.email, roleCode: 'BOOKING_MANAGER', locale: 'en' },
-    },
-  );
-  expect(invited.status()).toBe(201);
-  const token = (await invited.json()).data.invite_url.split('/').pop();
-  const accepted = await person.api.post(
-    `partners/invitations/${token}/accept`,
-  );
-  expect(accepted.status()).toBe(200);
-}
-
-async function removeFromStaff(ownerApi, partnerId, person) {
-  const roster = (
-    await (await ownerApi.get(`partners/${partnerId}/staff`)).json()
-  ).data;
-  const membership = roster.find((row) => row.email === person.email);
-  const removed = await ownerApi.delete(
-    `partners/${partnerId}/staff/${membership.id}`,
-  );
-  expect(removed.status()).toBe(204);
-}
-
 async function signIn(page, credentials, workspace) {
   await page.goto(loginPageReturningTo(workspace));
   await page.getByLabel('Email').fill(credentials.email);
@@ -90,8 +65,9 @@ async function signIn(page, credentials, workspace) {
  * A customer asks a company about a listing, with one of its staff in the
  * conversation, and sends a photo.
  */
-async function conversationWithPhoto() {
-  const ownerApi = await api(await apiAccessToken(DEMO_PARTNER));
+async function conversationWithPhoto(request) {
+  const ownerToken = await apiAccessToken(DEMO_PARTNER);
+  const ownerApi = await api(ownerToken);
   const [company] = (await (await ownerApi.get('partners/mine')).json()).data;
   const partnerId = company.partner_id;
   const [listing] = (
@@ -103,7 +79,7 @@ async function conversationWithPhoto() {
     register('customer'),
     register('staff'),
   ]);
-  await joinAsStaff(ownerApi, partnerId, staff);
+  await joinAsEmployee(request, ownerToken, partnerId, staff);
 
   const opened = await customer.api.post('messaging/conversations', {
     data: {
@@ -126,7 +102,7 @@ async function conversationWithPhoto() {
   );
   expect(sent.status()).toBe(201);
   return {
-    ownerApi,
+    ownerToken,
     partnerId,
     customer,
     staff,
@@ -139,9 +115,10 @@ test.describe('Private message attachments', () => {
   test('both sides see and open the photo; the page never uses a storage address', async ({
     page,
     browser,
+    request,
   }) => {
     const { customer, staff, conversationId, fileUrl } =
-      await conversationWithPhoto();
+      await conversationWithPhoto(request);
     const staffPage = await (await browser.newContext()).newPage();
     const storageRequests = [];
     page.on('request', (req) => {
@@ -152,7 +129,7 @@ test.describe('Private message attachments', () => {
 
     const people = [
       [page, customer, '/en/account'],
-      [staffPage, staff, '/en/partner'],
+      [staffPage, staff, '/en/employee'],
     ];
     await Promise.all(
       people.map(async ([tab, person, workspace]) => {
@@ -177,8 +154,9 @@ test.describe('Private message attachments', () => {
 
   test('anonymous visitors, other customers and other companies are refused', async ({
     page,
+    request,
   }) => {
-    const { conversationId, fileUrl } = await conversationWithPhoto();
+    const { conversationId, fileUrl } = await conversationWithPhoto(request);
     const stranger = await register('stranger');
     const [anonymous, otherCompany] = await Promise.all([
       api(),
@@ -195,22 +173,23 @@ test.describe('Private message attachments', () => {
     expect((await page.goto(fileUrl)).status()).toBe(401);
     await page.goto(`/en/account/messages/${conversationId}`);
     await expect(
-      page.getByText("Couldn't load this conversation").first(),
+      page.getByRole('heading', { name: 'This record was not found' }),
     ).toBeVisible();
     await expect(page.getByAltText('Attachment')).toHaveCount(0);
   });
 
   test('a removed staff member can no longer open the photo', async ({
     page,
+    request,
   }) => {
-    const { ownerApi, partnerId, staff, conversationId, fileUrl } =
-      await conversationWithPhoto();
-    await signIn(page, staff, '/en/partner');
-    await page.goto(`/en/partner/messages/${conversationId}`);
+    const { ownerToken, partnerId, staff, conversationId, fileUrl } =
+      await conversationWithPhoto(request);
+    await signIn(page, staff, '/en/employee');
+    await page.goto(`/en/employee/messages/${conversationId}`);
     await expect(page.getByAltText('Attachment')).toBeVisible();
     expect((await staff.api.get(fileUrl)).status()).toBe(200);
 
-    await removeFromStaff(ownerApi, partnerId, staff);
+    await removeFromStaff(request, ownerToken, partnerId, staff);
 
     // The same, still valid, sign-in is refused at once …
     expect((await staff.api.get(fileUrl)).status()).toBe(404);
@@ -221,7 +200,7 @@ test.describe('Private message attachments', () => {
     ).toBeVisible();
     await page.goto(`/en/account/messages/${conversationId}`);
     await expect(
-      page.getByText("Couldn't load this conversation").first(),
+      page.getByRole('heading', { name: 'This record was not found' }),
     ).toBeVisible();
     await expect(page.getByAltText('Attachment')).toHaveCount(0);
   });

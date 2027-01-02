@@ -37,14 +37,15 @@ export function createBlogController(blogService) {
 
     async list(req, res, next) {
       try {
-        const rows = await blogService.listPosts(
-          req.principal,
-          req.validated.query,
-        );
+        const { status, ...query } = req.validated.query;
+        const { rows, meta } = await blogService.listPosts(req.principal, {
+          ...query,
+          statusCode: status,
+        });
         res.status(200).json({
           success: true,
           data: rows.map(toPostSummaryResponse),
-          meta: null,
+          meta,
           error: null,
         });
       } catch (err) {

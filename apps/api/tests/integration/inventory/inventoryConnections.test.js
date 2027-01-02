@@ -270,7 +270,8 @@ describe('Inventory connection test endpoint rejects SSRF-targeting iCal feed UR
 // view_all` only, with no owner fallback.
 describe('Admin-wide inventory overview (Admin Sprint 5)', () => {
   test('an admin sees the connection across every partner via the overview endpoint, with partner_display_name resolved', async () => {
-    const listingId = await createListing(`Overview Test ${Date.now()}`);
+    const title = `Overview Test ${Date.now()}`;
+    const listingId = await createListing(title);
     const connection = await createManualConnection(listingId);
 
     const res = await request(app)
@@ -283,6 +284,7 @@ describe('Admin-wide inventory overview (Admin Sprint 5)', () => {
     expect(row.partner_id).toBe(partnerId);
     expect(row.partner_display_name).toBe('Yerevan Boutique Hospitality');
     expect(row.listing_id).toBe(listingId);
+    expect(row.listing_title).toBe(title);
     // The encrypted `config` field must never reach this response.
     expect(row.config).toBeUndefined();
   });
@@ -335,6 +337,7 @@ describe('Admin-wide inventory overview (Admin Sprint 5)', () => {
     expect(Array.isArray(res.body.data)).toBe(true);
     res.body.data.forEach((row) => {
       expect(row).toHaveProperty('partner_display_name');
+      expect(row).toHaveProperty('listing_title');
       expect(row).toHaveProperty('connection_id');
       expect(row).toHaveProperty('conflict_type');
     });

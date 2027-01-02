@@ -25,6 +25,9 @@ describe('createDateFormatter', () => {
 
   test('Armenian stays Armenian when Intl lacks it — never English', () => {
     withoutIntlLocales(['hy']);
+    expect(createDateFormatter('hy', { month: 'short' }).format(NOV_20)).toBe(
+      'նոյ',
+    );
     const short = createDateFormatter('hy', {
       day: 'numeric',
       month: 'short',

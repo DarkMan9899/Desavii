@@ -85,6 +85,22 @@ async function selectListing(page, title) {
   await page.getByRole('option', { name: title }).click();
 }
 
+/**
+ * The departures by the hour. The axis runs from the hour before the first
+ * departure to the hour after the last, so 09:00–13:00 is drawn on 08:00 to
+ * 14:00, the last label being the start of the last hour.
+ */
+const hourTimeline = (page) =>
+  page.getByRole('region', { name: 'Departures by the hour' });
+
+async function expectHourAxis(page) {
+  const timeline = hourTimeline(page);
+  await expect(timeline.getByText('08:00', { exact: true })).toBeVisible();
+  await expect(timeline.getByText('13:00', { exact: true })).toBeVisible();
+  await expect(timeline.getByText('07:00', { exact: true })).toHaveCount(0);
+  await expect(timeline.getByText('14:00', { exact: true })).toHaveCount(0);
+}
+
 function hasPageOverflow(page) {
   return page.evaluate(
     () =>
@@ -147,7 +163,7 @@ test.describe('Partner Calendar — Sprint 5 closeout (time-slot persistence + m
     await page.goto('/en/partner/calendar');
     await selectListing(page, listing.title);
     await page.getByRole('tab', { name: 'Day' }).click();
-    await expect(page.getByText('06:00')).toBeVisible();
+    await expectHourAxis(page);
     await expect(page.getByText('Morning Departure')).toBeVisible();
     await expect(page.getByText('09:00–13:00')).toBeVisible();
   });
@@ -187,30 +203,32 @@ test.describe('Partner Calendar — Sprint 5 closeout (time-slot persistence + m
 
     // Week: real hour axis, the departure block, its own date navigation.
     await page.getByRole('tab', { name: 'Week' }).click();
-    await expect(page.getByText('06:00')).toBeVisible();
-    await expect(page.getByText('23:00')).toBeVisible();
+    await expectHourAxis(page);
     expect(await hasPageOverflow(page)).toBe(false);
 
     // Day: same real timeline, single-column — the brief's own
     // "agenda/day timeline as the primary mobile operational view".
     await page.getByRole('tab', { name: 'Day' }).click();
-    await expect(page.getByText('Morning Departure')).toBeVisible();
-    await expect(page.getByText('09:00–13:00')).toBeVisible();
-    await expect(page.getByText('12 available')).toBeVisible();
+    const departure = hourTimeline(page).getByRole('button', {
+      name: /^Morning Departure, 09:00 to 13:00/,
+    });
+    // One day, so the departure once — the week had it on each of its days.
+    await expect(departure).toHaveCount(1);
+    await expect(departure).toBeVisible();
+    await expect(departure).toContainText('09:00–13:00');
+    await expect(departure).toContainText('12 available');
     expect(await hasPageOverflow(page)).toBe(false);
 
     // Date navigation (prev/next day) stays on Day view, no overflow.
     await page.getByRole('button', { name: 'Next day' }).click();
-    await expect(page.getByText('06:00')).toBeVisible();
+    await expectHourAxis(page);
     expect(await hasPageOverflow(page)).toBe(false);
 
     // Opening a time slot surfaces the real (pre-existing, unmodified)
     // action panel scoped to this unit/date — never a dead tap target.
-    await page.getByText('Morning Departure').click();
+    await departure.click();
     await expect(
-      page.getByRole('combobox', {
-        name: 'Set status for the selected dates',
-      }),
+      page.getByRole('button', { name: 'Close for booking', exact: true }),
     ).toBeVisible();
   });
 
@@ -225,11 +243,17 @@ test.describe('Partner Calendar — Sprint 5 closeout (time-slot persistence + m
     await selectListing(page, hotel.title);
 
     await page.getByRole('tab', { name: 'Week' }).click();
-    await expect(page.getByText('06:00')).not.toBeVisible();
+    // Seven plain days to choose from.
+    await expect(
+      page.getByRole('main').locator('li > button[aria-pressed]'),
+    ).toHaveCount(7);
+    await expect(hourTimeline(page)).toHaveCount(0);
     expect(await hasPageOverflow(page)).toBe(false);
 
     await page.getByRole('tab', { name: 'Day' }).click();
-    await expect(page.getByText('06:00')).not.toBeVisible();
+    await expect(page.getByRole('button', { name: 'Next day' })).toBeVisible();
+    await expect(page.getByText('Price for a day').first()).toBeVisible();
+    await expect(hourTimeline(page)).toHaveCount(0);
     expect(await hasPageOverflow(page)).toBe(false);
 
     // Sanity: this really is the hotel context (rooms, not departures).

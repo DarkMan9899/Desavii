@@ -4,15 +4,19 @@
  * than inventing a new toggle control.
  */
 
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { Skeleton, ErrorState } from '@desavii/ui/components/feedback-overlays';
 import { Switch } from '@desavii/ui/components/form-controls';
 import { Stack } from '@desavii/ui/components/layout';
+import useWorkspaceAction from '../../../../hooks/useWorkspaceAction.js';
 import { useNotificationPreferencesQuery } from '../../queries/useNotificationPreferencesQuery.js';
 import { useUpdateNotificationPreferenceMutation } from '../../mutations/useUpdateNotificationPreferenceMutation.js';
 import styles from './NotificationPreferencesSection.module.scss';
 
-export default function NotificationPreferencesSection() {
+export default function NotificationPreferencesSection({
+  hiddenCategories = [],
+}) {
   const { t } = useTranslation();
   const {
     data: preferences,
@@ -21,6 +25,19 @@ export default function NotificationPreferencesSection() {
     refetch,
   } = useNotificationPreferencesQuery();
   const updateMutation = useUpdateNotificationPreferenceMutation();
+  const runAction = useWorkspaceAction();
+  const save = (preference, change) =>
+    runAction({
+      perform: () =>
+        updateMutation.mutateAsync({
+          category: preference.category,
+          inAppEnabled: preference.in_app_enabled,
+          emailEnabled: preference.email_enabled,
+          ...change,
+        }),
+      successMessage: t('notifications.preferences.saved'),
+      errorMessage: t('notifications.preferences.saveError'),
+    });
 
   return (
     <div>
@@ -48,39 +65,38 @@ export default function NotificationPreferencesSection() {
       )}
       {!isError && !isPending && (
         <Stack gap="3">
-          {preferences.map((preference) => (
-            <div key={preference.category} className={styles.row}>
-              <p className={styles.categoryName}>
-                {t(`notifications.categories.${preference.category}`)}
-              </p>
-              <div className={styles.switches}>
-                <Switch
-                  checked={preference.in_app_enabled}
-                  label={t('notifications.preferences.inApp')}
-                  onChange={(event) =>
-                    updateMutation.mutate({
-                      category: preference.category,
-                      inAppEnabled: event.target.checked,
-                      emailEnabled: preference.email_enabled,
-                    })
-                  }
-                />
-                <Switch
-                  checked={preference.email_enabled}
-                  label={t('notifications.preferences.email')}
-                  onChange={(event) =>
-                    updateMutation.mutate({
-                      category: preference.category,
-                      inAppEnabled: preference.in_app_enabled,
-                      emailEnabled: event.target.checked,
-                    })
-                  }
-                />
+          {preferences
+            .filter(({ category }) => !hiddenCategories.includes(category))
+            .map((preference) => (
+              <div key={preference.category} className={styles.row}>
+                <p className={styles.categoryName}>
+                  {t(`notifications.categories.${preference.category}`)}
+                </p>
+                <div className={styles.switches}>
+                  <Switch
+                    checked={preference.in_app_enabled}
+                    label={t('notifications.preferences.inApp')}
+                    onChange={(event) =>
+                      save(preference, { inAppEnabled: event.target.checked })
+                    }
+                  />
+                  <Switch
+                    checked={preference.email_enabled}
+                    label={t('notifications.preferences.email')}
+                    onChange={(event) =>
+                      save(preference, { emailEnabled: event.target.checked })
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
         </Stack>
       )}
     </div>
   );
 }
+
+NotificationPreferencesSection.propTypes = {
+  // News this person can never get, so there is nothing to choose.
+  hiddenCategories: PropTypes.arrayOf(PropTypes.string),
+};

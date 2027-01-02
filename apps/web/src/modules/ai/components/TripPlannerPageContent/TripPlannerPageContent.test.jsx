@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import renderAccountPage from '../../../../../tests/renderAccountPage.jsx';
 import TripPlannerPageContent from './TripPlannerPageContent.jsx';
 import { usePlanTripMutation } from '../../mutations/usePlanTripMutation.js';
 
@@ -16,9 +17,27 @@ const PLAN_RESPONSE = {
     currency: 'AMD',
     narrative: 'A lovely trip awaits.',
     total_estimated_budget: 150,
-    daily_plan: [{ day: 1, listings: [] }],
+    daily_plan: [
+      {
+        day: 1,
+        listings: [
+          {
+            id: 9,
+            slug: 'ararat-view',
+            title: 'Ararat View',
+            city_name: 'Yerevan',
+            price_per_night: '42000.00',
+            currency: 'AMD',
+          },
+        ],
+      },
+      { day: 2, listings: [] },
+    ],
   },
 };
+
+const renderPage = () =>
+  renderAccountPage(<TripPlannerPageContent />, { path: '/trip-planner' });
 
 describe('TripPlannerPageContent (apps/web/src/modules/ai)', () => {
   let mutate;
@@ -36,7 +55,7 @@ describe('TripPlannerPageContent (apps/web/src/modules/ai)', () => {
 
   test('submitting the form renders the returned itinerary', async () => {
     const user = userEvent.setup();
-    render(<TripPlannerPageContent />);
+    renderPage();
 
     await user.type(screen.getByLabelText(/^Նպատակակետ/), 'Yerevan');
     await user.click(
@@ -45,6 +64,10 @@ describe('TripPlannerPageContent (apps/web/src/modules/ai)', () => {
 
     expect(mutate).toHaveBeenCalled();
     expect(screen.getByText('A lovely trip awaits.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ararat View' })).toHaveAttribute(
+      'href',
+      '/hy/listings/ararat-view',
+    );
   });
 
   test('a mutation error renders a retryable error state', () => {
@@ -55,7 +78,7 @@ describe('TripPlannerPageContent (apps/web/src/modules/ai)', () => {
       error: { message: 'Boom' },
       reset: vi.fn(),
     });
-    render(<TripPlannerPageContent />);
+    renderPage();
     expect(screen.getByText('Boom')).toBeInTheDocument();
   });
 });

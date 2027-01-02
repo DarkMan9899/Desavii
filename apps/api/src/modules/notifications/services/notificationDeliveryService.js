@@ -10,6 +10,7 @@
  */
 
 import { EMAIL_KIND } from '../../../core/domain/emailKind.js';
+import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
 import { findBookingStatusCode } from '../../../infrastructure/database/repositories/bookingStatusRepository.js';
 import { findLanguageCodeById } from '../../../infrastructure/database/repositories/languageRepository.js';
@@ -19,6 +20,15 @@ import { renderEmail } from '../channels/emailTemplates.js';
 
 const AWAITING_PARTNER = 'PENDING_VENDOR';
 
+const isForManager = ({ payload }) =>
+  payload?.audience === NOTIFICATION_AUDIENCE.MANAGER;
+
+/** Whether it says that a booking waits for the partner's answer. */
+const isAboutWaiting = (notification) =>
+  notification.eventType === EVENT_TYPES.BOOKING_REQUESTED ||
+  (notification.eventType === EVENT_TYPES.BOOKING_CREATED &&
+    isForManager(notification));
+
 const log = getModuleLogger('notifications');
 
 export class NotificationDeliveryService {
@@ -27,6 +37,8 @@ export class NotificationDeliveryService {
   #preferenceService;
 
   #userService;
+
+  #managerService;
 
   #emailOutboxService;
 
@@ -42,6 +54,7 @@ export class NotificationDeliveryService {
     notificationRepository,
     preferenceService,
     userService,
+    managerService,
     emailOutboxService,
     requestDelivery,
     // Injectable so unit tests never need a real database — mirrors this
@@ -54,6 +67,7 @@ export class NotificationDeliveryService {
     this.#notificationRepository = notificationRepository;
     this.#preferenceService = preferenceService;
     this.#userService = userService;
+    this.#managerService = managerService;
     this.#emailOutboxService = emailOutboxService;
     this.#requestDelivery = requestDelivery;
     this.#resolveLanguageCode = resolveLanguageCode;
@@ -67,7 +81,13 @@ export class NotificationDeliveryService {
   async #compose({ notificationId, locale }) {
     const notification =
       await this.#notificationRepository.findByIdUnscoped(notificationId);
-    if (!notification || (await this.#isOutdated(notification))) return null;
+    if (
+      !notification ||
+      (await this.#isOutdated(notification)) ||
+      (await this.#isForFormerManager(notification))
+    ) {
+      return null;
+    }
     const { eventType, payload } = notification;
     return renderEmail(
       eventType,
@@ -80,9 +100,20 @@ export class NotificationDeliveryService {
    * After an outage an email can be hours late. "Awaiting confirmation" must
    * not arrive once the partner has answered: that answer has its own email.
    */
-  async #isOutdated({ eventType, resourceId }) {
-    if (eventType !== EVENT_TYPES.BOOKING_REQUESTED) return false;
-    return (await this.#resolveBookingStatus(resourceId)) !== AWAITING_PARTNER;
+  async #isOutdated(notification) {
+    if (!isAboutWaiting(notification)) return false;
+    const status = await this.#resolveBookingStatus(notification.resourceId);
+    return status !== AWAITING_PARTNER;
+  }
+
+  /** Someone can lose a company while an email about it still waits. */
+  async #isForFormerManager(notification) {
+    if (!isForManager(notification)) return false;
+    const { managerUserIds } =
+      await this.#managerService.getActiveManagersOfCompany(
+        notification.payload.partnerId,
+      );
+    return !managerUserIds.includes(notification.recipientUserId);
   }
 
   /** What the email names or links to and the notification only has by id. */

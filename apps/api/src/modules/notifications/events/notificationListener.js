@@ -16,16 +16,17 @@
  * cross-module Service method (not a repository), used because "which
  * user represents this partner org" isn't data any event payload
  * carries directly.
+ *
+ * What the platform's Managers are told is in `managerBookingListener.js`.
  */
 
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
-
-const PRIORITY = Object.freeze({
-  LOW: 'LOW',
-  NORMAL: 'NORMAL',
-  HIGH: 'HIGH',
-  URGENT: 'URGENT',
-});
+import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
+import {
+  PRIORITY,
+  createEventNotifier,
+  isByCustomer,
+} from './eventNotifier.js';
 
 export function registerNotificationListeners({
   eventBus,
@@ -34,23 +35,7 @@ export function registerNotificationListeners({
   conversationService,
   userService,
 }) {
-  async function notify(
-    event,
-    { recipientUserId, categoryCode, priorityCode, payload },
-  ) {
-    if (!recipientUserId) return;
-    await notificationService.createNotification({
-      recipientUserId,
-      eventId: event.eventId,
-      eventType: event.eventType,
-      categoryCode,
-      priorityCode,
-      actorId: event.actorId,
-      resourceType: event.resourceType,
-      resourceId: event.resourceId,
-      payload,
-    });
-  }
+  const notify = createEventNotifier(notificationService);
 
   async function notifyPartnerOwner(
     event,
@@ -127,7 +112,7 @@ export function registerNotificationListeners({
   // The recipient is whichever side did NOT initiate the cancellation —
   // the actor already knows about their own action.
   eventBus.subscribe(EVENT_TYPES.BOOKING_CANCELLED, async (event) => {
-    const cancelledByCustomer = event.actorId === event.payload.customerUserId;
+    const cancelledByCustomer = isByCustomer(event);
     const recipientUserId = cancelledByCustomer
       ? await partnerService.getOwnerUserId(event.payload.partnerId)
       : event.payload.customerUserId;
@@ -138,7 +123,9 @@ export function registerNotificationListeners({
       payload: {
         bookingReference: event.payload.bookingReference,
         // Which workspace the email's link opens.
-        audience: cancelledByCustomer ? 'partner' : 'account',
+        audience: cancelledByCustomer
+          ? NOTIFICATION_AUDIENCE.OWNER
+          : NOTIFICATION_AUDIENCE.CUSTOMER,
       },
     });
   });
@@ -459,15 +446,14 @@ export function registerNotificationListeners({
 
   // Launch-blocker remediation (P0-B): a customer's cancellation left a
   // paid booking's `refund_status = REQUIRES_MANUAL_REVIEW` with nobody
-  // ever alerted — same MODERATOR/ADMIN/SUPER_ADMIN fan-out as
-  // REVIEW_REPORTED above, HIGH priority since this concerns money.
+  // ever alerted. ADMIN and SUPER_ADMIN only: a MODERATOR may open neither
+  // the booking nor its payment (D24). HIGH priority: this concerns money.
   // `resourceType: 'booking'`/`resourceId` on the event (see
   // `bookingService.js#resolveRefundForCancelledBooking`) already routes
   // through the existing booking-detail notification deep link with no
   // further wiring needed.
   eventBus.subscribe(EVENT_TYPES.REFUND_REVIEW_REQUIRED, async (event) => {
     const recipientUserIds = await userService.listUserIdsByRole([
-      'MODERATOR',
       'ADMIN',
       'SUPER_ADMIN',
     ]);

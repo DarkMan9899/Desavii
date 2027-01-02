@@ -5,6 +5,10 @@
  */
 
 import { z } from 'zod';
+import { dashboardPeriodQuery } from '../../../validation/dashboardPeriodQuery.js';
+import { isoDateSchema } from '../../../validation/isoDate.js';
+import { seenUpdatedAtSchema } from '../../../validation/seenUpdatedAt.js';
+import { SORT_ORDERS } from '../../../infrastructure/database/pagination.js';
 
 const passthroughQuery = z.object({}).passthrough();
 
@@ -45,13 +49,25 @@ export const userIdParamsSchema = z.object({
   body: z.any(),
 });
 
-// Stage 11.2 (Partner Management) — admin-scoped endpoints.
+// Stage 11.2 (Partner Management) — admin-scoped endpoints. Every status a
+// company can be in, not only those an admin sets: a list must be able to
+// show them all.
+const LISTED_VERIFICATION_STATUSES = [
+  'DRAFT',
+  'PENDING',
+  'NEEDS_CHANGES',
+  'APPROVED',
+  'REJECTED',
+];
+const LISTED_MODERATION_STATUSES = ['PENDING', 'APPROVED', 'FLAGGED'];
+
 export const listPartnersAdminQuerySchema = z.object({
   params: z.object({}).passthrough(),
   query: z.object({
     keyword: z.string().trim().min(1).max(180).optional(),
-    verificationStatus: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional(),
-    moderationStatus: z.enum(['APPROVED', 'FLAGGED']).optional(),
+    verificationStatus: z.enum(LISTED_VERIFICATION_STATUSES).optional(),
+    moderationStatus: z.enum(LISTED_MODERATION_STATUSES).optional(),
+    sort: z.enum(SORT_ORDERS).optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),
@@ -64,12 +80,27 @@ export const partnerIdParamsSchema = z.object({
   body: z.any(),
 });
 
+/** `GET /partners/:id/dashboard` — the company and the days to describe. */
+export const partnerDashboardSchema = z.object({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: dashboardPeriodQuery,
+  body: z.any(),
+});
+
+/** `GET /partners/:id/schedule` — without a date, today. */
+export const partnerScheduleSchema = z.object({
+  params: z.object({ id: z.coerce.number().int().positive() }),
+  query: z.object({ date: isoDateSchema.optional() }),
+  body: z.any(),
+});
+
 export const updateVerificationStatusSchema = z.object({
   params: z.object({ id: z.coerce.number().int().positive() }),
   query: passthroughQuery,
   body: z.object({
     status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_CHANGES']),
     reviewNote: z.string().trim().max(2000).optional(),
+    seenUpdatedAt: seenUpdatedAtSchema,
   }),
 });
 
@@ -114,6 +145,7 @@ export const updateModerationStatusSchema = z.object({
   query: passthroughQuery,
   body: z.object({
     status: z.enum(['APPROVED', 'FLAGGED']),
+    seenUpdatedAt: seenUpdatedAtSchema,
   }),
 });
 

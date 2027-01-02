@@ -194,12 +194,18 @@ export function createPartnerController(partnerService) {
 
     async listAdmin(req, res, next) {
       try {
-        const { keyword, verificationStatus, moderationStatus, cursor, limit } =
-          req.validated.query;
+        const {
+          keyword,
+          verificationStatus,
+          moderationStatus,
+          sort,
+          cursor,
+          limit,
+        } = req.validated.query;
         const { rows, meta } = await partnerService.listPartnersAdmin(
           req.principal,
           { keyword, verificationStatus, moderationStatus },
-          { cursor, limit },
+          { sort, cursor, limit },
         );
         res.status(200).json({
           success: true,
@@ -233,12 +239,12 @@ export function createPartnerController(partnerService) {
     async updateVerificationStatus(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const { status, reviewNote } = req.validated.body;
+        const { status, reviewNote, seenUpdatedAt } = req.validated.body;
         const partner = await partnerService.updateVerificationStatus(
           req.principal,
           id,
           status,
-          { reviewNote },
+          { reviewNote, seenUpdatedAt },
         );
         res.status(200).json({
           success: true,
@@ -254,11 +260,12 @@ export function createPartnerController(partnerService) {
     async updateModerationStatus(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const { status } = req.validated.body;
+        const { status, seenUpdatedAt } = req.validated.body;
         const partner = await partnerService.updateModerationStatus(
           req.principal,
           id,
           status,
+          { seenUpdatedAt },
         );
         res.status(200).json({
           success: true,

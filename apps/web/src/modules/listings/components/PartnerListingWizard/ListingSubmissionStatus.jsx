@@ -8,7 +8,9 @@
  * - DRAFT returned by a moderator (`moderation_status` REJECTED): the
  *   moderator's note, then "fix and submit again".
  * - PUBLISHED: live; the server refuses direct edits
- *   (`LISTING_PUBLISHED_EDIT_BLOCKED`) — unpublish first.
+ *   (`LISTING_PUBLISHED_EDIT_BLOCKED`) — unpublish first. Whoever may not
+ *   do that (`canUnpublish`) is told to ask the owner. The page decides,
+ *   because Admin shows this without an active company.
  *
  * The note is rendered as text (React escapes it), never as HTML.
  */
@@ -41,10 +43,16 @@ const VARIANT_BY_STATE = {
   returned: 'warning',
 };
 
-export default function ListingSubmissionStatus({ listing = null }) {
+export default function ListingSubmissionStatus({
+  listing = null,
+  canUnpublish = true,
+}) {
   const { t } = useTranslation();
   const state = getSubmissionState(listing);
   if (!state) return null;
+
+  const explanation =
+    state === 'published' && !canUnpublish ? 'askOwner' : 'description';
 
   const note = state === 'returned' ? listing.moderation_notes?.trim() : '';
 
@@ -55,7 +63,7 @@ export default function ListingSubmissionStatus({ listing = null }) {
         title={t(`partner.listingWizard.submissionStatus.${state}.title`)}
       >
         <p className={styles.text}>
-          {t(`partner.listingWizard.submissionStatus.${state}.description`)}
+          {t(`partner.listingWizard.submissionStatus.${state}.${explanation}`)}
         </p>
         {note && (
           <figure className={styles.note}>
@@ -76,4 +84,5 @@ ListingSubmissionStatus.propTypes = {
     moderation_status: PropTypes.string,
     moderation_notes: PropTypes.string,
   }),
+  canUnpublish: PropTypes.bool,
 };
