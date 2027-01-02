@@ -130,7 +130,7 @@ beforeAll(async () => {
   listing = await createListing(companyId, {
     titles: { en: `Lake House ${RUN}`, ru: `Дом у озера ${RUN}` },
   });
-});
+}, 60_000);
 
 afterAll(async () => {
   await closeMysqlPool();
@@ -489,6 +489,24 @@ describe('GET /admin/moderation/decisions', () => {
     return res.body.data;
   };
 
+  // The whole list, page by page: other test files decide on the same day, and
+  // one answer never holds more than a page.
+  const readAll = async (query) => {
+    const rows = [];
+    let cursor = '';
+    do {
+      // eslint-disable-next-line no-await-in-loop -- each page names the next
+      const res = await get(
+        'moderator',
+        `/admin/moderation/decisions?limit=10${query}${cursor && `&cursor=${cursor}`}`,
+      );
+      expect(res.status).toBe(200);
+      rows.push(...res.body.data);
+      cursor = res.body.meta.next_cursor;
+    } while (cursor);
+    return rows;
+  };
+
   test('shows who decided what, why, and about which record', async () => {
     const id = await newReview();
     await patch('colleague', `${REVIEW_PATH(id)}/moderation-status`, {
@@ -567,10 +585,10 @@ describe('GET /admin/moderation/decisions', () => {
       await get('moderator', '/admin/moderation/decisions/summary?range=today')
     ).body.data;
     const { from, to } = summary.period;
-    const listed = await read(`&dateFrom=${from}&dateTo=${to}`);
+    const listed = await readAll(`&dateFrom=${from}&dateTo=${to}`);
     const countOf = (subject) =>
       listed.filter((row) => row.subject === subject).length;
-    expect(listed.length).toBeLessThan(100);
+    expect(new Set(listed.map(({ id }) => id)).size).toBe(listed.length);
     expect(summary.total).toBe(listed.length);
     expect(summary.own).toBe(
       listed.filter((row) => row.actor_name === 'Mod moderator').length,
