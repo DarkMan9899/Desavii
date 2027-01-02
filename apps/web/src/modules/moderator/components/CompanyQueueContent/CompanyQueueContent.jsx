@@ -18,6 +18,7 @@ import { statusOptions } from '../../../../utils/recordStatus.js';
 import {
   RecordLink,
   StaffPage,
+  companyVisibility,
   useAdminPartnersQuery,
 } from '../../../admin/index.js';
 import { COMPANY_QUEUE } from '../../constants/queues.js';
@@ -83,7 +84,7 @@ export default function CompanyQueueContent() {
       render: (company) => (
         <StatusBadge
           kind="partnerModeration"
-          status={company.moderation_status}
+          status={companyVisibility(company)}
         />
       ),
     },

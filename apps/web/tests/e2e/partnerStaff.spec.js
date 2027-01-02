@@ -43,6 +43,9 @@ async function login(page, email, password, workspace) {
 }
 
 test.describe('Partner staff invite/accept — happy path', () => {
+  // Ten page loads of four people: about 25 s alone, the limit is 30 s.
+  test.slow();
+
   test('an owner invites a real user by email, and that user accepts and joins the roster', async ({
     page,
   }) => {
@@ -55,7 +58,9 @@ test.describe('Partner staff invite/accept — happy path', () => {
     await page.getByLabel('Business email').fill('contact@e2e-staff.example');
     await page.getByLabel('Business phone').fill('+37400000077');
     await page.getByRole('button', { name: 'Submit for review' }).click();
-    await expect(page.getByText('Under review', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Under review', { exact: true }).first(),
+    ).toBeVisible();
 
     await logout(page);
     await loginAsDevAdmin(page);

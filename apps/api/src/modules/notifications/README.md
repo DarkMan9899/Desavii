@@ -31,7 +31,8 @@ every user-facing label (Phase 4.2).
 - `dto/` — request/response shapes (Ch. 9)
 - `validators/` — Layer 2 structural validation (Ch. 10)
 - `events/` — `notificationListener.js` and, for what platform Managers are
-  told, `managerBookingListener.js`: this module's `DomainEventBus`
+  told, `managerBookingListener.js` and `managerAssignmentListener.js`: this
+  module's `DomainEventBus`
   subscriber registrations — the only place this module reacts to events
   published elsewhere
 - `channels/` — delivery-channel adapters (`emailChannelAdapter.js` port +
@@ -88,6 +89,36 @@ texts of `channels/managerBookingEmailTemplates.js` and links to
   of the same event as the guest or as the company's owner. The unique key on
   event and recipient stands behind that rule.
 - The owner and the guest are told exactly as without Managers.
+
+## What is told about a company (Phase 03.4)
+
+The owner is told of five decisions (`core/domain/companyDecisions.js`):
+approved, rejected, corrections requested, suspended and restored. Notice and
+email name the company, give the reason when there is one and lead to that
+company: to its application when it has to be corrected, otherwise to the
+workspace, with `?company=<id>`. The texts are in
+`channels/companyEmailTemplates.js`. They follow the `PARTNER` preferences.
+
+Except one (Phase 03.5): the email of a suspension is sent even when emails
+about the company are off, because the company can take no new bookings until
+its owner acts. `core/domain/essentialEmails.js` names such events, and
+`NotificationDeliveryService` asks it before the preference. Everything after
+that is the same: one email per decision, retried when the provider fails, and
+not sent when the company was restored or changed its owner meanwhile.
+
+A platform Manager is told of a company newly assigned to them
+(`manager.company_assigned`), with a link to it in the Manager Workspace.
+
+Everything is checked again before an email leaves, and it is not sent
+(`OBSOLETE`) when:
+
+- the company is no longer in the status the email speaks of, or the same
+  decision was made again later with another reason;
+- the recipient no longer owns the company, or the Manager is no longer
+  assigned to it, lost the role or is blocked;
+- the same assignment was announced again after a removal.
+
+The notices in the app stay, as the history of what happened.
 
 ## Emails are not lost (TD-096)
 

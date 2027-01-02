@@ -16,18 +16,23 @@ const ONE_PX_PNG = Buffer.from(
   'base64',
 );
 
-async function asVendor(work) {
+// The seeded vendor's company.
+const VENDOR_PARTNER_ID = 1;
+
+async function asOwner(token, work) {
   const ctx = await playwrightRequest.newContext({
     baseURL: API_BASE,
-    extraHTTPHeaders: {
-      Authorization: `Bearer ${await apiAccessToken(VENDOR)}`,
-    },
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
   });
   try {
     return await work(ctx);
   } finally {
     await ctx.dispose();
   }
+}
+
+async function asVendor(work) {
+  return asOwner(await apiAccessToken(VENDOR), work);
 }
 
 async function expectStatus(response, status) {
@@ -44,21 +49,30 @@ export async function publishAsAdmin(ctx, listingId) {
   await expectStatus(response, 200);
 }
 
-export function submitForReview(listingId) {
-  return asVendor(async (ctx) => {
-    const response = await ctx.post(`listings/${listingId}/submit-for-review`, {
-      data: { publicationPeriodDays: PUBLICATION_PERIOD_DAYS },
-    });
-    await expectStatus(response, 200);
+async function submit(ctx, listingId) {
+  const response = await ctx.post(`listings/${listingId}/submit-for-review`, {
+    data: { publicationPeriodDays: PUBLICATION_PERIOD_DAYS },
   });
+  await expectStatus(response, 200);
 }
 
-/** A complete hotel of the seeded vendor's, waiting for a moderator. */
-export async function createListingAwaitingReview(title) {
-  const listingId = await asVendor(async (ctx) => {
+export function submitForReview(listingId) {
+  return asVendor((ctx) => submit(ctx, listingId));
+}
+
+/**
+ * A complete hotel, waiting for a moderator: the seeded vendor's, or that of
+ * the company whose id and owner's token are given.
+ */
+export async function createListingAwaitingReview(
+  title,
+  { partnerId = VENDOR_PARTNER_ID, ownerToken } = {},
+) {
+  const token = ownerToken ?? (await apiAccessToken(VENDOR));
+  return asOwner(token, async (ctx) => {
     const created = await ctx.post('listings', {
       data: {
-        partnerId: 1,
+        partnerId,
         listingType: 'HOTEL',
         translations: [{ languageId: 1, title }],
       },
@@ -98,16 +112,19 @@ export async function createListingAwaitingReview(title) {
       }),
       201,
     );
+    await submit(ctx, id);
     return id;
   });
-  await submitForReview(listingId);
-  return listingId;
 }
 
-/** Best-effort teardown: a failed clean-up never hides the test's result. */
-export async function deleteListing(listingId) {
+/**
+ * Best-effort teardown: a failed clean-up never hides the test's result. The
+ * listing is the seeded vendor's, or that of the owner whose token is given.
+ */
+export async function deleteListing(listingId, ownerToken) {
   try {
-    await asVendor((ctx) => ctx.delete(`listings/${listingId}`));
+    const token = ownerToken ?? (await apiAccessToken(VENDOR));
+    await asOwner(token, (ctx) => ctx.delete(`listings/${listingId}`));
   } catch {
     // The database is rebuilt before every run.
   }

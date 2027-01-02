@@ -43,8 +43,10 @@ test.describe('Booking notifications of a platform manager', () => {
     });
     const { id } = await findBookableHotel(adminApi);
     const hotel = (await (await adminApi.get(`listings/${id}`)).json()).data;
-    const companies = (await (await adminApi.get('partners/admin')).json())
-      .data;
+    // The seeded companies come first; the newest are those of other specs.
+    const companies = (
+      await (await adminApi.get('partners/admin?sort=oldest')).json()
+    ).data;
     hotelCompany = companies.find((company) => company.id === hotel.partner_id);
     otherCompany = companies.find(
       (company) =>

@@ -11,12 +11,19 @@ import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
 import { withTransaction } from '../../../infrastructure/database/transaction.js';
 import { isPartnerOwner } from '../../../infrastructure/database/repositories/partnerEmployeeRepository.js';
 import { assertUnchangedSince } from '../../../core/domain/decisionGuard.js';
+import {
+  COMPANY_STANDINGS,
+  companyStanding,
+} from '../../../core/domain/companyStanding.js';
 import { PARTNER_CAPABILITIES } from '../../../core/domain/partnerCapabilities.js';
 import {
   assertIsPartnerMember,
   assertPartnerCapability,
 } from '../authorization/partnerAuthorization.js';
-import { resolveLocaleIds } from '../../../infrastructure/database/repositories/languageRepository.js';
+import {
+  findLanguageIdByCode,
+  resolveLocaleIds,
+} from '../../../infrastructure/database/repositories/languageRepository.js';
 import {
   classifyMimeType,
   isWithinSizeLimit,
@@ -54,16 +61,38 @@ const APPLICATION_DECISION_EVENTS = Object.freeze({
   REJECTED: EVENT_TYPES.PARTNER_REJECTED,
   NEEDS_CHANGES: EVENT_TYPES.PARTNER_NEEDS_CHANGES,
 });
+// The owner has to know why, so these are refused without a reason.
+const EXPLAINED_STATUSES = ['REJECTED', 'NEEDS_CHANGES', 'FLAGGED'];
+
+/** What the reviewer wrote to the owner, or `null` where nothing is needed. */
+function readReason(statusCode, reviewNote) {
+  if (!EXPLAINED_STATUSES.includes(statusCode)) return null;
+  const reason = reviewNote?.trim();
+  if (!reason) {
+    throw new ValidationError('A reason the owner can read is required.', [
+      { field: 'reviewNote', issue: 'REQUIRED' },
+    ]);
+  }
+  return reason;
+}
+
+/**
+ * Deciding the same once more would tell the owner twice, and silently drop
+ * the second reason.
+ */
+function assertIsNewDecision(currentStatusCode, statusCode) {
+  if (currentStatusCode === statusCode) {
+    throw new ConflictError(
+      `The company is already in ${statusCode} state.`,
+      'DECISION_ALREADY_MADE',
+    );
+  }
+}
+
 // An owner may only edit/submit their OWN application while it's
-// actually theirs to change — never once it's under review or already
-// resolved.
-const OWNER_EDITABLE_STATUSES = ['DRAFT', 'NEEDS_CHANGES'];
-// A user may not start a second application while one is already
-// in-flight (DRAFT/PENDING/NEEDS_CHANGES) — a real, conservative default
-// to prevent confusing duplicate applications, not a permanent ban:
-// nothing stops a new application once a prior one is fully resolved
-// (APPROVED/REJECTED).
-const IN_PROGRESS_STATUSES = ['DRAFT', 'PENDING', 'NEEDS_CHANGES'];
+// actually theirs to change — never while it's under review or once it is
+// approved. A rejected company is corrected and submitted again (Phase 03.3).
+const OWNER_EDITABLE_STATUSES = ['DRAFT', 'NEEDS_CHANGES', 'REJECTED'];
 // P1.2: no legal/KYC document requirement is defined for Desavii yet —
 // deliberately NOT invented here (see the Master Roadmap's explicit
 // instruction). This is the one real extension point: a future
@@ -81,10 +110,17 @@ const REQUIRED_FIELDS_TO_SUBMIT = [
 // SUSPENDED/RESTORED value — a partner's "moderation" lifecycle (as
 // opposed to its "verification" lifecycle) only ever moves between
 // APPROVED (visible, in good standing) and FLAGGED (hidden from the
-// public Companies directory/profile — see `mysqlPartnerRepository.js`'s
-// `listPublic`/`findPublicBySlug`, both scoped to `ms.code = 'APPROVED'`).
-// "Suspend" sets FLAGGED; "restore" sets APPROVED back.
+// public, with all its listings — see `core/domain/companyStanding.js`).
+// "Suspend" sets FLAGGED; "restore" sets APPROVED back. Both are only for a
+// company whose application is approved: before that there is nothing to
+// hide, and "restore" would pass for an approval nobody gave.
 const MODERATION_STATUSES = ['APPROVED', 'FLAGGED'];
+const MODERATION_DECISION_EVENTS = Object.freeze({
+  APPROVED: EVENT_TYPES.PARTNER_RESTORED,
+  FLAGGED: EVENT_TYPES.PARTNER_SUSPENDED,
+});
+
+const OWNER_ROLE = 'OWNER';
 
 /**
  * PartnerService — public Service for the Partners module.
@@ -149,29 +185,22 @@ export class PartnerService {
     if (!granted) throw new AuthorizationError();
   }
 
+  /** The companies whose workspace this user has: every one they belong to, whatever its status. */
   async getMyPartnerships(principal) {
-    // P1.2 (Master Roadmap): approvedOnly — see
-    // mysqlPartnerRepository.js#listMembershipsForUser's own doc comment
-    // for why this specific caller (feeding AuthContext's
-    // RequirePartner-gating `partnerships` array) must never include an
-    // in-progress application.
-    return this.#partnerRepository.listMembershipsForUser(principal.userId, {
-      approvedOnly: true,
-    });
+    return this.#partnerRepository.listMembershipsForUser(principal.userId);
   }
 
   /**
-   * P1.2 (Master Roadmap) — `GET /partners/applications` — every
-   * partner org this user owns/belongs to, REGARDLESS of status
-   * (unlike `getMyPartnerships`/`GET /partners/mine`, which is
-   * deliberately approved-only — see that method's own comment). This
-   * is how the frontend discovers "do I already have an application"
-   * (DRAFT/PENDING/NEEDS_CHANGES/REJECTED all included) without needing
-   * to already know its id.
+   * `GET /partners/applications` — the companies this user applied for and
+   * owns, whatever became of each application. A company they only work for
+   * is not among them: its application is its owner's.
    */
   async getMyApplications(principal) {
     if (!principal) throw new AuthenticationError();
-    return this.#partnerRepository.listMembershipsForUser(principal.userId);
+    const memberships = await this.#partnerRepository.listMembershipsForUser(
+      principal.userId,
+    );
+    return memberships.filter(({ roleCode }) => roleCode === OWNER_ROLE);
   }
 
   /** Owner-only gate shared by every self-service application method below — 404-masked, matching this codebase's "don't reveal existence to a non-owner" convention elsewhere (payments, bookings). */
@@ -207,84 +236,54 @@ export class PartnerService {
   }
 
   /**
-   * P1.2 (Master Roadmap) — starts a new self-service partner
-   * application as a DRAFT. Any authenticated user may apply; no
-   * special permission is required (becoming a partner applicant is
-   * open by design — `partner.verify` only gates the admin REVIEW side).
-   * Refuses a second in-flight application while one already exists
-   * (see IN_PROGRESS_STATUSES) — a real, conservative default against
-   * confusing duplicates, not a permanent restriction.
+   * Starts a new company as a DRAFT application of its own. Any
+   * authenticated user may apply, for as many companies as they have (D02):
+   * one that waits for its decision does not stand in the way of another.
+   *
+   * What is refused is the same application sent twice (a double click, a
+   * repeated request, a second tab): the person already has an undecided
+   * application for a company of that name. Their requests run one after the
+   * other (`lockOwner`), so two sent at the same moment cannot both pass.
    */
   async applyToBecomePartner(principal, data) {
     if (!principal) throw new AuthenticationError();
 
-    const existing = await this.#partnerRepository.listMembershipsForUser(
-      principal.userId,
-    );
-    if (existing.length > 0) {
-      const details = await Promise.all(
-        existing.map((m) => this.#partnerRepository.findByIdAdmin(m.partnerId)),
-      );
-      const inProgress = details.find((d) =>
-        IN_PROGRESS_STATUSES.includes(d.verificationStatusCode),
-      );
-      if (inProgress) {
-        throw new ConflictError(
-          'You already have an in-progress partner application.',
-          'APPLICATION_ALREADY_IN_PROGRESS',
-        );
-      }
-    }
-
-    const { legalName, displayName, description, email, phone, website } = data;
-    if (!displayName || !displayName.trim()) {
+    const displayName = data.displayName?.trim();
+    if (!displayName) {
       throw new ValidationError('A business/display name is required.', [
         { field: 'displayName', issue: 'REQUIRED' },
       ]);
     }
 
     return withTransaction(async (connection) => {
-      let slug = slugify(displayName);
-      if (!slug) slug = `partner-${Date.now()}`;
-      // Auto-suffixed on collision rather than surfaced as a validation
-      // error — the onboarding form never shows a "slug" field at all
-      // (unlike the Listing Wizard's explicit, user-editable slug field),
-      // so there is nothing for an applicant to "fix" themselves.
-      let attempt = 0;
-      let candidateSlug = slug;
-      // eslint-disable-next-line no-await-in-loop -- small, bounded collision-retry loop, not a hot path
-      let exists = await this.#partnerRepository.slugExists(
-        candidateSlug,
+      await this.#partnerRepository.lockOwner(principal.userId, connection);
+      const isRepeated = await this.#partnerRepository.hasUndecidedApplication(
+        principal.userId,
+        displayName,
         connection,
       );
-      while (exists) {
-        attempt += 1;
-        candidateSlug = `${slug}-${attempt + 1}`;
-        // eslint-disable-next-line no-await-in-loop -- small, bounded collision-retry loop, not a hot path
-        exists = await this.#partnerRepository.slugExists(
-          candidateSlug,
-          connection,
+      if (isRepeated) {
+        throw new ConflictError(
+          'You already have an application for a company with this name.',
+          'COMPANY_APPLICATION_EXISTS',
         );
       }
 
-      // P1.3 (Master Roadmap): the onboarding form has no locale-tab
-      // UI (a single "About your business" textarea), so this always
-      // writes to the server's default language — same precedent as
-      // `listingService.js#updateMedia`'s alt-text/caption write via
-      // `resolveLocaleIds()` with no argument.
-      const { defaultLocaleId } = await resolveLocaleIds(undefined, connection);
       const created = await this.#partnerRepository.createApplication(
         {
-          legalName: legalName?.trim() || displayName.trim(),
-          displayName: displayName.trim(),
-          slug: candidateSlug,
-          description: description?.trim() || null,
-          languageId: defaultLocaleId,
-          email: email?.trim() || null,
-          phone: phone?.trim() || null,
-          website: website?.trim() || null,
+          legalName: data.legalName?.trim() || displayName,
+          displayName,
+          slug: await this.#findFreeSlug(displayName, connection),
+          email: data.email?.trim() || null,
+          phone: data.phone?.trim() || null,
+          website: data.website?.trim() || null,
           ownerUserId: principal.userId,
         },
+        connection,
+      );
+      const descriptions = await this.#saveDescriptions(
+        created.id,
+        data.descriptions,
         connection,
       );
 
@@ -299,8 +298,53 @@ export class PartnerService {
         connection,
       );
 
-      return created;
+      return { ...created, translations: descriptions };
     });
+  }
+
+  /**
+   * The company's address on the site, from its name. Numbered when it is
+   * taken rather than refused: the form shows no address to correct.
+   */
+  async #findFreeSlug(displayName, connection) {
+    const slug = slugify(displayName) || `partner-${Date.now()}`;
+    let candidate = slug;
+    let attempt = 1;
+    // eslint-disable-next-line no-await-in-loop -- a short search: each step depends on the one before
+    while (await this.#partnerRepository.slugExists(candidate, connection)) {
+      attempt += 1;
+      candidate = `${slug}-${attempt}`;
+    }
+    return candidate;
+  }
+
+  /**
+   * Writes each given text under its own language and leaves every other
+   * language as it is. Nothing is ever stored under a language the writer
+   * did not name (TD-154).
+   *
+   * @param {number} partnerId
+   * @param {Record<string, string>|undefined} descriptions text by language code
+   * @returns {Promise<Array<object>>} all stored texts of the company
+   */
+  async #saveDescriptions(partnerId, descriptions, connection) {
+    // One after the other: they share the transaction's connection.
+    // eslint-disable-next-line no-restricted-syntax
+    for (const [languageCode, text] of Object.entries(descriptions ?? {})) {
+      // eslint-disable-next-line no-await-in-loop
+      const languageId = await findLanguageIdByCode(languageCode, connection);
+      if (languageId === null) {
+        throw new ValidationError('This language is not available.', [
+          { field: `descriptions.${languageCode}`, issue: 'UNKNOWN_LANGUAGE' },
+        ]);
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await this.#partnerRepository.upsertTranslation(
+        { partnerId, languageId, description: text.trim() },
+        connection,
+      );
+    }
+    return this.#partnerRepository.findTranslations(partnerId, connection);
   }
 
   /** Owner-only read of an in-progress or resolved application — full detail, including the admin's reviewNote if any. */
@@ -311,78 +355,96 @@ export class PartnerService {
     return application;
   }
 
-  /** Owner-only edit — only while the application is still theirs to change (see OWNER_EDITABLE_STATUSES). */
-  async updateMyApplication(principal, partnerId, data) {
-    await this.#assertOwnsApplication(principal, partnerId);
-    const before = await this.#partnerRepository.findByIdAdmin(partnerId);
-    if (!before) throw new NotFoundError('Application not found.');
-    if (!OWNER_EDITABLE_STATUSES.includes(before.verificationStatusCode)) {
+  /**
+   * The owner's application, held until the transaction ends, if it is theirs
+   * to change now (see OWNER_EDITABLE_STATUSES). Holding the row keeps an
+   * edit, a submission and a reviewer's decision from crossing each other.
+   */
+  async #lockEditableApplication(partnerId, connection) {
+    const application = await this.#lockPartner(partnerId, connection);
+    if (!OWNER_EDITABLE_STATUSES.includes(application.verificationStatusCode)) {
       throw new ConflictError(
-        'This application can no longer be edited in its current state.',
+        'This application cannot be changed in its current state.',
         'APPLICATION_NOT_EDITABLE',
       );
     }
+    return application;
+  }
 
-    const { legalName, displayName, description, email, phone, website } = data;
-    let languageId;
-    if (description !== undefined) {
-      ({ defaultLocaleId: languageId } = await resolveLocaleIds());
-    }
-    return this.#partnerRepository.updateApplication(partnerId, {
-      legalName: legalName?.trim(),
-      displayName: displayName?.trim(),
-      description: description?.trim(),
-      languageId,
-      email: email?.trim(),
-      phone: phone?.trim(),
-      website: website?.trim(),
+  /** Owner-only edit — only while the application is still theirs to change. */
+  async updateMyApplication(principal, partnerId, data) {
+    await this.#assertOwnsApplication(principal, partnerId);
+
+    return withTransaction(async (connection) => {
+      await this.#lockEditableApplication(partnerId, connection);
+      if (data.descriptions) {
+        await this.#partnerRepository.touch(partnerId, connection);
+        await this.#saveDescriptions(partnerId, data.descriptions, connection);
+      }
+      return this.#partnerRepository.updateApplication(
+        partnerId,
+        {
+          legalName: data.legalName?.trim(),
+          displayName: data.displayName?.trim(),
+          email: data.email?.trim(),
+          phone: data.phone?.trim(),
+          website: data.website?.trim(),
+        },
+        connection,
+      );
     });
   }
 
   /**
-   * Owner-only — moves a DRAFT/NEEDS_CHANGES application to PENDING
-   * (awaiting admin review), clearing any prior reviewNote (a stale
-   * "please fix X" from a previous round must never linger against a
-   * freshly resubmitted application — see migration 0030's own comment).
+   * Owner-only — hands the application to the reviewers (PENDING), the first
+   * time or again after it was returned or rejected. It stays the same
+   * company: its data, people and listings are kept, and so is a suspension,
+   * which only Restore lifts. The reviewer's note is cleared from the company
+   * because it no longer applies; the decision it came with stays in the
+   * audit log.
    * Validates the same minimal, non-KYC contact-reachability fields
    * REQUIRED_FIELDS_TO_SUBMIT names; see that constant's comment for the
    * real, deliberate KYC extension point this does NOT implement.
    */
   async submitMyApplication(principal, partnerId) {
     await this.#assertOwnsApplication(principal, partnerId);
-    const before = await this.#partnerRepository.findByIdAdmin(partnerId);
-    if (!before) throw new NotFoundError('Application not found.');
-    if (!OWNER_EDITABLE_STATUSES.includes(before.verificationStatusCode)) {
-      throw new ConflictError(
-        'This application has already been submitted.',
-        'APPLICATION_NOT_EDITABLE',
+
+    return withTransaction(async (connection) => {
+      const before = await this.#lockEditableApplication(partnerId, connection);
+
+      const missing = REQUIRED_FIELDS_TO_SUBMIT.filter(
+        (field) => !before[field],
       );
-    }
+      if (missing.length > 0) {
+        throw new ValidationError(
+          'Please complete all required fields before submitting.',
+          missing.map((field) => ({ field, issue: 'REQUIRED' })),
+        );
+      }
 
-    const missing = REQUIRED_FIELDS_TO_SUBMIT.filter((field) => !before[field]);
-    if (missing.length > 0) {
-      throw new ValidationError(
-        'Please complete all required fields before submitting.',
-        missing.map((field) => ({ field, issue: 'REQUIRED' })),
+      const updated = await this.#partnerRepository.updateVerificationStatus(
+        partnerId,
+        'PENDING',
+        { reviewNote: null },
+        connection,
       );
-    }
 
-    const updated = await this.#partnerRepository.updateVerificationStatus(
-      partnerId,
-      'PENDING',
-      { reviewNote: null },
-    );
+      await this.#auditLogger.record(
+        {
+          actorId: principal.userId,
+          action: 'partner.application_submitted',
+          targetType: 'partner',
+          targetId: partnerId,
+          beforeSnapshot: {
+            verificationStatusCode: before.verificationStatusCode,
+          },
+          afterSnapshot: { verificationStatusCode: 'PENDING' },
+        },
+        connection,
+      );
 
-    await this.#auditLogger.record({
-      actorId: principal.userId,
-      action: 'partner.application_submitted',
-      targetType: 'partner',
-      targetId: partnerId,
-      beforeSnapshot: { verificationStatusCode: before.verificationStatusCode },
-      afterSnapshot: { verificationStatusCode: 'PENDING' },
+      return updated;
     });
-
-    return updated;
   }
 
   /**
@@ -394,7 +456,11 @@ export class PartnerService {
     await this.#assertIsMember(principal, partnerId);
     const partner = await this.#partnerRepository.findByIdAdmin(partnerId);
     if (!partner) throw new NotFoundError('Partner not found.');
-    return partner;
+    // The reviewer wrote the note to the applicant, not to the staff.
+    const isOwner = await isPartnerOwner(principal.userId, partnerId);
+    return isOwner
+      ? partner
+      : { ...partner, reviewNote: null, suspensionReason: null };
   }
 
   /**
@@ -424,21 +490,28 @@ export class PartnerService {
       ({ localeId: languageId } = await resolveLocaleIds(locale));
     }
 
-    const updated = await this.#partnerRepository.updateProfile(partnerId, {
-      displayName: displayName?.trim(),
-      email: email?.trim(),
-      phone: phone?.trim(),
-      website: website?.trim(),
-      socialLinks,
-    });
-
-    if (description !== undefined) {
-      await this.#partnerRepository.upsertTranslation({
+    // Together: a reviewer either sees the whole change or none of it.
+    await withTransaction(async (connection) => {
+      await this.#partnerRepository.updateProfile(
         partnerId,
-        languageId,
-        description: description.trim(),
-      });
-    }
+        {
+          displayName: displayName?.trim(),
+          email: email?.trim(),
+          phone: phone?.trim(),
+          website: website?.trim(),
+          socialLinks,
+        },
+        connection,
+      );
+      if (description !== undefined) {
+        await this.#partnerRepository.touch(partnerId, connection);
+        await this.#partnerRepository.upsertTranslation(
+          { partnerId, languageId, description: description.trim() },
+          connection,
+        );
+      }
+    });
+    const updated = await this.#partnerRepository.findByIdAdmin(partnerId);
 
     await this.#auditLogger.record({
       actorId: principal.userId,
@@ -449,9 +522,7 @@ export class PartnerService {
       afterSnapshot: { displayName: updated.displayName },
     });
 
-    return description !== undefined
-      ? this.#partnerRepository.findByIdAdmin(partnerId)
-      : updated;
+    return updated;
   }
 
   /**
@@ -517,12 +588,47 @@ export class PartnerService {
     return this.#partnerRepository.findOwnerUserId(partnerId);
   }
 
-  async listPublicPartners({ cursor, limit } = {}) {
-    return this.#partnerRepository.listPublic({ cursor, limit });
+  /**
+   * For a message about a decision that is about to leave: where the company
+   * stands at this moment, and who its owner is. `null` once it is deleted.
+   */
+  async getDecisionState(partnerId) {
+    const [partner, ownerUserId] = await Promise.all([
+      this.#partnerRepository.findByIdAdmin(partnerId),
+      this.#partnerRepository.findOwnerUserId(partnerId),
+    ]);
+    if (!partner) return null;
+    const {
+      verificationStatusCode,
+      moderationStatusCode,
+      reviewNote,
+      suspensionReason,
+    } = partner;
+    return {
+      verificationStatusCode,
+      moderationStatusCode,
+      reviewNote,
+      suspensionReason,
+      ownerUserId,
+    };
+  }
+
+  async listPublicPartners({ cursor, limit, locale } = {}) {
+    const { localeId, defaultLocaleId } = await resolveLocaleIds(locale);
+    return this.#partnerRepository.listPublic({
+      cursor,
+      limit,
+      localeId,
+      defaultLocaleId,
+    });
   }
 
   async getPublicPartnerBySlug(slug) {
-    const partner = await this.#partnerRepository.findPublicBySlug(slug);
+    const { defaultLocaleId } = await resolveLocaleIds();
+    const partner = await this.#partnerRepository.findPublicBySlug(
+      slug,
+      defaultLocaleId,
+    );
     if (!partner) {
       throw new NotFoundError('Company not found.');
     }
@@ -551,11 +657,14 @@ export class PartnerService {
    * @param {{cursor?: string|null, limit?: number, locale?: string}} [paginationOpts]
    */
   async getPublicPartnerListings(slug, { cursor, limit, locale } = {}) {
-    const partner = await this.#partnerRepository.findPublicBySlug(slug);
+    const { localeId, defaultLocaleId } = await resolveLocaleIds(locale);
+    const partner = await this.#partnerRepository.findPublicBySlug(
+      slug,
+      defaultLocaleId,
+    );
     if (!partner) {
       throw new NotFoundError('Company not found.');
     }
-    const { localeId, defaultLocaleId } = await resolveLocaleIds(locale);
     return this.#partnerRepository.listPublicListingsForPartner(partner.id, {
       cursor,
       limit,
@@ -610,52 +719,60 @@ export class PartnerService {
    * locked), and the decision, its audit record and the check that the
    * company is still as the reviewer saw it are one transaction.
    *
-   * @param {{reviewNote?: string, seenUpdatedAt?: string}} [opts] `reviewNote`: required, non-empty for
-   *   NEEDS_CHANGES (the applicant needs to know what to fix); optional
-   *   for REJECTED (a reason, if the admin wants to give one); ignored
-   *   for APPROVED.
+   * @param {{reviewNote?: string, seenUpdatedAt?: string}} [opts] `reviewNote`:
+   *   the reason, which the owner reads; required for NEEDS_CHANGES and
+   *   REJECTED, ignored for APPROVED.
    */
   async updateVerificationStatus(principal, partnerId, statusCode, opts = {}) {
     if (!VERIFICATION_STATUSES.includes(statusCode)) {
       throw new ValidationError('Invalid verification status.');
     }
     await this.#assertPermission(principal, 'partner.verify');
+    const reason = readReason(statusCode, opts.reviewNote);
 
     const updated = await withTransaction((connection) =>
       this.#decideOnApplication(
         principal,
         partnerId,
         statusCode,
-        opts,
+        { reason, seenUpdatedAt: opts.seenUpdatedAt },
         connection,
       ),
     );
-
-    const eventType = APPLICATION_DECISION_EVENTS[statusCode];
-    if (eventType) {
-      await this.#eventBus.publish(
-        createDomainEvent({
-          eventType,
-          actorId: principal.userId,
-          resourceType: 'partner',
-          resourceId: partnerId,
-          payload: {
-            partnerId,
-            partnerName: updated.displayName,
-            reviewNote: updated.reviewNote,
-          },
-        }),
-      );
-    }
-
+    await this.#announceDecision(
+      principal,
+      APPLICATION_DECISION_EVENTS[statusCode],
+      updated,
+      reason,
+    );
     return updated;
+  }
+
+  /** Only after the decision is saved: nobody hears of one that failed. */
+  async #announceDecision(principal, eventType, partner, reason) {
+    if (!eventType) return;
+    await this.#eventBus.publish(
+      createDomainEvent({
+        eventType,
+        actorId: principal.userId,
+        resourceType: 'partner',
+        resourceId: partner.id,
+        payload: {
+          partnerId: partner.id,
+          partnerName: partner.displayName,
+          reviewNote: reason,
+          // An approval does not lift a suspension, and must not sound so.
+          isSuspended: companyStanding(partner) === COMPANY_STANDINGS.SUSPENDED,
+        },
+      }),
+    );
   }
 
   async #decideOnApplication(
     principal,
     partnerId,
     statusCode,
-    { reviewNote, seenUpdatedAt },
+    { reason, seenUpdatedAt },
     connection,
   ) {
     const before = await this.#lockPartner(partnerId, connection);
@@ -670,6 +787,7 @@ export class PartnerService {
         'INVALID_APPLICATION_TRANSITION',
       );
     }
+    assertIsNewDecision(before.verificationStatusCode, statusCode);
     if (
       statusCode === 'NEEDS_CHANGES' &&
       before.verificationStatusCode !== 'PENDING'
@@ -680,24 +798,13 @@ export class PartnerService {
       );
     }
 
-    if (statusCode === 'NEEDS_CHANGES' && !reviewNote?.trim()) {
-      throw new ValidationError(
-        'A note explaining what needs to change is required.',
-        [{ field: 'reviewNote', issue: 'REQUIRED' }],
-      );
-    }
-
     const updated = await this.#partnerRepository.updateVerificationStatus(
       partnerId,
       statusCode,
       {
-        // Cleared on APPROVED (nothing left to fix); set on
-        // NEEDS_CHANGES/REJECTED when the admin supplied one; left
-        // untouched (undefined) only never happens here — every branch
-        // has an explicit value, so a stale note can never silently
-        // survive a new decision.
-        reviewNote:
-          statusCode === 'APPROVED' ? null : (reviewNote?.trim() ?? null),
+        // `null` when nothing is left to explain: the note of an earlier
+        // decision never survives a new one.
+        reviewNote: reason,
         alsoApproveModerationStatus: statusCode === 'APPROVED',
       },
       connection,
@@ -714,7 +821,7 @@ export class PartnerService {
         },
         afterSnapshot: {
           verificationStatusCode: statusCode,
-          reviewNote: reviewNote ?? null,
+          reviewNote: reason,
         },
       },
       connection,
@@ -737,28 +844,34 @@ export class PartnerService {
    * Stage 11.2: `PATCH /partners/admin/:id/moderation-status` —
    * suspend (FLAGGED) or restore (APPROVED) an already-verified
    * partner's public visibility. Requires `partner.moderate`.
+   *
+   * @param {{reviewNote?: string, seenUpdatedAt?: string}} [opts] `reviewNote`:
+   *   why, which the owner reads; required to suspend, ignored to restore.
    */
   async updateModerationStatus(
     principal,
     partnerId,
     statusCode,
-    { seenUpdatedAt } = {},
+    { reviewNote, seenUpdatedAt } = {},
   ) {
     if (!MODERATION_STATUSES.includes(statusCode)) {
       throw new ValidationError('Invalid moderation status.');
     }
     await this.#assertPermission(principal, 'partner.moderate');
+    const reason = readReason(statusCode, reviewNote);
 
-    return withTransaction(async (connection) => {
+    const updated = await withTransaction(async (connection) => {
       const before = await this.#lockPartner(partnerId, connection);
       assertUnchangedSince(before, seenUpdatedAt);
+      if (before.verificationStatusCode !== 'APPROVED') {
+        throw new ConflictError(
+          'Only an approved company can be suspended or restored.',
+          'COMPANY_NOT_APPROVED',
+        );
+      }
+      assertIsNewDecision(before.moderationStatusCode, statusCode);
 
-      const updated = await this.#partnerRepository.updateModerationStatus(
-        partnerId,
-        statusCode,
-        connection,
-      );
-
+      // Recorded first: the reason of a suspension is read from here.
       await this.#auditLogger.record(
         {
           actorId: principal.userId,
@@ -766,13 +879,27 @@ export class PartnerService {
           targetType: 'partner',
           targetId: partnerId,
           beforeSnapshot: { moderationStatusCode: before.moderationStatusCode },
-          afterSnapshot: { moderationStatusCode: statusCode },
+          afterSnapshot: {
+            moderationStatusCode: statusCode,
+            ...(reason && { reviewNote: reason }),
+          },
         },
         connection,
       );
 
-      return updated;
+      return this.#partnerRepository.updateModerationStatus(
+        partnerId,
+        statusCode,
+        connection,
+      );
     });
+    await this.#announceDecision(
+      principal,
+      MODERATION_DECISION_EVENTS[statusCode],
+      updated,
+      reason,
+    );
+    return updated;
   }
 }
 

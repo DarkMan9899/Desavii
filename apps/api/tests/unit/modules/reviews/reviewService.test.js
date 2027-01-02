@@ -33,6 +33,7 @@ function buildService(overrides = {}) {
   const service = new ReviewService({
     reviewRepository,
     bookingService,
+    listingService: overrides.listingService,
     auditLogger,
   });
   return { service, reviewRepository, bookingService, auditLogger };
@@ -127,16 +128,32 @@ describe('ReviewService.getReviewForBooking', () => {
 });
 
 describe('ReviewService read methods', () => {
-  test('listReviewsForListing delegates to the repository', async () => {
-    const { service, reviewRepository } = buildService();
+  test('listReviewsForListing reads the reviews of a listing the caller may open', async () => {
+    const getListing = jest.fn().mockResolvedValue({ id: 5 });
+    const { service, reviewRepository } = buildService({
+      listingService: { getListing },
+    });
     reviewRepository.listByListingId.mockResolvedValue({
       rows: [],
       meta: { has_more: false },
     });
-    await service.listReviewsForListing(5, { limit: 20 });
+    await service.listReviewsForListing(PRINCIPAL, 5, { limit: 20 });
+    expect(getListing).toHaveBeenCalledWith(PRINCIPAL, 5);
     expect(reviewRepository.listByListingId).toHaveBeenCalledWith(5, {
       limit: 20,
     });
+  });
+
+  test('listReviewsForListing reads none of a listing that is not public', async () => {
+    const { service, reviewRepository } = buildService({
+      listingService: {
+        getListing: jest.fn().mockRejectedValue(new NotFoundError()),
+      },
+    });
+    await expect(
+      service.listReviewsForListing(null, 5, { limit: 20 }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(reviewRepository.listByListingId).not.toHaveBeenCalled();
   });
 
   test('getSummaryForListing delegates to the repository', async () => {

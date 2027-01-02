@@ -24,7 +24,7 @@
  * the API), whatever company role the same person may have of their own.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import ManagerContext from '../contexts/ManagerContext.jsx';
 import PartnerContext from '../contexts/PartnerContext.jsx';
@@ -32,6 +32,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useMyManagedCompaniesQuery } from '../modules/managers/index.js';
 import { COMPANY_ROLES } from '../modules/availability/utils/partnerCapabilities.js';
 import useActiveCompany from '../hooks/useActiveCompany.js';
+import useRequestedCompany from '../hooks/useRequestedCompany.js';
 import { onAccessRevalidated } from '../api/authEvents.js';
 import usePurgeOnAccessLoss from './usePurgeOnAccessLoss.js';
 import { createAccessSnapshot } from '../utils/accessSnapshot.js';
@@ -53,6 +54,20 @@ export default function ManagerProvider({ children }) {
     [companies, user?.id],
   );
   usePurgeOnAccessLoss(accessSnapshot);
+
+  // The notice of a new assignment can be opened before this list has heard
+  // of it: then it is read once more, and not again if it is still unknown.
+  const { requestedId } = useRequestedCompany();
+  const isUnknownRequest =
+    requestedId !== null &&
+    companies !== undefined &&
+    !companies.some(({ partner_id: id }) => id === requestedId);
+  const lastLookedUp = useRef(null);
+  useEffect(() => {
+    if (!isUnknownRequest || lastLookedUp.current === requestedId) return;
+    lastLookedUp.current = requestedId;
+    refetch();
+  }, [isUnknownRequest, requestedId, refetch]);
 
   const { activeCompany, activeCompanyId, selectCompany } = useActiveCompany({
     workspace: 'manager',

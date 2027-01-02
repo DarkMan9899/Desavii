@@ -12,6 +12,18 @@ request/response shapes.
 repositories, or business logic exist yet — this module is implemented in
 a future sprint per the project roadmap.
 
+**Phase 03.1 — the company counts too:** a listing is public and bookable only
+while its company is active (`listingVisibilitySql.js`, `isPubliclyVisible`,
+`assertBookable`). Publishing, approving and reviving a listing of a company
+that is not active is `409 COMPANY_NOT_ACTIVE`; returning it, unpublishing it
+and extending a running publication stay possible. The listing keeps its own
+status, so it is public again when the company is.
+
+**Phase 03.2 — drafts before the approval (D06):** a company that is not
+approved yet, or was rejected (Phase 03.3), creates and edits listings and
+sends them for review like any other. They cannot be approved or published until the company is active, and
+the company's approval publishes none of them.
+
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)

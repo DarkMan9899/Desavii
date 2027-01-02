@@ -1,8 +1,11 @@
 /**
  * Saves an application as a draft, and sends it for review. The first save
- * creates it. A draft that was saved but refused for review stays a draft.
+ * creates the company; `onCreated` then learns its id, also when it was
+ * saved but refused for review: it stays a draft, and the next save must
+ * change it instead of creating another.
  *
- * @param {number|undefined} applicationId - of the one in progress, if any.
+ * @param {number|undefined} applicationId - of the company, if it exists.
+ * @param {(id: number) => void} onCreated
  */
 
 import { useState } from 'react';
@@ -10,7 +13,7 @@ import { useCreateApplicationMutation } from '../mutations/useCreateApplicationM
 import { useSubmitApplicationMutation } from '../mutations/useSubmitApplicationMutation.js';
 import { useUpdateApplicationMutation } from '../mutations/useUpdateApplicationMutation.js';
 
-export default function useSaveApplication(applicationId) {
+export default function useSaveApplication(applicationId, onCreated) {
   const create = useCreateApplicationMutation();
   const update = useUpdateApplicationMutation(applicationId);
   const submit = useSubmitApplicationMutation();
@@ -26,10 +29,15 @@ export default function useSaveApplication(applicationId) {
     return data.id;
   }
 
-  const runAs = (kind, perform) => async (values) => {
+  const runAs = (kind, next) => async (values) => {
     setRunning(kind);
     try {
-      await perform(values);
+      const id = await save(values);
+      try {
+        await next(id);
+      } finally {
+        if (!applicationId) onCreated(id);
+      }
     } finally {
       setRunning(null);
     }
@@ -37,9 +45,7 @@ export default function useSaveApplication(applicationId) {
 
   return {
     running,
-    saveDraft: runAs('draft', save),
-    sendForReview: runAs('review', async (values) =>
-      submit.mutateAsync(await save(values)),
-    ),
+    saveDraft: runAs('draft', async () => {}),
+    sendForReview: runAs('review', (id) => submit.mutateAsync(id)),
   };
 }

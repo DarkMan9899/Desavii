@@ -1,0 +1,12 @@
+@use 'tokens' as tokens;
+
+.notice {
+  margin-block-end: tokens.$space-6;
+}
+
+.reason {
+  display: block;
+  margin-block-start: tokens.$space-2;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

@@ -7,7 +7,8 @@
  * existing listing is this app's only edit flow (no separate edit page
  * exists). Every result is shown for the partner to review and copy
  * into the relevant earlier step themselves — nothing here writes to
- * the listing directly.
+ * the listing directly. A company that may not use AI sees why instead
+ * (`useCompanyAi`).
  */
 
 import { useState } from 'react';
@@ -24,6 +25,8 @@ import {
   useTranslateListingMutation,
   useGenerateListingFaqsMutation,
 } from '../../mutations/usePartnerAiToolMutations.js';
+import useCompanyAi from '../../hooks/useCompanyAi.js';
+import CompanyAiNotice from '../CompanyAiNotice/CompanyAiNotice.jsx';
 import PartnerAiToolRow from './PartnerAiToolRow.jsx';
 
 const TARGET_LANGUAGES = [
@@ -32,7 +35,7 @@ const TARGET_LANGUAGES = [
   { value: 'en', label: 'English' },
 ];
 
-export default function PartnerAiToolsPanel({ listingId }) {
+function PartnerAiTools({ listingId }) {
   const { t } = useTranslation();
   const [keyFeature, setKeyFeature] = useState('');
   const [targetLanguageCode, setTargetLanguageCode] = useState('ru');
@@ -45,64 +48,83 @@ export default function PartnerAiToolsPanel({ listingId }) {
   const faqsMutation = useGenerateListingFaqsMutation();
 
   return (
+    <>
+      <p>{t('ai.partnerTools.description')}</p>
+
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.description')}
+        mutation={descriptionMutation}
+        onGenerate={() => descriptionMutation.mutate(listingId)}
+      />
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.seo')}
+        mutation={seoMutation}
+        onGenerate={() => seoMutation.mutate(listingId)}
+      />
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.title')}
+        extraInput={
+          <Input
+            aria-label={t('ai.partnerTools.keyFeatureLabel')}
+            placeholder={t('ai.partnerTools.keyFeaturePlaceholder')}
+            value={keyFeature}
+            onChange={(event) => setKeyFeature(event.target.value)}
+          />
+        }
+        mutation={titleMutation}
+        onGenerate={() =>
+          titleMutation.mutate({
+            listingId,
+            keyFeature: keyFeature.trim() || undefined,
+          })
+        }
+      />
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.amenities')}
+        mutation={amenitiesMutation}
+        onGenerate={() => amenitiesMutation.mutate(listingId)}
+      />
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.translate')}
+        extraInput={
+          <Select
+            ariaLabel={t('ai.partnerTools.targetLanguageLabel')}
+            value={targetLanguageCode}
+            onChange={(value) => setTargetLanguageCode(value)}
+            options={TARGET_LANGUAGES}
+          />
+        }
+        mutation={translateMutation}
+        onGenerate={() =>
+          translateMutation.mutate({ listingId, targetLanguageCode })
+        }
+      />
+      <PartnerAiToolRow
+        label={t('ai.partnerTools.tools.faqs')}
+        mutation={faqsMutation}
+        onGenerate={() => faqsMutation.mutate(listingId)}
+      />
+    </>
+  );
+}
+
+PartnerAiTools.propTypes = {
+  listingId: PropTypes.number.isRequired,
+};
+
+export default function PartnerAiToolsPanel({ listingId }) {
+  const { t } = useTranslation();
+  const { isBlocked } = useCompanyAi();
+
+  return (
     <Card as="div" padding="lg">
       <Stack gap="4">
         <h2>{t('ai.partnerTools.heading')}</h2>
-        <p>{t('ai.partnerTools.description')}</p>
-
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.description')}
-          mutation={descriptionMutation}
-          onGenerate={() => descriptionMutation.mutate(listingId)}
-        />
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.seo')}
-          mutation={seoMutation}
-          onGenerate={() => seoMutation.mutate(listingId)}
-        />
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.title')}
-          extraInput={
-            <Input
-              aria-label={t('ai.partnerTools.keyFeatureLabel')}
-              placeholder={t('ai.partnerTools.keyFeaturePlaceholder')}
-              value={keyFeature}
-              onChange={(event) => setKeyFeature(event.target.value)}
-            />
-          }
-          mutation={titleMutation}
-          onGenerate={() =>
-            titleMutation.mutate({
-              listingId,
-              keyFeature: keyFeature.trim() || undefined,
-            })
-          }
-        />
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.amenities')}
-          mutation={amenitiesMutation}
-          onGenerate={() => amenitiesMutation.mutate(listingId)}
-        />
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.translate')}
-          extraInput={
-            <Select
-              ariaLabel={t('ai.partnerTools.targetLanguageLabel')}
-              value={targetLanguageCode}
-              onChange={(value) => setTargetLanguageCode(value)}
-              options={TARGET_LANGUAGES}
-            />
-          }
-          mutation={translateMutation}
-          onGenerate={() =>
-            translateMutation.mutate({ listingId, targetLanguageCode })
-          }
-        />
-        <PartnerAiToolRow
-          label={t('ai.partnerTools.tools.faqs')}
-          mutation={faqsMutation}
-          onGenerate={() => faqsMutation.mutate(listingId)}
-        />
+        {isBlocked ? (
+          <CompanyAiNotice />
+        ) : (
+          <PartnerAiTools listingId={listingId} />
+        )}
       </Stack>
     </Card>
   );

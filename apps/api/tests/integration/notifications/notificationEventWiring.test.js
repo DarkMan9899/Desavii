@@ -482,7 +482,7 @@ describe('Domain event -> notification wiring', () => {
     await request(app)
       .patch(`/api/v1/partners/admin/${partnerId}/verification-status`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ status: 'REJECTED' });
+      .send({ status: 'REJECTED', reviewNote: 'Wrong address.' });
     await request(app)
       .patch(`/api/v1/partners/admin/${partnerId}/verification-status`)
       .set('Authorization', `Bearer ${admin.accessToken}`)

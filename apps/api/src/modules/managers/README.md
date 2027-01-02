@@ -20,7 +20,10 @@ manager, and what the manager sees of all of them together.
   outside the caller's assignments answers `404`.
 
 Other modules ask `getActiveManagersOfCompany` whom to tell about a company;
-`notifications` uses it for bookings.
+`notifications` uses it for bookings. A new assignment is published as
+`manager.company_assigned` once it is stored, and the Manager is told of it.
+Of several equal requests at once one assigns; the others are
+`409 ALREADY_ASSIGNED`.
 
 The list of companies is read from the database for every request and never
 taken from the client. What a manager may do inside a company is decided by

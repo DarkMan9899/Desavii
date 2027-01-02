@@ -35,7 +35,14 @@
   color: tokens.color(text);
 }
 
+.note {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+}
+
 .switches {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   gap: tokens.$space-2 tokens.$space-6;

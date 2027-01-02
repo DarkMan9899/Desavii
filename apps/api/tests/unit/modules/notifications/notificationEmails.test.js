@@ -61,7 +61,13 @@ const PAYLOAD = {
   thresholdDays: 7,
   totalAmount: '80.00',
 };
-const RESOURCE_ID = { booking: 7, advertisement: 6 };
+const RESOURCE_ID = { booking: 7, advertisement: 6, partner: 4 };
+// The company as each decision leaves it.
+const COMPANY_AFTER = {
+  'partner.rejected': ['REJECTED', 'APPROVED'],
+  'partner.needs_changes': ['NEEDS_CHANGES', 'PENDING'],
+  'partner.suspended': ['APPROVED', 'FLAGGED'],
+};
 
 const listeners = new Map();
 const created = [];
@@ -95,7 +101,25 @@ async function emailOf(notification, locale, resolveListingTitle) {
   const registerComposer = jest.fn();
   // eslint-disable-next-line no-new -- the constructor registers the composer
   new NotificationDeliveryService({
-    notificationRepository: { findByIdUnscoped: async () => notification },
+    notificationRepository: {
+      findByIdUnscoped: async () => notification,
+      hasLaterOfSameKind: async () => false,
+    },
+    userService: { findById: async (id) => ({ id }) },
+    partnerService: {
+      getDecisionState: async () => {
+        const [verificationStatusCode, moderationStatusCode] = COMPANY_AFTER[
+          notification.eventType
+        ] ?? ['APPROVED', 'APPROVED'];
+        return {
+          verificationStatusCode,
+          moderationStatusCode,
+          reviewNote: PAYLOAD.reviewNote,
+          suspensionReason: PAYLOAD.reviewNote,
+          ownerUserId: OWNER_ID,
+        };
+      },
+    },
     emailOutboxService: { registerComposer },
     resolveListingTitle:
       resolveListingTitle ?? (async (id, code) => TITLES[code]),
@@ -121,7 +145,9 @@ describe('the email of every subscribed event', () => {
           );
           (body.match(/https?:\S+/g) ?? []).forEach((link) =>
             expect(link).toMatch(
-              new RegExp(`^${config.webAppUrl}/${locale}(/[\\w-]+)*$`),
+              new RegExp(
+                `^${config.webAppUrl}/${locale}(/[\\w-]+)*(\\?company=\\d+)?$`,
+              ),
             ),
           );
           expect(body).toMatch(
@@ -131,6 +157,20 @@ describe('the email of every subscribed event', () => {
       ),
     );
   });
+});
+
+// Phase 03.3: one person may have applied for several companies.
+describe('an application that came back', () => {
+  test.each(['partner.rejected', 'partner.needs_changes'])(
+    '%s leads to the application of that company',
+    async (eventType) => {
+      const [notification] = await notificationsOf(eventType);
+      const { body } = await emailOf(notification, 'en');
+      expect(body).toContain(
+        `/en/partner/apply?company=${PAYLOAD.partnerId}\n`,
+      );
+    },
+  );
 });
 
 describe('who a booking email speaks to', () => {

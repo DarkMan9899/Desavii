@@ -835,8 +835,10 @@ export class BookingService {
       // a hold — see `#resolveItem`'s `consumeHold` call above). This is
       // the defense-in-depth re-check for the narrow window where a listing
       // freezes after its hold was already granted but before this booking
-      // is actually confirmed.
-      await this.#listingService.assertBookable(first.listingId);
+      // is actually confirmed. The same goes for its company being suspended
+      // or losing its approval (Phase 03.1); the refused booking rolls back,
+      // and the hold stays until it is used or expires.
+      await this.#listingService.assertBookable(first.listingId, connection);
 
       // Step L6.2H4: the customer's accepted quote must be exactly the
       // current canonical price of EVERY item (amount and currency) — an

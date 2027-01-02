@@ -10,6 +10,11 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@desavii/ui/components/primitives';
 import { Textarea } from '@desavii/ui/components/form-controls';
 import { Stack, Inline } from '@desavii/ui/components/layout';
+import {
+  API_ERROR_KINDS,
+  getApiErrorKind,
+  getApiErrorSummary,
+} from '../../../../utils/apiErrorFeedback.js';
 
 export default function PartnerAiToolRow({
   label,
@@ -38,7 +43,9 @@ export default function PartnerAiToolRow({
       </Inline>
       {mutation.isError && (
         <span role="alert">
-          {mutation.error?.message ?? t('ai.partnerTools.error')}
+          {getApiErrorKind(mutation.error) === API_ERROR_KINDS.UNKNOWN
+            ? t('ai.partnerTools.error')
+            : getApiErrorSummary(t, mutation.error)}
         </span>
       )}
       {content && (

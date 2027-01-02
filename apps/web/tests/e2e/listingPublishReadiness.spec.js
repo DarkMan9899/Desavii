@@ -636,6 +636,8 @@ test.describe('Phase A1 — readiness flows', () => {
   });
 
   test('visual evidence at 390/768/1024/1440', async ({ page }) => {
+    // A whole listing, seen at four widths: 29 to 32 s alone.
+    test.slow();
     const listing = await draft('hotels', 'A1 visual hotel');
     await signIn(page);
     const review = await captureVisualQa(page, {

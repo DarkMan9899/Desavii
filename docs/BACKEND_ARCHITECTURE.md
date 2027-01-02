@@ -678,7 +678,7 @@ AppError (base — code, httpStatus, message, details)
 ```
 
 Every module-specific error (`HOLD_EXPIRED`, `BOOKING_NOT_CANCELLABLE`,
-`PARTNER_NOT_VERIFIED`) is a named, specific instance of one of these
+`COMPANY_APPLICATION_EXISTS`) is a named, specific instance of one of these
 base classes — carrying its exact Appendix A code — never a raw string
 thrown or a generic `Error`. This is what lets Chapter 23's global
 handler be a simple, total mapping rather than a sprawling set of special
@@ -1575,10 +1575,10 @@ verification workflow, public profile, outbound webhook registration.
 verification-decision notification. **Transactions:** verify-partner
 (status transition + audit log, one transaction, Ch. 21).
 **Caching Rules:** public partner profile cached briefly; verification
-status never cached. **Error Strategy:** `PARTNER_NOT_VERIFIED`
-(`ConflictError`). **Validation Strategy:** Layer 3 gates listing
-creation on verified status (`Listings` module calls `PartnerService`
-to check).
+status never cached. **Error Strategy:** `COMPANY_APPLICATION_EXISTS`
+(`ConflictError`). **Validation Strategy:** Layer 3 refuses the same
+application twice, and the publication of any listing until its company
+is active.
 
 ## 6. Employees
 

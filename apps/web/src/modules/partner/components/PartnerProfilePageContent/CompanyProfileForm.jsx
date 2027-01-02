@@ -11,13 +11,13 @@ import { Stack } from '@desavii/ui/components/layout';
 import FormTextField from '../../../../components/FormTextField/FormTextField.jsx';
 import Panel from '../../../../components/workspace/Panel.jsx';
 import useFormRefusal from '../../../../hooks/useFormRefusal.js';
+import CompanyDescriptionField from '../../../../components/CompanyDescriptionField/CompanyDescriptionField.jsx';
 import useLeaveWarning from '../../../../hooks/useLeaveWarning.js';
 import useWorkspaceAction from '../../../../hooks/useWorkspaceAction.js';
 import {
   isEmailAddress,
   isWebAddress,
 } from '../../../../utils/contactFormat.js';
-import DescriptionField from './DescriptionField.jsx';
 import {
   PROFILE_TEXT_LIMITS,
   SOCIAL_PLATFORMS,
@@ -120,7 +120,7 @@ export default function CompanyProfileForm({ profile, onSave, isSaving }) {
         </Panel>
 
         <Panel title={t(`${PREFIX}.fields.descriptionLabel`)}>
-          <DescriptionField control={control} />
+          <CompanyDescriptionField control={control} />
         </Panel>
 
         <Panel

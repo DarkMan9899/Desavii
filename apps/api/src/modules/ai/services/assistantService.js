@@ -8,6 +8,11 @@
  * listing or someone else's booking simply 404s the same way it would
  * anywhere else in the app, never a special "AI bypass".
  *
+ * Asked in a company's workspace (`companyId`), or by its people about its
+ * listing or booking, it is the company's AI: `companyAiAccess.js` decides.
+ * The same person asking for themselves — about a public listing of another
+ * company, or their own booking — is a customer like any other.
+ *
  * Conversation persistence reuses `AiConversationService` (the same
  * generic thread primitive `TripPlannerService` uses), scoped to
  * `feature_code = 'assistant'`.
@@ -31,16 +36,20 @@ export class AssistantService {
 
   #aiConversationService;
 
+  #companyAiAccess;
+
   constructor({
     listingService,
     bookingService,
     aiService,
     aiConversationService,
+    companyAiAccess,
   }) {
     this.#listingService = listingService;
     this.#bookingService = bookingService;
     this.#aiService = aiService;
     this.#aiConversationService = aiConversationService;
+    this.#companyAiAccess = companyAiAccess;
   }
 
   async #resolveContext(principal, contextType, contextId) {
@@ -55,6 +64,7 @@ export class AssistantService {
         principal,
         contextId,
       );
+      await this.#companyAiAccess.assertAvailable(principal, listing.partnerId);
       const title = listing.translations?.[0]?.title ?? null;
       return {
         listing: {
@@ -74,6 +84,9 @@ export class AssistantService {
     }
     // contextType === 'booking'
     const booking = await this.#bookingService.getBooking(principal, contextId);
+    if (booking.customerUserId !== principal.userId) {
+      await this.#companyAiAccess.assertAvailable(principal, booking.partnerId);
+    }
     return {
       booking: {
         bookingReference: booking.bookingReference,
@@ -106,7 +119,7 @@ export class AssistantService {
    */
   async #prepare(
     principal,
-    { contextType, contextId, conversationId, message },
+    { companyId, contextType, contextId, conversationId, message },
   ) {
     if (!principal) throw new AuthenticationError();
     const trimmedMessage = (message ?? '').trim();
@@ -114,6 +127,12 @@ export class AssistantService {
       throw new ValidationError('A message is required.', [
         { field: 'message', issue: 'REQUIRED' },
       ]);
+    }
+    if (companyId) {
+      await this.#companyAiAccess.assertAvailableInWorkspace(
+        principal,
+        companyId,
+      );
     }
     const context = await this.#resolveContext(
       principal,

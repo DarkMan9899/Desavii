@@ -203,6 +203,7 @@ export default function PartnerCalendarPageContent() {
             return (
               <EmptyState
                 title={t(`${PREFIX}.noListings.title`)}
+                headingLevel={2}
                 description={t(`${PREFIX}.noListings.description`)}
               />
             );

@@ -331,6 +331,11 @@ export default function BookingCheckoutPageContent() {
       if (handleExtrasError(err)) return;
       if (err?.code === 'HOLD_EXPIRED') {
         setBookingConflict(true);
+      } else if (err?.code === 'NOT_FOUND') {
+        // The listing, or its company, stopped being public meanwhile.
+        showToast(t('bookings.checkout.listingUnavailable'), {
+          variant: 'danger',
+        });
       } else {
         showToast(t('bookings.checkout.submitError'), { variant: 'danger' });
       }

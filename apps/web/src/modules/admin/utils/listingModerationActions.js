@@ -70,6 +70,8 @@ export function moderationErrorMessageKey(err) {
     return 'admin.listingModeration.error.permission';
   if (err?.code === 'NOT_FOUND')
     return 'admin.listingModeration.error.notFound';
+  if (err?.code === 'COMPANY_NOT_ACTIVE')
+    return 'admin.listingModeration.error.companyNotActive';
   if (err?.status === 409) return 'admin.listingModeration.error.conflict';
   if (err?.code === 'VALIDATION_FAILED') {
     return 'admin.listingModeration.error.reasonRequired';

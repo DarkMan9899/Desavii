@@ -25,6 +25,10 @@ const COMPANY = {
   slug: 'yerevan-boutique-hospitality',
   display_name: 'Yerevan Boutique Hospitality',
   description: 'A boutique hospitality partner.',
+  // No Armenian text: a reader of it is shown the English one.
+  translations: [
+    { language_code: 'en', description: 'A boutique hospitality partner.' },
+  ],
   logo_url: null,
   cover_url: null,
   listing_count: 2,

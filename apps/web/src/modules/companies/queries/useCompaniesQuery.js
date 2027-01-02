@@ -14,13 +14,15 @@ import companyKeys from '../constants/queryKeys.js';
 
 export const COMPANIES_PAGE_LIMIT = 12;
 
-export function useCompaniesQuery() {
+/** @param {string} locale - the language of the descriptions */
+export function useCompaniesQuery(locale) {
   return useInfiniteQuery({
-    queryKey: companyKeys.list(),
+    queryKey: companyKeys.list(locale),
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await getPartners({
         limit: COMPANIES_PAGE_LIMIT,
         cursor: pageParam ?? undefined,
+        locale,
       });
       return { results: data, meta };
     },

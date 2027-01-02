@@ -47,7 +47,7 @@ export default function AdminPartnerDetailContent() {
 
   const listingsHref = `/${locale}/admin/listings?${new URLSearchParams({
     status: '',
-    keyword: partner.display_name,
+    partnerId: partner.id,
   })}`;
 
   return (

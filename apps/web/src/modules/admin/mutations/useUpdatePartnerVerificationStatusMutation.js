@@ -1,7 +1,7 @@
 /**
  * `PATCH /partners/admin/:id/verification-status` — approve, reject or
  * send back an application. The server requires `reviewNote` for
- * `NEEDS_CHANGES`, takes it for `REJECTED` and ignores it for `APPROVED`.
+ * `NEEDS_CHANGES` and `REJECTED` and ignores it for `APPROVED`.
  * `seenUpdatedAt` is the record's `updated_at` as the person deciding saw
  * it: the server refuses the decision when it has changed since.
  */

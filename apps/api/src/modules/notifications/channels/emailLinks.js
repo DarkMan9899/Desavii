@@ -18,6 +18,14 @@ export function bookingUrl(
     : null;
 }
 
+/**
+ * A page that is about one company. Its reader may have several: the website
+ * selects the one named here, if they may open it.
+ */
+export function companyUrl(locale, path, companyId) {
+  return `${siteUrl(locale, path)}?company=${companyId}`;
+}
+
 /** A link on its own line, or nothing when there is nowhere to point to. */
 export function linkLine(label, url) {
   return url ? `\n\n${label}\n${url}` : '';

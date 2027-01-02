@@ -40,6 +40,13 @@ has answered is never listed with a reservation. `listForCustomer` reads one
 row per booking, whatever the number of its items or of its listing's
 languages.
 
+**Phase 03.1 — a company that is not active:** `POST /bookings` reads the
+company under a shared lock in its own transaction
+(`ListingService#assertBookable`), so a booking and a suspension sent at the
+same moment happen one after the other. A refused booking is `404`, and its
+hold stays until it is used or expires. Bookings that exist are managed as
+before.
+
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)

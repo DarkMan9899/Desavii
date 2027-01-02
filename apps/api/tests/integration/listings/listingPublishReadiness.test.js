@@ -30,47 +30,16 @@ import { closeRedisConnection } from '../../../src/infrastructure/cache/redisCli
 import { resetRateLimits } from '../helpers/resetRateLimits.js';
 import { DEV_CREDENTIALS } from '../../../src/infrastructure/database/seeds/005_dev_accounts.js';
 import { signIn } from '../helpers/signIn.js';
+import {
+  CATEGORIES,
+  LODGING_POLICIES,
+  YEREVAN_POINT,
+  completeListing,
+  ensure,
+} from '../helpers/completeListing.js';
 
-const ONE_PX_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-  'base64',
-);
 const SUFFIX = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const POINT = { latitude: 40.1811, longitude: 44.5136 };
 const PERIOD = { publicationPeriodDays: 90 };
-
-const LODGING_POLICIES = [
-  'cancellation_policy',
-  'check_in_time',
-  'check_out_time',
-];
-const POLICY_VALUES = {
-  cancellation_policy: 'FLEXIBLE',
-  check_in_time: '14:00',
-  check_out_time: '11:00',
-};
-
-// slug, unit type, required policies (live taxonomy seed).
-const CATEGORIES = [
-  ['hotels', 'HOTEL_ROOM', LODGING_POLICIES],
-  ['apartments', 'PROPERTY_UNIT', LODGING_POLICIES],
-  ['villas', 'PROPERTY_UNIT', LODGING_POLICIES],
-  ['guest-houses', 'PROPERTY_UNIT', LODGING_POLICIES],
-  ['restaurants', 'RESTAURANT_TABLE', []],
-  ['tours', 'TOUR_DEPARTURE', ['cancellation_policy']],
-  ['car-rentals', 'VEHICLE', ['cancellation_policy']],
-  ['attractions', 'TOUR_DEPARTURE', ['cancellation_policy']],
-  ['entertainment-venues', 'TOUR_DEPARTURE', ['cancellation_policy']],
-];
-
-// Each paid unit type's own pricing model (category metadata). A
-// restaurant table is free by contract, so it needs none.
-const PRICING_MODEL_BY_UNIT_TYPE = {
-  HOTEL_ROOM: 'PER_NIGHT',
-  PROPERTY_UNIT: 'PER_NIGHT',
-  TOUR_DEPARTURE: 'PER_PERSON',
-  VEHICLE: 'PER_DAY',
-};
 
 let pool;
 let admin;
@@ -80,15 +49,6 @@ let partnerId;
 let languageIds;
 let categoryIds;
 let cityIds;
-
-function ensure(res, status) {
-  if (res.status !== status) {
-    throw new Error(
-      `${res.req.method} ${res.req.path} → ${res.status}: ${JSON.stringify(res.body.error)}`,
-    );
-  }
-  return res;
-}
 
 async function login(email, password) {
   const res = await signIn(app, { email, password });
@@ -109,36 +69,14 @@ async function createDraft(categorySlug) {
   return ensure(res, 201).body.data.id;
 }
 
-async function makeComplete(id, { unitType, policies }) {
-  const modelCode = PRICING_MODEL_BY_UNIT_TYPE[unitType];
-  ensure(
-    await as(vendor, request(app).patch(`/api/v1/listings/${id}`)).send({
-      location: { cityId: cityIds.yerevan, ...POINT },
-      policyValues: policies.map((code) => ({
-        code,
-        value: POLICY_VALUES[code],
-      })),
-      ...(modelCode
-        ? { pricing: { modelCode, amount: 25000, currencyCode: 'AMD' } }
-        : {}),
-    }),
-    200,
-  );
-  const media = ensure(
-    await as(vendor, request(app).post(`/api/v1/listings/${id}/media`))
-      .set('Content-Type', 'image/png')
-      .send(ONE_PX_PNG),
-    201,
-  ).body.data;
-  ensure(
-    await as(vendor, request(app).post('/api/v1/availability/units')).send({
-      listingId: id,
-      bookableUnitType: unitType,
-      capacity: 2,
-    }),
-    201,
-  );
-  return { mediaId: media.id };
+function makeComplete(id, { unitType, policies }) {
+  return completeListing(app, {
+    token: vendor.accessToken,
+    listingId: id,
+    cityId: cityIds.yerevan,
+    unitType,
+    policies,
+  });
 }
 
 const readiness = async (id, principal = vendor) =>
@@ -400,7 +338,7 @@ describe('submission', () => {
     const edit = await as(
       vendor,
       request(app).patch(`/api/v1/listings/${id}`),
-    ).send({ location: { cityId: cityIds.yerevan, ...POINT } });
+    ).send({ location: { cityId: cityIds.yerevan, ...YEREVAN_POINT } });
     expect(edit.status).toBe(409);
     expect(edit.body.error.code).toBe('LISTING_UNDER_REVIEW');
   });

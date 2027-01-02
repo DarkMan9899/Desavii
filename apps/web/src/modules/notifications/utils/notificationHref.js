@@ -17,6 +17,11 @@
  *
  * The Moderator Workspace has pages of listings, companies and reviews, not
  * of bookings: what a moderator is told as a guest opens in their account.
+ * What was decided about a company opens that company, or its application,
+ * for its owner; a company given to a platform manager opens in the Manager
+ * Workspace. The address names the company, because its reader can have
+ * several, and the workspace selects it only if they may open it.
+ *
  * A reported review opens where it is decided about: in the workspace of the
  * moderator or of the administrator.
  */
@@ -58,6 +63,16 @@ const GUEST_EVENTS = new Set([
 // account too, where the record itself is not.
 const COMPANY_EVENT = 'booking.created';
 
+// Where the company a decision is about is opened.
+const COMPANY_PAGES = {
+  'partner.approved': 'partner',
+  'partner.suspended': 'partner',
+  'partner.restored': 'partner',
+  'partner.rejected': 'partner/apply',
+  'partner.needs_changes': 'partner/apply',
+  'manager.company_assigned': 'manager',
+};
+
 function isForGuest({ event_type: type, payload }) {
   // A cancellation goes to either side and says to which.
   return GUEST_EVENTS.has(type) || payload?.audience === WORKSPACES.customer;
@@ -86,6 +101,12 @@ function findAccountPath({ event_type: type, payload }, bookingId) {
 }
 
 function findPath(notification, audience) {
+  const companyPage = COMPANY_PAGES[notification.event_type];
+  if (companyPage) {
+    return notification.resource_id
+      ? `${companyPage}?company=${notification.resource_id}`
+      : null;
+  }
   const companyWorkspace = COMPANY_WORKSPACES[audience];
   const bookingId = findBookingId(notification);
   if (bookingId && isForManager(notification)) {

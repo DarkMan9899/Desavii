@@ -14,7 +14,7 @@ AI infrastructure: **EXISTS**, provider-agnostic.
 | Gateway | `services/aiService.js` — provider selection, Redis response cache (keyed by a SHA-256 hash of the messages), bounded retries, usage recording (user, feature, provider, tokens, latency — never the request text) |
 | Prompts | `prompts/*.js` with `promptGrounding.js` (system prompt + grounding clause; no prompt text in services or React) |
 | Traveller AI | search parse (`POST /ai/search/parse`), assistant, trip planner, recommendations, memory |
-| Partner AI | `/ai/partner/listings/:listingId/{description,seo,title,amenities,translate,faqs}`, `/ai/partner/usage` — `PartnerAiService` resolves the listing through the partner's own ownership (`#resolveOwnedListingContext`) before any call |
+| Partner AI | `/ai/partner/listings/:listingId/{description,seo,title,amenities,translate,faqs}`, `/ai/partner/usage` — `PartnerAiService` resolves the listing through the partner's own ownership (`#resolveOwnedListingContext`) before any call; `CompanyAiAccess` then refuses a company that is not active (Phase 03.3), here and in the assistant when it speaks for a company |
 | Admin AI | moderation queue / scoring, usage dashboards (permission-gated) |
 | Limits | `aiRateLimiter` on every AI route; `publicRateLimiter` platform-wide |
 | Frontend | `apps/web/src/api/ai.js`, `apps/web/src/modules/ai/` (`AiSearchBar` on the Search page, assistant, trip planner, partner tools) |

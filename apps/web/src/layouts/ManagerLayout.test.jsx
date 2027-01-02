@@ -75,6 +75,27 @@ describe('ManagerLayout', () => {
     ).toEqual([texts.nav[section]]);
   });
 
+  test.each([
+    ['SUSPENDED', 'SUSPENDED', 'APPROVED'],
+    ['REJECTED', 'NOT_APPROVED', 'REJECTED'],
+  ])(
+    'a %s company is announced above every page, which still opens',
+    (reason, standing, status) => {
+      open('/hy/manager/bookings', [
+        { ...NORTH, standing, verification_status: status },
+      ]);
+      expect(
+        screen.getByText(hy.workspace.companyStanding[reason].title),
+      ).toBeVisible();
+      expect(screen.getByTestId('page')).toBeInTheDocument();
+    },
+  );
+
+  test('an active company is not announced', () => {
+    open('/hy/manager/bookings', [{ ...NORTH, standing: 'ACTIVE' }]);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   test('every way in stays in the Manager Workspace', () => {
     open('/hy/manager/bookings');
     menu()

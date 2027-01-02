@@ -7,7 +7,12 @@ import styles from './TextLink.module.scss';
 // Opened by the person's own mail or phone program, not by the site.
 const CONTACT_LINK = /^(mailto|tel):/;
 
-export default function TextLink({ href, isExternal = false, children }) {
+export default function TextLink({
+  href,
+  isExternal = false,
+  onClick = undefined,
+  children,
+}) {
   if (CONTACT_LINK.test(href)) {
     return (
       <a href={href} className={styles.link}>
@@ -23,7 +28,7 @@ export default function TextLink({ href, isExternal = false, children }) {
     );
   }
   return (
-    <RouterLink href={href} className={styles.link}>
+    <RouterLink href={href} className={styles.link} onClick={onClick}>
       {children}
     </RouterLink>
   );
@@ -33,5 +38,7 @@ TextLink.propTypes = {
   href: PropTypes.string.isRequired,
   // Another site: opens in its own tab.
   isExternal: PropTypes.bool,
+  // For a page of this site: what to do as it opens.
+  onClick: PropTypes.func,
   children: PropTypes.node.isRequired,
 };

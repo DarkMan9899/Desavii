@@ -94,6 +94,15 @@ rejected or renamed: specs run at the same time. A spec that needs that
 makes its own with `registerByApi` (`accounts.js`) or
 `createApprovedCompany` (`partnerFixtures.js`).
 
+`companyNotifications.spec.js` checks what an owner and a platform Manager are
+told about a company, and that the link opens that company. Rejecting,
+returning or suspending a company needs a reason, in the dialogs and in
+`decideOnCompany`.
+
+`companyDetails.spec.js` checks the header and a wide table in Armenian, the
+legal name, the listings of one company, and inviting somebody who works there
+already.
+
 **Do not** run this suite against an already-running dev-mode
 (`NODE_ENV=development`, `desavii` — the canonical local manual-QA
 database) API server for anything beyond one-off manual/local

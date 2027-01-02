@@ -14,6 +14,9 @@
  * `MANAGE_LISTINGS` capability (D24) or the global `listing.update`
  * permission, the rule `ListingService` uses for editing — a partner AI tool must never run against someone else's
  * listing just because it happens to be published.
+ *
+ * The company must also be active (`companyAiAccess.js`): nothing is sent to
+ * a provider for one that waits for approval, was rejected or is suspended.
  */
 
 import {
@@ -43,16 +46,20 @@ export class PartnerAiService {
 
   #permissionResolver;
 
+  #companyAiAccess;
+
   constructor({
     listingService,
     searchService,
     aiService,
     permissionResolver,
+    companyAiAccess,
   }) {
     this.#listingService = listingService;
     this.#searchService = searchService;
     this.#aiService = aiService;
     this.#permissionResolver = permissionResolver;
+    this.#companyAiAccess = companyAiAccess;
   }
 
   async #resolveOwnedListingContext(principal, listingId) {
@@ -65,6 +72,7 @@ export class PartnerAiService {
       permissionKey: LISTING_UPDATE_PERMISSION,
       permissionResolver: this.#permissionResolver,
     });
+    await this.#companyAiAccess.assertAvailable(principal, listing.partnerId);
 
     const categories = await this.#searchService.searchCategories();
     const categoryName =

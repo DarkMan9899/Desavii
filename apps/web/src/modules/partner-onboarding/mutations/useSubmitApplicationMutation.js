@@ -7,9 +7,8 @@ export function useSubmitApplicationMutation() {
 
   return useMutation({
     mutationFn: (id) => submitPartnerApplication(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.all });
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: onboardingKeys.all }),
   });
 }
 

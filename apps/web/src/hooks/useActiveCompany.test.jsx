@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import useActiveCompany from './useActiveCompany.js';
 import {
   getActiveCompanyPreference,
@@ -11,10 +12,22 @@ const BETA = { partner_id: 2, display_name: 'Beta', role: 'MANAGER' };
 const GAMMA = { partner_id: 3, display_name: 'Gamma', role: 'BOOKING_MANAGER' };
 const USER_ID = 7;
 
-function renderActiveCompany(companies, workspace = 'partner') {
+function renderActiveCompany(
+  companies,
+  workspace = 'partner',
+  address = '/en/partner',
+) {
   return renderHook(
-    (props) => useActiveCompany({ workspace, userId: USER_ID, ...props }),
-    { initialProps: { companies } },
+    (props) => ({
+      ...useActiveCompany({ workspace, userId: USER_ID, ...props }),
+      search: useLocation().search,
+    }),
+    {
+      initialProps: { companies },
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+      ),
+    },
   );
 }
 
@@ -87,6 +100,57 @@ describe('useActiveCompany (apps/web/src/hooks)', () => {
 
     expect(result.current.activeCompany).toBe(ALPHA);
     expect(getActiveCompanyPreference('partner', USER_ID)).toBeNull();
+  });
+
+  // Phase 03.4: a notification about one company names it in its link.
+  describe('a company named in the address', () => {
+    test('is selected over the remembered one, and leaves the address', () => {
+      setActiveCompanyPreference('partner', USER_ID, 1);
+      const { result } = renderActiveCompany(
+        [ALPHA, BETA],
+        'partner',
+        '/en/partner?company=2&tab=x',
+      );
+      expect(result.current.activeCompany).toBe(BETA);
+      expect(getActiveCompanyPreference('partner', USER_ID)).toBe(2);
+      expect(result.current.search).toBe('?tab=x');
+    });
+
+    test('does not undo a later choice', () => {
+      const { result } = renderActiveCompany(
+        [ALPHA, BETA],
+        'partner',
+        '/en/partner?company=2',
+      );
+      act(() => {
+        result.current.selectCompany(1);
+      });
+      expect(result.current.activeCompany).toBe(ALPHA);
+    });
+
+    test('waits for the list', () => {
+      const { result, rerender } = renderActiveCompany(
+        undefined,
+        'manager',
+        '/en/manager?company=2',
+      );
+      expect(result.current.activeCompanyId).toBeNull();
+      rerender({ companies: [ALPHA, BETA] });
+      expect(result.current.activeCompany).toBe(BETA);
+    });
+
+    test.each(['99', '-2', '2.5', 'abc', ''])(
+      'is ignored when the person may not act for it or it is none (%j)',
+      (value) => {
+        const { result } = renderActiveCompany(
+          [ALPHA, BETA],
+          'partner',
+          `/en/partner?company=${value}`,
+        );
+        expect(result.current.activeCompany).toBe(ALPHA);
+        expect(getActiveCompanyPreference('partner', USER_ID)).toBeNull();
+      },
+    );
   });
 
   test('keeps the Partner and Manager selections independent', () => {

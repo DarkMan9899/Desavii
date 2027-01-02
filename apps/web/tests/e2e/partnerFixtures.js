@@ -18,13 +18,10 @@ async function dataOf(response) {
 }
 
 /**
- * An application that waits for a decision.
+ * An application of this account (`registerByApi`) that waits for a decision.
  * @returns {Promise<{ partnerId: number, name: string, owner: object }>}
- *   the owner is the account of `registerByApi`
  */
-export async function createCompanyApplication(request, prefix) {
-  const owner = await registerByApi(request, prefix);
-  const name = `E2E Company ${owner.userId}`;
+export async function applyForCompany(request, owner, name) {
   const asOwner = { headers: { Authorization: `Bearer ${owner.token}` } };
   const { id: partnerId } = await dataOf(
     await request.post(`${API_PARTNERS}/applications`, {
@@ -46,22 +43,34 @@ export async function createCompanyApplication(request, prefix) {
   return { partnerId, name, owner };
 }
 
-/** @returns {Promise<{ partnerId: number, name: string, owner: object }>} */
-export async function createApprovedCompany(request, prefix) {
-  const { partnerId, name, owner } = await createCompanyApplication(
-    request,
-    prefix,
-  );
+/** An application that waits for a decision, of a new account. */
+export async function createCompanyApplication(request, prefix) {
+  const owner = await registerByApi(request, prefix);
+  return applyForCompany(request, owner, `E2E Company ${owner.userId}`);
+}
+
+/** An admin decides on the application; `decision` may have a `reviewNote`. */
+export async function decideOnCompany(request, partnerId, decision) {
   await dataOf(
     await request.patch(
       `${API_PARTNERS}/admin/${partnerId}/verification-status`,
       {
         headers: { Authorization: `Bearer ${await apiAccessToken(ADMIN)}` },
-        data: { status: 'APPROVED' },
+        data: decision,
       },
     ),
   );
-  return { partnerId, name, owner };
+}
+
+/** An admin approves the application. */
+export const approveCompany = (request, partnerId) =>
+  decideOnCompany(request, partnerId, { status: 'APPROVED' });
+
+/** @returns {Promise<{ partnerId: number, name: string, owner: object }>} */
+export async function createApprovedCompany(request, prefix) {
+  const company = await createCompanyApplication(request, prefix);
+  await approveCompany(request, company.partnerId);
+  return company;
 }
 
 const as = (token) => ({ headers: { Authorization: `Bearer ${token}` } });

@@ -24,6 +24,9 @@
  * tables (BACKEND_ARCHITECTURE.md §4).
  */
 
+import { createNoOpEventBus } from '../../../core/events/domainEventBus.js';
+import { createDomainEvent } from '../../../core/events/createDomainEvent.js';
+import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
 import {
   AuthenticationError,
   AuthorizationError,
@@ -44,6 +47,8 @@ export class ManagerService {
 
   #auditLogger;
 
+  #eventBus;
+
   constructor({
     managerRepository,
     partnerService,
@@ -51,6 +56,7 @@ export class ManagerService {
     userService,
     permissionResolver,
     auditLogger,
+    eventBus = createNoOpEventBus(),
   }) {
     this.#managerRepository = managerRepository;
     this.#partnerService = partnerService;
@@ -58,6 +64,7 @@ export class ManagerService {
     this.#userService = userService;
     this.#permissionResolver = permissionResolver;
     this.#auditLogger = auditLogger;
+    this.#eventBus = eventBus;
   }
 
   async #assertAdminPermission(principal) {
@@ -110,7 +117,10 @@ export class ManagerService {
     // partner.moderate (ADMIN gets every permission except role.manage),
     // so this always succeeds for any caller who passed the assertion
     // above.
-    await this.#partnerService.getPartnerAdminDetail(principal, partnerId);
+    const partner = await this.#partnerService.getPartnerAdminDetail(
+      principal,
+      partnerId,
+    );
 
     const id = await this.#managerRepository.assignCompany({
       managerUserId,
@@ -125,6 +135,20 @@ export class ManagerService {
       targetId: id,
       afterSnapshot: { managerUserId, partnerId },
     });
+
+    await this.#eventBus.publish(
+      createDomainEvent({
+        eventType: EVENT_TYPES.MANAGER_COMPANY_ASSIGNED,
+        actorId: principal.userId,
+        resourceType: 'partner',
+        resourceId: partnerId,
+        payload: {
+          partnerId,
+          managerUserId,
+          companyName: partner.displayName,
+        },
+      }),
+    );
 
     return this.#managerRepository.listAssignmentsForManager(managerUserId);
   }

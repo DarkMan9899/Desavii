@@ -37,6 +37,7 @@ import { matchPath } from 'react-router-dom';
 import { SUPPORTED_LOCALES } from '../translations/supportedLocales.js';
 import { COMPANY_WORKSPACES } from '../hooks/useCompanyWorkspace.js';
 import { membershipsIn } from './companyMemberships.js';
+import { hasOpenApplication } from './companyApplication.js';
 import { toEmployeeAddress } from './employeeAddresses.js';
 import { toModeratorAddress } from './moderatorAddresses.js';
 import { getLastWorkspace } from './workspacePreference.js';
@@ -305,15 +306,26 @@ export function resolvePostAuthPath({
   );
 }
 
-export function partnerApplicationPath(locale) {
-  return `/${locale}/partner/apply`;
+/** What `partnerApplicationPath` takes for a company that is not there yet. */
+export const NEW_COMPANY = 'new';
+
+/**
+ * The page of company applications.
+ * @param {string} locale
+ * @param {number|typeof NEW_COMPANY} [company] - whose application to open;
+ *   without it the page opens the one that needs its owner most.
+ */
+export function partnerApplicationPath(locale, company = undefined) {
+  const path = `/${locale}/partner/apply`;
+  return company ? `${path}?company=${company}` : path;
 }
 
 /**
  * The Partner "Start" CTA: a visitor creates their partner account first;
  * a signed-in member of a company goes to the workspace they have there; any
- * other signed-in user applies with the account they already have (the
- * application page itself resumes a draft or forwards an approved one).
+ * other signed-in user applies with the account they already have. An owner
+ * of nothing but companies without an approval goes on with those: the
+ * application page opens them and leads to their workspace.
  */
 export function resolvePartnerStartPath({
   isAuthenticated,
@@ -321,6 +333,10 @@ export function resolvePartnerStartPath({
   locale,
 }) {
   if (!isAuthenticated) return `/${locale}/partner/register`;
+  const isOnlyApplying = partnerships.every(
+    (company) => company.role === 'OWNER' && hasOpenApplication(company),
+  );
+  if (isOnlyApplying) return partnerApplicationPath(locale);
   return (
     resolveCompanyHomePath({ partnerships, locale }) ??
     partnerApplicationPath(locale)

@@ -28,6 +28,7 @@ function baseListing(overrides = {}) {
     expiresAt: null,
     frozenAt: null,
     deletedAt: null,
+    isCompanyActive: true,
     ...overrides,
   };
 }
@@ -165,6 +166,15 @@ describe('isPubliclyVisible', () => {
   test('true for an ordinary PUBLISHED, non-lifecycle-managed listing', () => {
     expect(isPubliclyVisible(baseListing(), new Date())).toBe(true);
   });
+
+  test.each([false, undefined])(
+    'false while its company is not active (%s)',
+    (isCompanyActive) => {
+      expect(
+        isPubliclyVisible(baseListing({ isCompanyActive }), new Date()),
+      ).toBe(false);
+    },
+  );
 
   test('false for a DRAFT listing', () => {
     expect(

@@ -6,7 +6,7 @@
  * `listing_slug_history`, and the `mediable_type = 'listing'` slice of the
  * polymorphic `media` table (Module Catalog #7). Also owns a narrow
  * `partners`/`moderation_statuses` verification-status lookup
- * (`getPartnerVerification`) — a full Partners module doesn't exist yet, so
+ * (`companyExists`) — a full Partners module doesn't exist yet, so
  * this stays scoped to exactly what listing creation needs, the same
  * precedent already set by `MySqlUserRepository.createAvatarMedia` for
  * media before a Media module existed.
@@ -25,11 +25,16 @@ import {
 } from '../../../infrastructure/database/softDelete.js';
 import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
 import { scopePubliclyVisibleListing } from './listingVisibilitySql.js';
+import { scopeActiveCompany } from '../../partners/repositories/companyStandingSql.js';
 import {
   decodeCursor,
   idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
+import {
+  COMPANY_STANDINGS,
+  companyStanding,
+} from '../../../core/domain/companyStanding.js';
 import { ListingRepository as ListingRepositoryPort } from '../../../core/interfaces/ListingRepository.js';
 
 /** One value table per non-enum primitive — mirrors the Generic Attribute Engine's own convention (see search's mysqlSearchRepository.js). */
@@ -58,7 +63,8 @@ const LISTING_SELECT_COLUMNS = `
   l.is_contact_visible, l.is_featured, l.published_at, l.unpublished_at, l.archived_at,
   l.publication_period_days, l.expires_at, l.expiry_reminder_sent_at, l.frozen_at, l.purge_after, l.renewed_at,
   l.canonical_url, l.og_image_media_id, l.is_indexable, l.is_sitemap_included,
-  l.created_at, l.updated_at, l.deleted_at, l.created_by, l.updated_by
+  l.created_at, l.updated_at, l.deleted_at, l.created_by, l.updated_by,
+  ${scopeActiveCompany('l.partner_id')} AS is_company_active
 `;
 const FROM_LISTINGS_JOINED = `
   FROM listings l
@@ -122,6 +128,7 @@ function toListingDomain(row) {
     deletedAt: row.deleted_at,
     createdBy: row.created_by,
     updatedBy: row.updated_by,
+    isCompanyActive: Boolean(row.is_company_active),
   };
 }
 
@@ -2025,24 +2032,20 @@ export class MySqlListingRepository extends ListingRepositoryPort {
    * of the listing's owning company, for the detail page's company
    * attribution block. Narrow, scoped lookup, same "own a small copy
    * rather than import across modules" precedent as
-   * `getPartnerVerification` right below and `mysqlPartnerRepository.js`'s
-   * own `CARD_METADATA_SELECT` doc comment. Gated on `moderation_status_id
-   * = APPROVED` — the exact same public-visibility rule
-   * `mysqlPartnerRepository.js#findPublicBySlug` already uses — so a
-   * listing whose partner has since been flagged/deleted degrades to
-   * `null` here (the listing itself still renders; it just loses its
-   * attribution block) rather than ever linking to a non-public company
-   * page. Returns only what the block needs: never `email`/`phone`/
-   * `owner_user_id`/`legal_name`/moderation internals.
+   * `companyExists` right below and `mysqlPartnerRepository.js`'s
+   * own `CARD_METADATA_SELECT` doc comment. Gated on the same rule as the
+   * public company page (`scopeActiveCompany`), so it never links to a page
+   * guests cannot open. Guests cannot open such a listing either; whoever
+   * manages it still can, and sees it without the block. Returns only
+   * what the block needs: never `email`/`phone`/`owner_user_id`/
+   * `legal_name`/moderation internals.
    */
   async getPublicCompanySummary(partnerId, connection = this.#pool) {
     const [rows] = await connection.query(
-      `SELECT p.slug, p.display_name, lm.url AS logo_url, vms.code AS verification_status_code
+      `SELECT p.slug, p.display_name, lm.url AS logo_url
        FROM partners p
-       JOIN moderation_statuses ms ON ms.id = p.moderation_status_id
-       JOIN moderation_statuses vms ON vms.id = p.verification_status_id
        LEFT JOIN media lm ON lm.id = p.logo_media_id AND lm.deleted_at IS NULL
-       WHERE p.id = ? AND ${scopeActive('p')} AND ms.code = 'APPROVED'
+       WHERE p.id = ? AND ${scopeActiveCompany('p.id')}
        LIMIT 1`,
       [partnerId],
     );
@@ -2051,29 +2054,46 @@ export class MySqlListingRepository extends ListingRepositoryPort {
       slug: rows[0].slug,
       displayName: rows[0].display_name,
       logoUrl: rows[0].logo_url,
-      isVerified: rows[0].verification_status_code === 'APPROVED',
+      isVerified: true,
     };
+  }
+
+  /**
+   * Whether the company is active (`companyStanding.js`), read under a
+   * shared lock on its row: a suspension or rejection, which locks the same
+   * row, either is already visible here or waits for this transaction. That
+   * is what keeps a new booking from slipping in beside such a decision.
+   * The statuses are read from the locked row itself, never from the
+   * transaction's older snapshot.
+   */
+  async isCompanyActiveLocked(partnerId, connection = this.#pool) {
+    const [rows] = await connection.query(
+      `SELECT vms.code AS verification_status_code, ms.code AS moderation_status_code
+       FROM partners p
+       JOIN moderation_statuses vms ON vms.id = p.verification_status_id
+       JOIN moderation_statuses ms ON ms.id = p.moderation_status_id
+       WHERE p.id = ? AND ${scopeActive('p')}
+       FOR SHARE OF p`,
+      [partnerId],
+    );
+    if (rows.length === 0) return false;
+    const standing = companyStanding({
+      verificationStatusCode: rows[0].verification_status_code,
+      moderationStatusCode: rows[0].moderation_status_code,
+    });
+    return standing === COMPANY_STANDINGS.ACTIVE;
   }
 
   /**
    * Narrow, scoped lookup — see this file's header comment. Not a general
    * Partners repository; only what `ListingService.createListing` needs.
    */
-  async getPartnerVerification(partnerId, connection = this.#pool) {
+  async companyExists(partnerId, connection = this.#pool) {
     const [rows] = await connection.query(
-      `SELECT ms.code AS verification_status_code
-       FROM partners p
-       JOIN moderation_statuses ms ON ms.id = p.verification_status_id
-       WHERE p.id = ? AND ${scopeActive('p')}
-       LIMIT 1`,
+      `SELECT p.id FROM partners p WHERE p.id = ? AND ${scopeActive('p')} LIMIT 1`,
       [partnerId],
     );
-    if (rows.length === 0)
-      return { exists: false, verificationStatusCode: null };
-    return {
-      exists: true,
-      verificationStatusCode: rows[0].verification_status_code,
-    };
+    return rows.length > 0;
   }
 
   async findListingTypeIdByCode(code, connection = this.#pool) {

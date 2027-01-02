@@ -61,7 +61,7 @@ import CompanyAvatar from '../../../../components/CompanyAvatar/CompanyAvatar.js
 import ListingGrid from '../../../../components/ListingGrid/ListingGrid.jsx';
 import useSeo from '../../../../seo/useSeo.js';
 import { buildBreadcrumbListSchema } from '../../../../seo/structuredData.js';
-import getLocalizedTranslation from '../../../listings/utils/getLocalizedTranslation.js';
+import { findShownDescription } from '../../../../utils/companyDescription.js';
 import { useCompanyQuery } from '../../queries/useCompanyQuery.js';
 import { usePartnerListingsQuery } from '../../queries/usePartnerListingsQuery.js';
 import { SearchResultCard } from '../../../search/index.js';
@@ -125,16 +125,7 @@ export default function CompanyProfilePageContent() {
     [listingsData],
   );
 
-  // P1.3 (Master Roadmap): `description` moved from a flat column to
-  // `partner_translations` — resolved for the current locale via the
-  // same `getLocalizedTranslation` util listings use, falling back to
-  // the "any available" flat `description` (Companies-directory-card
-  // fallback — see `mysqlPartnerRepository.js`'s own comment) only if
-  // no translation matched at all.
-  const description =
-    getLocalizedTranslation(company?.translations, locale)?.description ||
-    company?.description ||
-    '';
+  const description = findShownDescription(company?.translations, locale);
   const socialLinks = Object.entries(company?.social_links ?? {}).filter(
     ([, url]) => url,
   );

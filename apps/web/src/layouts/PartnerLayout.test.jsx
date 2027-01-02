@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import hy from '../../public/locales/hy/common.json';
 import PartnerLayout from './PartnerLayout.jsx';
 
 vi.mock('../contexts/AuthContext.jsx', () => ({
@@ -33,7 +34,9 @@ const mockSetActivePartnerId = vi.fn(() => true);
 // Phase 1.5: the real context always carries `partnerships` and the
 // setter too. A test that only sets `activePartner` gets the one-company
 // shape `PartnerProvider` would produce; a test may override either.
-vi.mock('../contexts/PartnerContext.jsx', () => ({
+vi.mock('../contexts/PartnerContext.jsx', async (importOriginal) => ({
+  // Nothing provides it here, as on a page outside the workspaces.
+  ...(await importOriginal()),
   usePartnerContext: () => {
     const context = mockUsePartnerContext();
     return {
@@ -47,8 +50,9 @@ vi.mock('../contexts/PartnerContext.jsx', () => ({
 
 // Avoids a real (jsdom-cross-origin-rejected) network attempt for the
 // company's logo lookup — this test only cares about the frame.
+const mockUseMyCompanyProfileQuery = vi.fn(() => ({ data: undefined }));
 vi.mock('../modules/partner/queries/useMyCompanyProfileQuery.js', () => ({
-  useMyCompanyProfileQuery: () => ({ data: undefined }),
+  useMyCompanyProfileQuery: () => mockUseMyCompanyProfileQuery(),
 }));
 
 function renderAt(path) {
@@ -280,4 +284,56 @@ describe('PartnerLayout (apps/web/src/layouts)', () => {
       expect([...labels].sort()).toEqual([...EVERY_ROLE_ITEMS].sort());
     });
   });
+
+  test('another company can be added from every page', () => {
+    renderAt('/hy/partner/bookings');
+    expect(
+      screen.getByRole('link', { name: hy.partner.companySwitcher.addCompany }),
+    ).toHaveAttribute('href', '/hy/partner/apply?company=new');
+  });
+
+  const standingTexts = hy.workspace.companyStanding;
+
+  test.each([
+    ['the membership says so', 'SUSPENDED', undefined, 'SUSPENDED'],
+    ['it was suspended meanwhile', 'ACTIVE', 'SUSPENDED', 'SUSPENDED'],
+    ['it lost its approval', 'ACTIVE', 'NOT_APPROVED', 'REJECTED', 'REJECTED'],
+    ['it waits for approval', 'NOT_APPROVED', undefined, 'PENDING', 'PENDING'],
+    ['it was restored meanwhile', 'SUSPENDED', 'ACTIVE', null],
+  ])(
+    'the company status notice when %s',
+    (
+      _,
+      membershipStanding,
+      profileStanding,
+      announced,
+      verificationStatus = 'APPROVED',
+    ) => {
+      mockUsePartnerContext.mockReturnValue({
+        activePartner: {
+          partner_id: 3,
+          display_name: 'Ararat Travel',
+          role: 'OWNER',
+          verification_status: verificationStatus,
+          standing: membershipStanding,
+        },
+      });
+      mockUseMyCompanyProfileQuery.mockReturnValue({
+        data: profileStanding && {
+          standing: profileStanding,
+          verification_status: verificationStatus,
+        },
+      });
+      renderAt('/hy/partner/bookings');
+      mockUseMyCompanyProfileQuery.mockReturnValue({ data: undefined });
+
+      expect(screen.getByText('bookings list')).toBeInTheDocument();
+      const shown = Object.keys(standingTexts).filter(
+        (reason) =>
+          standingTexts[reason].title &&
+          screen.queryByText(standingTexts[reason].title),
+      );
+      expect(shown).toEqual(announced ? [announced] : []);
+    },
+  );
 });

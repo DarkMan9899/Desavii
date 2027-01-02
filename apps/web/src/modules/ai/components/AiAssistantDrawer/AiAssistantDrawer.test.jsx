@@ -2,6 +2,10 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ApiError from '../../../../api/ApiError.js';
+import AuthContext from '../../../../contexts/AuthContext.jsx';
+import PartnerContext from '../../../../contexts/PartnerContext.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 import AiAssistantDrawer from './AiAssistantDrawer.jsx';
 import { streamAssistantMessage } from '../../../../api/aiStreamClient.js';
 import { askAssistant } from '../../../../api/ai.js';
@@ -108,7 +112,9 @@ describe('AiAssistantDrawer (apps/web/src/modules/ai)', () => {
     await user.type(screen.getByLabelText(INPUT_LABEL), 'Hi');
     await user.click(screen.getByRole('button', { name: SEND_BUTTON_NAME }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Boom');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      hy.ai.assistant.error,
+    );
     await waitFor(() => expect(screen.getByText('Hi')).toBeInTheDocument());
   });
 
@@ -188,5 +194,73 @@ describe('AiAssistantDrawer (apps/web/src/modules/ai)', () => {
     expect(await screen.findByText('auto reply')).toBeInTheDocument();
     expect(screen.getByText('Tell me about this listing.')).toBeInTheDocument();
     expect(streamAssistantMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refusal is explained and not asked for again', async () => {
+    // eslint-disable-next-line require-yield -- deliberate: refused before any reply
+    streamAssistantMessage.mockImplementation(async function* mockStream() {
+      throw new ApiError({
+        code: 'COMPANY_AI_NOT_AVAILABLE',
+        message: 'server text',
+        status: 403,
+      });
+    });
+    const user = userEvent.setup();
+    renderDrawer();
+    await user.type(screen.getByLabelText(INPUT_LABEL), 'Hi');
+    await user.click(screen.getByRole('button', { name: SEND_BUTTON_NAME }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      hy.apiErrors.codes.COMPANY_AI_NOT_AVAILABLE,
+    );
+    expect(askAssistant).not.toHaveBeenCalled();
+  });
+
+  describe('in the workspace of a company', () => {
+    const refreshUser = vi.fn().mockResolvedValue({});
+
+    function renderFor(standing, initialMessage) {
+      return render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AuthContext.Provider value={{ refreshUser }}>
+            <PartnerContext.Provider
+              value={{ activePartner: { partner_id: 3, standing } }}
+            >
+              <AiAssistantDrawer
+                isOpen
+                onClose={vi.fn()}
+                initialMessage={initialMessage}
+              />
+            </PartnerContext.Provider>
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+    }
+
+    test('an active one is named in the question, also by the other route', async () => {
+      // eslint-disable-next-line require-yield, no-empty-function -- deliberate: no chunks, so the other route is asked too
+      streamAssistantMessage.mockImplementation(async function* mockStream() {
+        // intentionally empty
+      });
+      askAssistant.mockResolvedValue({
+        data: { conversation_id: 7, message: 'Advice' },
+      });
+      renderFor('ACTIVE', 'What could I do better?');
+      expect(await screen.findByText('Advice')).toBeInTheDocument();
+      const question = expect.objectContaining({ companyId: 3 });
+      expect(streamAssistantMessage).toHaveBeenCalledWith(question);
+      expect(askAssistant.mock.calls[0][0]).toEqual(question);
+    });
+
+    test.each(['NOT_APPROVED', 'SUSPENDED'])(
+      'a %s one sees why there is no chat, and nothing is asked',
+      (standing) => {
+        renderFor(standing, 'What could I do better?');
+        expect(screen.getByText(hy.ai.company.title)).toBeVisible();
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(streamAssistantMessage).not.toHaveBeenCalled();
+        expect(askAssistant).not.toHaveBeenCalled();
+      },
+    );
   });
 });

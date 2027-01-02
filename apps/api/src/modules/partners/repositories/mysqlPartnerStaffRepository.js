@@ -81,6 +81,24 @@ export class MySqlPartnerStaffRepository {
     return rows[0] ? toStaffMemberDomain(rows[0]) : null;
   }
 
+  /** Whether somebody with this address works in the company now, its owner included. */
+  async isActiveStaffEmail(
+    partnerId,
+    normalizedEmail,
+    connection = this.#pool,
+  ) {
+    const [rows] = await connection.query(
+      `SELECT 1
+       FROM partner_employees pe
+       JOIN users u ON u.id = pe.user_id
+       WHERE pe.partner_id = ? AND pe.deleted_at IS NULL
+         AND u.active_normalized_email = ?
+       LIMIT 1`,
+      [partnerId, normalizedEmail],
+    );
+    return rows.length > 0;
+  }
+
   async updateStaffRole(
     employeeId,
     roleId,

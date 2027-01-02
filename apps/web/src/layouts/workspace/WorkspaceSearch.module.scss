@@ -1,9 +1,10 @@
 // WorkspaceSearch — tokens only, consumed from @desavii/ui.
 @use 'tokens' as tokens;
 @use 'mixins/focus-ring' as focus;
-@use 'mixins/respond' as respond;
 
 $control-size: 40px;
+// The icon, the shortcut and the start of a word; less cannot hold a field.
+$field-min-width: 120px;
 $option-height: 44px;
 $list-height: 384px;
 
@@ -35,8 +36,9 @@ $list-height: 384px;
     height: 18px;
   }
 
-  // Wide enough to read as a search field.
-  @include respond.respond(laptop) {
+  // Wide enough to read as a search field. The header's other parts differ
+  // in width by workspace, company and language, so its own room decides.
+  @container workspace-search (min-width: #{$field-min-width}) {
     justify-content: flex-start;
     width: 100%;
     padding-inline: tokens.$space-3;
@@ -49,7 +51,7 @@ $list-height: 384px;
 .shortcut {
   display: none;
 
-  @include respond.respond(laptop) {
+  @container workspace-search (min-width: #{$field-min-width}) {
     display: inline;
   }
 }

@@ -9,12 +9,11 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../contexts/AuthContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import ReasonDialog from '../components/shared/ReasonDialog.jsx';
+import OwnerReasonDialog from '../components/shared/OwnerReasonDialog.jsx';
 import { useUpdatePartnerVerificationStatusMutation } from '../mutations/useUpdatePartnerVerificationStatusMutation.js';
 import useAdminAction from './useAdminAction.js';
 
 const PREFIX = 'admin.partnerDetail.verification';
-const NOTE_MAX_LENGTH = 2000;
 
 const DECISIONS_BY_STATUS = {
   PENDING: ['APPROVED', 'NEEDS_CHANGES', 'REJECTED'],
@@ -33,7 +32,7 @@ export default function useApplicationReview() {
   const { showToast } = useToast();
   const runAction = useAdminAction();
   const mutation = useUpdatePartnerVerificationStatusMutation();
-  // The decision waiting for its note: `{ partner, status }`.
+  // The decision waiting for its reason: `{ partner, status }`.
   const [pending, setPending] = useState(null);
   const closeDialog = useCallback(() => setPending(null), []);
 
@@ -84,20 +83,15 @@ export default function useApplicationReview() {
   const isRejection = pending?.status === 'REJECTED';
   const verb = VERBS[pending?.status];
   const dialog = pending && (
-    <ReasonDialog
-      isOpen
+    <OwnerReasonDialog
       onClose={closeDialog}
       title={t(`${PREFIX}.${verb}ConfirmTitle`, {
         name: pending.partner.display_name,
       })}
       description={text(`${verb}ConfirmDescription`)}
-      reasonLabel={text('reviewNoteLabel')}
       placeholder={text(
         isRejection ? 'rejectNotePlaceholder' : 'reviewNotePlaceholder',
       )}
-      helperText={isRejection ? text('reviewNoteOptionalHint') : undefined}
-      requiredMessage={isRejection ? undefined : text('reviewNoteRequired')}
-      maxLength={NOTE_MAX_LENGTH}
       confirmLabel={text(`${verb}Action`)}
       isDestructive={isRejection}
       onConfirm={async (reviewNote) => {

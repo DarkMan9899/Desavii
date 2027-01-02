@@ -67,6 +67,8 @@ describe('CompaniesDirectoryPageContent (apps/web/src/modules/companies)', () =>
     renderPage();
     expect(screen.getByText('First Co')).toBeInTheDocument();
     expect(screen.getByText('Second Co')).toBeInTheDocument();
+    // Directly under the page's title (TD-209).
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
   });
 
   test('shows an empty state when there are no companies', () => {
@@ -81,6 +83,7 @@ describe('CompaniesDirectoryPageContent (apps/web/src/modules/companies)', () =>
     });
     renderPage();
     expect(screen.queryByText('First Co')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 })).toBeVisible();
   });
 
   test('shows a retryable error state on failure', async () => {
@@ -96,6 +99,7 @@ describe('CompaniesDirectoryPageContent (apps/web/src/modules/companies)', () =>
       isFetchingNextPage: false,
     });
     renderPage();
+    expect(screen.getByRole('heading', { level: 2 })).toBeVisible();
     await user.click(screen.getByRole('button'));
     expect(refetch).toHaveBeenCalledTimes(1);
   });

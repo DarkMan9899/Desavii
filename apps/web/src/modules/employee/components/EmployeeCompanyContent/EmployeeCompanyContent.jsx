@@ -32,7 +32,7 @@ export default function EmployeeCompanyContent() {
         company: activePartner.display_name,
       })}
       actions={
-        profile?.slug && (
+        profile?.standing === 'ACTIVE' && (
           <TextLink href={`/${locale}/companies/${profile.slug}`}>
             {t('partner.profile.viewPublicProfile')}
           </TextLink>

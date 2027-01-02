@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import PartnerProfilePageContent from './PartnerProfilePageContent.jsx';
@@ -36,6 +36,8 @@ const PROFILE = {
   id: 3,
   slug: 'sevan-lakeside-tours',
   display_name: 'Sevan Lakeside Tours',
+  legal_name: 'Sevan Lakeside LLC',
+  standing: 'ACTIVE',
   email: 'contact@sevanlakeside.example',
   phone: '+37400000000',
   website: 'https://sevanlakeside.example',
@@ -47,6 +49,10 @@ const PROFILE = {
   ],
 };
 
+function Address() {
+  return <output>{useLocation().pathname}</output>;
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/hy/partner/profile']}>
@@ -57,6 +63,7 @@ function renderPage() {
               path="/:locale/partner/profile"
               element={<PartnerProfilePageContent />}
             />
+            <Route path="*" element={<Address />} />
           </Routes>
         </ConfirmProvider>
       </ToastProvider>
@@ -114,6 +121,46 @@ describe('PartnerProfilePageContent', () => {
       screen.getByRole('link', { name: texts.viewPublicProfile }),
     ).toHaveAttribute('href', '/hy/companies/sevan-lakeside-tours');
   });
+
+  test('shows the owner the registered legal name, to read only', () => {
+    renderPage();
+    expect(screen.getByText('Sevan Lakeside LLC')).toBeVisible();
+    expect(screen.queryByDisplayValue('Sevan Lakeside LLC')).toBeNull();
+  });
+
+  test('leads to a new listing those who manage listings', async () => {
+    renderPage();
+    await userEvent.click(
+      screen.getByRole('button', { name: hy.partner.listings.create }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '/hy/partner/listings/new',
+    );
+  });
+
+  test('offers an employee neither', () => {
+    signInAs('BOOKING_MANAGER');
+    renderPage();
+    expect(screen.getByText(PROFILE.display_name)).toBeVisible();
+    expect(screen.queryByText('Sevan Lakeside LLC')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: hy.partner.listings.create }),
+    ).toBeNull();
+  });
+
+  test.each(['NOT_APPROVED', 'SUSPENDED'])(
+    'links to no public page while the company has none (%s)',
+    (standing) => {
+      useMyCompanyProfileQuery.mockReturnValue(
+        loaded({ ...PROFILE, standing }),
+      );
+      renderPage();
+      expect(screen.getByDisplayValue(PROFILE.display_name)).toBeVisible();
+      expect(
+        screen.queryByRole('link', { name: texts.viewPublicProfile }),
+      ).toBeNull();
+    },
+  );
 
   test('saves a changed detail and leaves every description alone', async () => {
     const user = userEvent.setup();

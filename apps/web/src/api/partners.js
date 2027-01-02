@@ -53,7 +53,7 @@ export function getPartnerBookingChanges(partnerId) {
  * (`{ id, slug, display_name, description, logo_url, cover_url,
  * listing_count, is_verified }[]` — `partnerDto.js`'s
  * `toPartnerSummaryResponse`). No auth required.
- * @param {{ cursor?: string, limit?: number }} params
+ * @param {{ cursor?: string, limit?: number, locale?: string }} params
  */
 export function getPartners(params) {
   return apiClient
@@ -114,10 +114,9 @@ export function getPartnerMembershipsForUser(userId) {
  */
 
 /**
- * `GET /partners/applications` — every partner org this user owns/
- * belongs to REGARDLESS of status (unlike `getMyPartnerships`, which is
- * deliberately approved-only). How the frontend discovers "do I already
- * have an application in progress" without knowing its id upfront.
+ * `GET /partners/applications` — every company this user OWNS, whatever the
+ * state of its application; `getMyPartnerships` also has the companies they
+ * only work for.
  */
 export function getMyApplications() {
   return apiClient
@@ -139,14 +138,14 @@ export function getPartnerApplication(id) {
     .then((response) => response.data);
 }
 
-/** `PATCH /partners/applications/:id` — owner-only edit; only while DRAFT/NEEDS_CHANGES (409 otherwise). */
+/** `PATCH /partners/applications/:id` — owner-only edit; only while DRAFT/NEEDS_CHANGES/REJECTED (409 otherwise). */
 export function updatePartnerApplication(id, data) {
   return apiClient
     .patch(`/partners/applications/${id}`, data)
     .then((response) => response.data);
 }
 
-/** `POST /partners/applications/:id/submit` — DRAFT/NEEDS_CHANGES -> PENDING. 422 if required fields are incomplete. */
+/** `POST /partners/applications/:id/submit` — DRAFT/NEEDS_CHANGES/REJECTED -> PENDING. 422 if required fields are incomplete. */
 export function submitPartnerApplication(id) {
   return apiClient
     .post(`/partners/applications/${id}/submit`)
@@ -154,8 +153,8 @@ export function submitPartnerApplication(id) {
 }
 
 /**
- * P1.3 (Master Roadmap) — owner/staff company-profile management for an
- * already-APPROVED partner, all under `/partners/:id/*`. Any active
+ * P1.3 (Master Roadmap) — owner/staff company-profile management, whatever
+ * the state of the company's application, all under `/partners/:id/*`. Any active
  * partner_employees member may read; only OWNER or a role granted
  * `MANAGE_COMPANY_PROFILE` may write (enforced server-side in
  * `partnerService.js#assertCanManageProfile` — never just by hiding a
@@ -205,8 +204,8 @@ export function uploadCompanyCover(id, file) {
 }
 
 /**
- * P1.4 (Master Roadmap) — staff roster and invitations for an
- * already-APPROVED partner, all under `/partners/:id/staff*`. Any active
+ * P1.4 (Master Roadmap) — staff roster and invitations, whatever the state
+ * of the company's application, all under `/partners/:id/staff*`. Any active
  * `partner_employees` member may list staff; everything else requires
  * OWNER or a role granted `MANAGE_STAFF` (enforced server-side in
  * `partnerStaffService.js` — never just by hiding a button here).
@@ -311,7 +310,7 @@ export function getAdminPartnerDetail(id) {
  * `PATCH /partners/admin/:id/verification-status` — approve/reject/
  * request-changes on a partner's onboarding decision. Requires
  * `partner.verify`. `reviewNote` is required by the backend for
- * NEEDS_CHANGES, optional for REJECTED, ignored for APPROVED. With the
+ * NEEDS_CHANGES and REJECTED, ignored for APPROVED. With the
  * company's `updated_at` as it was read (`seenUpdatedAt`), a change made in
  * the meantime is answered with 409 `RECORD_CHANGED`.
  */
@@ -333,16 +332,19 @@ export function updatePartnerVerificationStatus(
 /**
  * `PATCH /partners/admin/:id/moderation-status` — suspend (FLAGGED) or
  * restore (APPROVED) an already-verified partner's public visibility.
- * Requires `partner.moderate`. `seenUpdatedAt` as above.
+ * Requires `partner.moderate`. `reviewNote` is required to suspend and
+ * ignored to restore; `seenUpdatedAt` as above.
  */
 export function updatePartnerModerationStatus(
   id,
   status,
+  reviewNote,
   seenUpdatedAt = undefined,
 ) {
   return apiClient
     .patch(`/partners/admin/${id}/moderation-status`, {
       status,
+      ...(reviewNote ? { reviewNote } : {}),
       seenUpdatedAt,
     })
     .then((response) => response.data);

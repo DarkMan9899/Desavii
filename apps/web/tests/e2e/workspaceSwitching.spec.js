@@ -305,6 +305,8 @@ test.describe('Workspace switching (Phase 1.6)', () => {
   test('every entry of the Manager and Marketing menus opens its page', async ({
     page,
   }) => {
+    // Every page of two workspaces, one after another.
+    test.slow();
     const account = await createPromotedAccount([
       PROMOTE_PATHS.MANAGER,
       PROMOTE_PATHS.MARKETING,

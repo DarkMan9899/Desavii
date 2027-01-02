@@ -28,6 +28,7 @@ import { TripPlannerService } from './services/tripPlannerService.js';
 import { createTripPlannerController } from './controllers/tripPlannerController.js';
 import { AiSearchService } from './services/aiSearchService.js';
 import { createAiSearchController } from './controllers/aiSearchController.js';
+import { CompanyAiAccess } from './services/companyAiAccess.js';
 import { AssistantService } from './services/assistantService.js';
 import { createAssistantController } from './controllers/assistantController.js';
 import { RecommendationService } from './services/recommendationService.js';
@@ -79,11 +80,13 @@ export default function createAiContainer({
   const aiSearchService = new AiSearchService({ searchService, aiService });
   const aiSearchController = createAiSearchController(aiSearchService);
 
+  const companyAiAccess = new CompanyAiAccess({ listingService });
   const assistantService = new AssistantService({
     listingService,
     bookingService,
     aiService,
     aiConversationService,
+    companyAiAccess,
   });
   const assistantController = createAssistantController(assistantService);
 
@@ -102,6 +105,7 @@ export default function createAiContainer({
     searchService,
     aiService,
     permissionResolver,
+    companyAiAccess,
   });
   const partnerAiController = createPartnerAiController(partnerAiService);
 

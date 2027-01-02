@@ -93,6 +93,27 @@ export class MySqlNotificationRepository {
     return toNotificationDomain(rows[0]);
   }
 
+  /**
+   * Whether the same person was told the same thing about the same record
+   * once more since. One they have deleted counts too: it was still said.
+   */
+  async hasLaterOfSameKind({
+    id,
+    recipientUserId,
+    eventType,
+    resourceType,
+    resourceId,
+  }) {
+    const [rows] = await this.#pool.query(
+      `SELECT 1 FROM notifications
+       WHERE recipient_user_id = ? AND id > ? AND event_type = ?
+         AND resource_type = ? AND resource_id = ?
+       LIMIT 1`,
+      [recipientUserId, id, eventType, resourceType, resourceId],
+    );
+    return rows.length > 0;
+  }
+
   /** Idempotent by (event_id, recipient_user_id) — a republished event never creates a duplicate row. */
   async create(
     {

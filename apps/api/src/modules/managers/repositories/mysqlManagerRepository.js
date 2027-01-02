@@ -23,10 +23,17 @@ import {
 } from '../../../infrastructure/database/businessDay.js';
 import { listingTitleIn } from '../../../infrastructure/database/listingTitle.js';
 import { BLOCKING_STATUS_CODES } from '../../../core/domain/twoFactorPolicy.js';
+import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
 import { ConflictError } from '../../../errors/AppError.js';
 
 /** The listings with the most bookings that an analysis names. */
 const MOST_BOOKED_LIMIT = 20;
+
+const alreadyAssigned = () =>
+  new ConflictError(
+    'This company is already assigned to this manager.',
+    'ALREADY_ASSIGNED',
+  );
 
 function toPartnerIdList(partnerIds) {
   return Array.isArray(partnerIds) ? partnerIds : [];
@@ -53,6 +60,9 @@ export class MySqlManagerRepository {
    * Insert-or-revive: a company previously unassigned (soft-deleted) from
    * this same manager can be reassigned without a hard-delete first, same
    * pattern the "active_*" generated-column trick exists to support.
+   *
+   * Of two requests at once exactly one assigns the company; the other is
+   * refused like any repeated one, so the Manager is told once.
    */
   async assignCompany({ managerUserId, partnerId, assignedBy }) {
     const [existingRows] = await this.#pool.query(
@@ -63,31 +73,34 @@ export class MySqlManagerRepository {
     );
 
     if (existingRows.length > 0 && existingRows[0].deleted_at === null) {
-      throw new ConflictError(
-        'This company is already assigned to this manager.',
-        'ALREADY_ASSIGNED',
-      );
+      throw alreadyAssigned();
     }
 
     if (existingRows.length > 0) {
       const { id } = existingRows[0];
-      await this.#pool.query(
+      const [revived] = await this.#pool.query(
         `UPDATE manager_companies
          SET deleted_at = NULL, deleted_by = NULL,
              assigned_at = CURRENT_TIMESTAMP(3), updated_by = ?
-         WHERE id = ?`,
+         WHERE id = ? AND deleted_at IS NOT NULL`,
         [assignedBy, id],
       );
+      if (revived.affectedRows === 0) throw alreadyAssigned();
       return id;
     }
 
-    const [result] = await this.#pool.query(
-      `INSERT INTO manager_companies
-         (manager_user_id, partner_id, assigned_at, created_by, updated_by)
-       VALUES (?, ?, CURRENT_TIMESTAMP(3), ?, ?)`,
-      [managerUserId, partnerId, assignedBy, assignedBy],
-    );
-    return result.insertId;
+    try {
+      const [result] = await this.#pool.query(
+        `INSERT INTO manager_companies
+           (manager_user_id, partner_id, assigned_at, created_by, updated_by)
+         VALUES (?, ?, CURRENT_TIMESTAMP(3), ?, ?)`,
+        [managerUserId, partnerId, assignedBy, assignedBy],
+      );
+      return result.insertId;
+    } catch (err) {
+      const error = mapMysqlError(err);
+      throw error instanceof ConflictError ? alreadyAssigned() : error;
+    }
   }
 
   async unassignCompany({ managerUserId, partnerId, unassignedBy }) {
@@ -114,10 +127,12 @@ export class MySqlManagerRepository {
     const [rows] = await this.#pool.query(
       `SELECT mc.id, mc.partner_id, mc.assigned_at,
               p.display_name, p.slug, lm.url AS logo_url,
-              ms.code AS verification_status_code
+              ms.code AS verification_status_code,
+              mms.code AS moderation_status_code
        FROM manager_companies mc
        JOIN partners p ON p.id = mc.partner_id
        JOIN moderation_statuses ms ON ms.id = p.verification_status_id
+       JOIN moderation_statuses mms ON mms.id = p.moderation_status_id
        LEFT JOIN media lm ON lm.id = p.logo_media_id AND lm.deleted_at IS NULL
        WHERE mc.manager_user_id = ? AND mc.deleted_at IS NULL
          AND p.deleted_at IS NULL

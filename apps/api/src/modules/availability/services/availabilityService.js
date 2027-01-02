@@ -2066,7 +2066,10 @@ export class AvailabilityService {
     // here so `listingId`/`partnerId` can ride on this method's own
     // return value below, rather than `BookingHoldsService` issuing a
     // second, purely analytics-motivated listing lookup.
-    const listing = await this.#listingService.assertBookable(unit.listingId);
+    const listing = await this.#listingService.assertBookable(
+      unit.listingId,
+      connection,
+    );
 
     // Step L6.3B: an hourly stay is its own contract — never a nightly stay
     // with times attached, and never silently converted into one.

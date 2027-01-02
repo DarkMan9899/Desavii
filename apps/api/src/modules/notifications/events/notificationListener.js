@@ -17,10 +17,12 @@
  * user represents this partner org" isn't data any event payload
  * carries directly.
  *
- * What the platform's Managers are told is in `managerBookingListener.js`.
+ * What the platform's Managers are told is in `managerBookingListener.js` and
+ * `managerAssignmentListener.js`.
  */
 
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
+import { COMPANY_DECISIONS } from '../../../core/domain/companyDecisions.js';
 import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 import {
   PRIORITY,
@@ -158,33 +160,20 @@ export function registerNotificationListeners({
     }),
   );
 
-  eventBus.subscribe(EVENT_TYPES.PARTNER_APPROVED, (event) =>
-    notifyPartnerOwner(event, {
-      categoryCode: 'PARTNER',
-      priorityCode: PRIORITY.HIGH,
-      payload: { partnerName: event.payload.partnerName },
-    }),
-  );
-
-  // P1.2 (Master Roadmap) — the two other real outcomes of an
-  // application review; previously only approval notified the
-  // applicant at all.
-  eventBus.subscribe(EVENT_TYPES.PARTNER_REJECTED, (event) =>
-    notifyPartnerOwner(event, {
-      categoryCode: 'PARTNER',
-      priorityCode: PRIORITY.HIGH,
-      payload: { partnerName: event.payload.partnerName },
-    }),
-  );
-  eventBus.subscribe(EVENT_TYPES.PARTNER_NEEDS_CHANGES, (event) =>
-    notifyPartnerOwner(event, {
-      categoryCode: 'PARTNER',
-      priorityCode: PRIORITY.HIGH,
-      payload: {
-        partnerName: event.payload.partnerName,
-        reviewNote: event.payload.reviewNote,
-      },
-    }),
+  // Every decision about a company, with the reason written for its owner.
+  // The company itself is the notification's resource.
+  COMPANY_DECISIONS.forEach((eventType) =>
+    eventBus.subscribe(eventType, (event) =>
+      notifyPartnerOwner(event, {
+        categoryCode: 'PARTNER',
+        priorityCode: PRIORITY.HIGH,
+        payload: {
+          partnerName: event.payload.partnerName,
+          reviewNote: event.payload.reviewNote,
+          isSuspended: event.payload.isSuspended,
+        },
+      }),
+    ),
   );
 
   eventBus.subscribe(EVENT_TYPES.LISTING_APPROVED, (event) =>

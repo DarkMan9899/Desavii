@@ -101,8 +101,10 @@ test.describe('Access taken away during an open session', () => {
     page,
   }) => {
     const adminApi = await api(await apiAccessToken(ADMIN));
-    const companies = (await (await adminApi.get('partners/admin')).json())
-      .data;
+    // The seeded companies come first; the newest are those of other specs.
+    const companies = (
+      await (await adminApi.get('partners/admin?sort=oldest')).json()
+    ).data;
     const [kept, removed] = companies.slice(0, 2);
     const manager = await createAssignedManager(adminApi, [
       kept.id,

@@ -27,6 +27,7 @@ export default function WorkspaceHeader({
   homeHref,
   name,
   context = undefined,
+  contextAction = undefined,
   sections,
   searchPlaceholder,
   menuMode,
@@ -58,7 +59,12 @@ export default function WorkspaceHeader({
         </Link>
         <span className={styles.workspace}>{name}</span>
       </div>
-      {context && <div className={styles.context}>{context}</div>}
+      {context && (
+        <div className={styles.context}>
+          {context}
+          {contextAction}
+        </div>
+      )}
       <div className={styles.search}>
         <WorkspaceSearch sections={sections} placeholder={searchPlaceholder} />
       </div>
@@ -72,6 +78,7 @@ WorkspaceHeader.propTypes = {
   // The workspace's own name.
   name: PropTypes.string.isRequired,
   context: PropTypes.node,
+  contextAction: PropTypes.node,
   // The sections this person may open, for the page search.
   sections: PropTypes.arrayOf(
     PropTypes.shape({

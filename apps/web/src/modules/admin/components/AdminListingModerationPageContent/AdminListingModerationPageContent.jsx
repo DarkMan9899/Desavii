@@ -25,12 +25,15 @@ import AdminSortSelect, { DEFAULT_SORT } from '../shared/AdminSortSelect.jsx';
 import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
 import AdminTable from '../shared/AdminTable.jsx';
 import RecordLink from '../shared/RecordLink.jsx';
+import CompanyScope from './CompanyScope.jsx';
 
 const DEFAULT_FILTERS = {
   keyword: '',
   moderationStatus: '',
   status: 'PENDING_REVIEW',
   lifecycleFilter: '',
+  // Given by the company's own page.
+  partnerId: '',
   sort: DEFAULT_SORT,
 };
 const STATUSES = [
@@ -164,6 +167,12 @@ export default function AdminListingModerationPageContent() {
           onChange={(sort) => updateFilters({ sort })}
         />
       </AdminFilters>
+      {filters.partnerId !== '' && (
+        <CompanyScope
+          partnerId={filters.partnerId}
+          onClear={() => updateFilters({ partnerId: '' })}
+        />
+      )}
 
       <AdminTable
         caption={t('admin.listingModeration.heading')}

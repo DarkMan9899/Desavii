@@ -1,6 +1,10 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import ApiError from '../../../../api/ApiError.js';
+import AuthContext from '../../../../contexts/AuthContext.jsx';
+import PartnerContext from '../../../../contexts/PartnerContext.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 import PartnerAiToolsPanel from './PartnerAiToolsPanel.jsx';
 import {
   useGenerateListingDescriptionMutation,
@@ -93,11 +97,54 @@ describe('PartnerAiToolsPanel (apps/web/src/modules/ai)', () => {
     expect(screen.getByDisplayValue('A lovely hotel.')).toBeInTheDocument();
   });
 
-  test('shows an inline error when a mutation fails', () => {
+  test.each([
+    ['an unknown failure', { message: 'Boom' }, hy.ai.partnerTools.error],
+    [
+      'a refusal',
+      new ApiError({
+        code: 'COMPANY_AI_NOT_AVAILABLE',
+        message: 'server text',
+        status: 403,
+      }),
+      hy.apiErrors.codes.COMPANY_AI_NOT_AVAILABLE,
+    ],
+  ])('explains %s in the reader’s language', (_, error, text) => {
     useGenerateListingDescriptionMutation.mockReturnValue(
-      idleMutation({ isError: true, error: { message: 'Boom' } }),
+      idleMutation({ isError: true, error }),
     );
     render(<PartnerAiToolsPanel listingId={7} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Boom');
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
+  });
+
+  describe('in the workspace of a company', () => {
+    const refreshUser = vi.fn().mockResolvedValue({});
+
+    const renderFor = (standing) =>
+      render(
+        <AuthContext.Provider value={{ refreshUser }}>
+          <PartnerContext.Provider
+            value={{ activePartner: { partner_id: 3, standing } }}
+          >
+            <PartnerAiToolsPanel listingId={7} />
+          </PartnerContext.Provider>
+        </AuthContext.Provider>,
+      );
+
+    test('an active one has the tools', () => {
+      renderFor('ACTIVE');
+      expect(screen.getAllByRole('button')).toHaveLength(6);
+      expect(screen.queryByText(hy.ai.company.title)).toBeNull();
+    });
+
+    test.each(['NOT_APPROVED', 'SUSPENDED'])(
+      'a %s one sees why there are none, and its status is read again',
+      (standing) => {
+        renderFor(standing);
+        expect(screen.getByText(hy.ai.company.title)).toBeVisible();
+        expect(screen.getByText(hy.ai.company.text)).toBeVisible();
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(refreshUser).toHaveBeenCalled();
+      },
+    );
   });
 });

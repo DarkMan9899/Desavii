@@ -28,7 +28,15 @@ const MANAGER_REGISTRY = {
   'booking.rejected': forCompany('managerBookingRejected'),
   'booking.cancelled': forCompany('managerBookingCancelled'),
   'booking.expired': forCompany('managerBookingExpired'),
+  'manager.company_assigned': forCompany('managerCompanyAssigned'),
 };
+
+/** To the owner of a company, with what the reviewer wrote to them. */
+const aboutCompany = (key) => (payload) => ({
+  key: `notifications.copy.${key}`,
+  params: { partnerName: payload.partnerName },
+  reason: payload.reviewNote,
+});
 
 const REGISTRY = {
   'booking.created': (payload) => ({
@@ -84,19 +92,15 @@ const REGISTRY = {
     key: 'notifications.copy.favoriteAdded',
     params: {},
   }),
-  'partner.approved': (payload) => ({
-    key: 'notifications.copy.partnerApproved',
-    params: { partnerName: payload.partnerName },
-  }),
-  // P1.2 (Master Roadmap) — the two other real review outcomes.
-  'partner.rejected': (payload) => ({
-    key: 'notifications.copy.partnerRejected',
-    params: { partnerName: payload.partnerName },
-  }),
-  'partner.needs_changes': (payload) => ({
-    key: 'notifications.copy.partnerNeedsChanges',
-    params: { partnerName: payload.partnerName },
-  }),
+  // An approval does not lift a suspension, and must not sound so.
+  'partner.approved': (payload) =>
+    aboutCompany(
+      payload.isSuspended ? 'partnerApprovedSuspended' : 'partnerApproved',
+    )(payload),
+  'partner.rejected': aboutCompany('partnerRejected'),
+  'partner.needs_changes': aboutCompany('partnerNeedsChanges'),
+  'partner.suspended': aboutCompany('partnerSuspended'),
+  'partner.restored': aboutCompany('partnerRestored'),
   'listing.approved': () => ({
     key: 'notifications.copy.listingApproved',
     params: {},
@@ -210,7 +214,11 @@ const REGISTRY = {
   }),
 };
 
-/** @returns {{ isAnnouncement: true, title: string, body: string } | { isAnnouncement: false, key: string, params: object }} */
+/**
+ * @returns {{ isAnnouncement: true, title: string, body: string }
+ *   | { isAnnouncement: false, key: string, params: object, reason?: string|null }}
+ *   `reason` is what somebody wrote, not a key: it is shown as it is
+ */
 export function getNotificationCopy(eventType, payload = {}) {
   if (eventType === 'admin.announcement') {
     return {

@@ -1,0 +1,7 @@
+@use 'tokens' as tokens;
+
+.notice {
+  margin: 0;
+  color: tokens.color(text-muted);
+  font-size: tokens.$font-size-small;
+}

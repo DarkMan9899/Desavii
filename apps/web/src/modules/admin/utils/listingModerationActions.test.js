@@ -63,6 +63,12 @@ describe('moderationErrorMessageKey (brief §16 — never swallows the error cod
     ).toBe('admin.listingModeration.error.conflict');
   });
 
+  test('says that the company is what keeps a listing from being published', () => {
+    expect(
+      moderationErrorMessageKey({ code: 'COMPANY_NOT_ACTIVE', status: 409 }),
+    ).toBe('admin.listingModeration.error.companyNotActive');
+  });
+
   test('maps VALIDATION_FAILED to the reason-required key', () => {
     expect(
       moderationErrorMessageKey({ code: 'VALIDATION_FAILED', status: 422 }),

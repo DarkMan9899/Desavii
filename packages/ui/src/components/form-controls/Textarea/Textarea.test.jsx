@@ -27,6 +27,13 @@ describe('Textarea (COMPONENT_LIBRARY.md Part II §2)', () => {
     expect(screen.getByLabelText('Description').tagName).toBe('TEXTAREA');
   });
 
+  test('takes its name from aria-label when a heading above is its visible label', () => {
+    render(<ControlledTextarea aria-label="About the company" />);
+    expect(
+      screen.getByRole('textbox', { name: 'About the company' }),
+    ).toBeInTheDocument();
+  });
+
   test('is a controlled component: typing updates the rendered value', async () => {
     const user = userEvent.setup();
     render(<ControlledTextarea label="Review" />);

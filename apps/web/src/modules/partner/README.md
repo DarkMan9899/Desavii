@@ -39,6 +39,9 @@ built from are in `src/components/workspace/`, shared with Admin.
   — what can be done with a booking or a listing in its state, for lists and
   detail pages alike. Confirming a request takes one press; everything that
   cannot be undone asks first.
+- `components/PartnerProfilePageContent/` — the public page of the company, in
+  three languages. `RegisteredCompany` shows its owner the registered legal
+  name, to read only.
 - `components/shared/AnswerDeadline.jsx` — until when a request can be
   answered.
 - `components/PartnerCalendarPageContent/` — month, week and day of one unit;

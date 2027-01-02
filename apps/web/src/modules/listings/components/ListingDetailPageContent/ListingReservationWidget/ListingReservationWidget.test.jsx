@@ -15,7 +15,10 @@ import { useListingBookableUnitsQuery } from '../../../queries/useListingBookabl
 import { useListingCalendarQuery } from '../../../queries/useListingCalendarQuery.js';
 import { useListingDayStatusQuery } from '../../../queries/useListingDayStatusQuery.js';
 import { useCreateBookingHoldMutation } from '../../../../bookings/mutations/useCreateBookingHoldMutation.js';
-import { getBusinessToday } from '../../../../../utils/businessDate.js';
+import {
+  addBusinessDays,
+  getBusinessToday,
+} from '../../../../../utils/businessDate.js';
 
 vi.mock('../../../../../contexts/AuthContext.jsx', () => ({
   useAuth: vi.fn(),
@@ -994,6 +997,36 @@ describe('ListingReservationWidget (Listing Details, Phase 7)', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  test('a listing that stopped taking bookings while its page was open says so', async () => {
+    useCreateBookingHoldMutation.mockReturnValue({
+      mutateAsync: vi.fn().mockRejectedValue(
+        new ApiError({
+          code: 'NOT_FOUND',
+          message: 'server text',
+          status: 404,
+        }),
+      ),
+      isPending: false,
+    });
+    useListingBookableUnitsQuery.mockReturnValue({
+      data: SINGLE_UNIT,
+      isPending: false,
+      isError: false,
+    });
+    const user = userEvent.setup();
+    renderWidget();
+
+    await user.click(screen.getByRole('button', { name: 'pick dates' }));
+    await user.click(screen.getByRole('button', { name: 'Ամրագրել' }));
+
+    expect(
+      await screen.findByText(
+        hy.pages.listingDetail.reservation.listingUnavailable,
+      ),
+    ).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test('disables a day whose day-status is SOLD_OUT even when the raw calendar still says AVAILABLE (Phase 18 Availability UX fix)', async () => {
     // The raw calendar's own `status` field only reflects `status_id`
     // (AVAILABLE/BLOCKED) — a day whose `quantity_available` a manual
@@ -1538,9 +1571,11 @@ describe('ListingReservationWidget — Sprint B (Car Rental Pickup/Return Interv
   });
 
   test('a same-day rental with return before pickup shows the invalid-interval error and keeps submit disabled', () => {
+    // A past date in the address is left out, so the day is never a fixed one.
+    const day = addBusinessDays(getBusinessToday(), 1);
     renderWidget(
       { location: RENTAL_LOCATION },
-      '/en/listings/10?dateFrom=2027-01-01&dateTo=2027-01-01',
+      `/en/listings/10?dateFrom=${day}&dateTo=${day}`,
     );
 
     fireEvent.change(screen.getByLabelText('Ստացման ժամը'), {

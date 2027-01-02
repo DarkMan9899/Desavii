@@ -26,7 +26,11 @@ import {
   canOpenPartnerSection,
   partnerSectionHref,
 } from './partnerNavigation.js';
-import { PartnerCompanyContext } from '../modules/partner/index.js';
+import {
+  AddCompanyLink,
+  PartnerCompanyContext,
+  PartnerCompanyNotice,
+} from '../modules/partner/index.js';
 import { usePartnerContext } from '../contexts/PartnerContext.jsx';
 import styles from './PartnerLayout.module.scss';
 
@@ -53,6 +57,8 @@ export default function PartnerLayout() {
       menuLabel={t('nav.partner')}
       navigation={navigation}
       context={<PartnerCompanyContext />}
+      contextAction={<AddCompanyLink />}
+      notice={<PartnerCompanyNotice />}
       menuClassName={styles.menu}
     >
       <Outlet key={activePartner?.partner_id} />

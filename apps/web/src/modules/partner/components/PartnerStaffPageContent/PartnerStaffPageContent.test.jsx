@@ -262,6 +262,17 @@ describe('PartnerStaffPageContent', () => {
     expect(revoke).toHaveBeenCalledWith(5);
   });
 
+  test('says why somebody of the company is not invited, and keeps the form', async () => {
+    invite.mockRejectedValue({ status: 409, code: 'ALREADY_STAFF_MEMBER' });
+    const user = userEvent.setup();
+    renderPage();
+    await inviteSomebody(user, 'editor@example.com');
+    expect(
+      await screen.findByText(hy.apiErrors.codes.ALREADY_STAFF_MEMBER),
+    ).toBeVisible();
+    expect(screen.getByDisplayValue('editor@example.com')).toBeVisible();
+  });
+
   test('shows an employee the team, and nothing to change', () => {
     signInAs('EDITOR');
     renderPage();

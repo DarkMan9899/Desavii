@@ -118,11 +118,16 @@ export function hasLifecycleExpired(listing, now) {
  *
  * Step B6.5 — `now` is required and forwarded verbatim to
  * `hasLifecycleExpired`; see that function's own doc comment for why.
+ *
+ * Phase 03.1 — the listing's company must be active as well
+ * (`companyStanding.js`); the repository reads that with the listing.
  * @param {Date} now
  */
 export function isPubliclyVisible(listing, now) {
   return (
-    listing.statusCode === 'PUBLISHED' && !hasLifecycleExpired(listing, now)
+    listing.statusCode === 'PUBLISHED' &&
+    listing.isCompanyActive === true &&
+    !hasLifecycleExpired(listing, now)
   );
 }
 

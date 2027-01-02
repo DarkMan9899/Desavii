@@ -43,6 +43,11 @@ export const EVENT_TYPES = Object.freeze({
   // no signal beyond checking the application page themselves).
   PARTNER_REJECTED: 'partner.rejected',
   PARTNER_NEEDS_CHANGES: 'partner.needs_changes',
+  // An approved company hidden from guests, and shown to them again.
+  PARTNER_SUSPENDED: 'partner.suspended',
+  PARTNER_RESTORED: 'partner.restored',
+  // A platform Manager was given a company to look after.
+  MANAGER_COMPANY_ASSIGNED: 'manager.company_assigned',
   LISTING_APPROVED: 'listing.approved',
   LISTING_REJECTED: 'listing.rejected',
   // Listing Lifetime / Renewal, Step B6 — published once per publication

@@ -3,8 +3,8 @@
  * support, Listing status management, Slug uniqueness." Exercises the
  * full lifecycle against the real seeded partner
  * (`vendor@travelhub.dev` owns the verified `yerevan-boutique-hospitality`
- * partner, seeds/005_dev_accounts.js) plus a second, unverified partner
- * inserted directly for the `PARTNER_NOT_VERIFIED` case.
+ * partner, seeds/005_dev_accounts.js) plus a second, rejected partner
+ * inserted directly: it may prepare drafts too (Phase 03.3).
  *
  * Step M2B closed the ordinary Partner direct-publish bypass
  * (`ListingService#publishListing` now requires bare `listing.publish`,
@@ -41,7 +41,7 @@ let admin;
 let vendor;
 let customer;
 let partnerId;
-let unverifiedPartnerId;
+let rejectedPartnerId;
 let languageId;
 let categoryId;
 let amenityId;
@@ -142,8 +142,8 @@ beforeAll(async () => {
   );
   partnerId = partnerRow.id;
 
-  const [[pendingStatus]] = await pool.query(
-    "SELECT id FROM moderation_statuses WHERE code = 'PENDING'",
+  const [[rejectedStatus]] = await pool.query(
+    "SELECT id FROM moderation_statuses WHERE code = 'REJECTED'",
   );
   const [[approvedStatus]] = await pool.query(
     "SELECT id FROM moderation_statuses WHERE code = 'APPROVED'",
@@ -151,23 +151,23 @@ beforeAll(async () => {
   const [[ownerRole]] = await pool.query(
     "SELECT id FROM partner_employee_roles WHERE code = 'OWNER'",
   );
-  const [unverifiedPartnerResult] = await pool.query(
+  const [rejectedPartnerResult] = await pool.query(
     `INSERT INTO partners
       (legal_name, display_name, slug, verification_status_id, moderation_status_id, owner_user_id)
      VALUES (?, ?, ?, ?, ?, ?)`,
     [
-      'Unverified Partner LLC',
-      'Unverified Partner',
-      `unverified-partner-${Date.now()}`,
-      pendingStatus.id,
+      'Rejected Partner LLC',
+      'Rejected Partner',
+      `rejected-partner-${Date.now()}`,
+      rejectedStatus.id,
       approvedStatus.id,
       vendor.userId,
     ],
   );
-  unverifiedPartnerId = unverifiedPartnerResult.insertId;
+  rejectedPartnerId = rejectedPartnerResult.insertId;
   await pool.query(
     'INSERT INTO partner_employees (partner_id, user_id, role_id) VALUES (?, ?, ?)',
-    [unverifiedPartnerId, vendor.userId, ownerRole.id],
+    [rejectedPartnerId, vendor.userId, ownerRole.id],
   );
 
   const [[language]] = await pool.query(
@@ -208,10 +208,15 @@ describe('POST /listings — create', () => {
     expect(second.body.error.code).toBe('SLUG_ALREADY_EXISTS');
   });
 
-  test('rejects creation for an unverified partner with 403 PARTNER_NOT_VERIFIED', async () => {
-    const res = await createDraftListing({ partnerId: unverifiedPartnerId });
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('PARTNER_NOT_VERIFIED');
+  test('a rejected partner prepares a draft, and no more than a draft', async () => {
+    const res = await createDraftListing({ partnerId: rejectedPartnerId });
+    expect(res.status).toBe(201);
+    expect(res.body.data.status).toBe('DRAFT');
+  });
+
+  test('a partner that does not exist is refused', async () => {
+    const res = await createDraftListing({ partnerId: 999_999_999 });
+    expect(res.status).toBe(404);
   });
 
   // Step L1: with a real, mapped category present (`buildPayload`'s own
@@ -601,12 +606,12 @@ describe('GET /listings/:id — company attribution (Step A3)', () => {
     ]);
   });
 
-  // The listing itself never disappears just because its company later
-  // stops being publicly eligible (a real admin "suspend company" action,
-  // `moderation_status_id` → FLAGGED) — only the attribution block does.
-  // A dedicated partner/listing pair, not the shared `partnerId`, so
-  // flagging it can't affect any other test in this file.
-  test('company is null (never a broken link) once the owning partner is no longer publicly eligible, but the listing itself still renders', async () => {
+  // Phase 03.1: suspending a company (`moderation_status_id` → FLAGGED)
+  // hides its listings, which keep their own status; the company itself can
+  // still open them, without the link to its hidden public page. A
+  // dedicated partner/listing pair, not the shared `partnerId`, so flagging
+  // it can't affect any other test in this file.
+  test('a listing of a suspended company is not public, and its company is null for those who may still open it', async () => {
     const [[approvedStatus]] = await pool.query(
       "SELECT id FROM moderation_statuses WHERE code = 'APPROVED'",
     );
@@ -651,7 +656,12 @@ describe('GET /listings/:id — company attribution (Step A3)', () => {
       [flaggedStatus.id, toBeFlaggedPartnerId],
     );
 
-    const res = await request(app).get(`/api/v1/listings/${listingId}`);
+    const publicRes = await request(app).get(`/api/v1/listings/${listingId}`);
+    expect(publicRes.status).toBe(404);
+
+    const res = await request(app)
+      .get(`/api/v1/listings/${listingId}`)
+      .set('Authorization', `Bearer ${vendor.accessToken}`);
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('PUBLISHED');
     expect(res.body.data.company).toBeNull();

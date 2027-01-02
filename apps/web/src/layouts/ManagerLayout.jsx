@@ -24,6 +24,7 @@ import {
   canOpenManagerSection,
   managerSectionHref,
 } from './managerNavigation.js';
+import CompanyStandingNotice from '../components/CompanyStandingNotice/CompanyStandingNotice.jsx';
 import { ManagerCompanyContext } from '../modules/manager/index.js';
 import { usePartnerContext } from '../contexts/PartnerContext.jsx';
 import styles from './ManagerLayout.module.scss';
@@ -51,6 +52,7 @@ export default function ManagerLayout() {
       menuLabel={t('nav.manager')}
       navigation={navigation}
       context={activePartner && <ManagerCompanyContext />}
+      notice={<CompanyStandingNotice company={activePartner} />}
       menuClassName={styles.menu}
     >
       <Outlet key={activePartner?.partner_id} />

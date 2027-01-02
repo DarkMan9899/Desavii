@@ -83,11 +83,14 @@ test.describe('Companies directory', () => {
     page,
   }) => {
     await page.goto('/en/companies');
-    await expect(page.locator('main h3').first()).toBeVisible();
+    await expect(page.locator('main h2').first()).toBeVisible();
     // Newest first: companies that other specs register push the seeded ones
     // to later pages, so load them the way a visitor does.
     const loadMore = page.getByRole('button', { name: 'Load more' });
-    const oldest = page.getByRole('heading', { name: 'Ararat Grand Hotels' });
+    const oldest = page.getByRole('heading', {
+      name: 'Ararat Grand Hotels',
+      level: 2,
+    });
     await expect(async () => {
       if (await loadMore.isVisible()) await loadMore.click();
       await expect(oldest).toBeVisible({ timeout: 1_000 });

@@ -14,6 +14,7 @@ const PROFILE = {
   partner_id: COMPANY_ID,
   slug: 'ararat-travel',
   display_name: 'Ararat Travel',
+  standing: 'ACTIVE',
   email: 'hello@ararat.example',
   phone: '+37411000000',
 };
@@ -51,6 +52,25 @@ describe('EmployeeCompanyContent', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+
+  test.each([
+    ['ACTIVE', 1],
+    ['NOT_APPROVED', 0],
+  ])(
+    'links to the public page only while there is one (%s)',
+    async (standing, links) => {
+      partnersApi.getMyCompanyProfile.mockResolvedValue({
+        data: { ...PROFILE, standing },
+      });
+      open();
+      await screen.findByRole('link', { name: 'hello@ararat.example' });
+      expect(
+        screen.queryAllByRole('link', {
+          name: hy.partner.profile.viewPublicProfile,
+        }),
+      ).toHaveLength(links);
+    },
+  );
 
   test('the colleagues wait for the details, which would push them down', async () => {
     partnersApi.getMyCompanyProfile.mockReturnValue(new Promise(() => {}));

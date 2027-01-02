@@ -1,4 +1,4 @@
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect, vi, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataTable from './DataTable.jsx';
@@ -77,6 +77,68 @@ describe('DataTable rowKey (Sprint L — key-derivation fix)', () => {
     expect(rowKey).toHaveBeenCalledWith(rows[1], 1);
     expect(screen.getByText('Row 1')).toBeInTheDocument();
     expect(screen.getByText('Row 2')).toBeInTheDocument();
+  });
+});
+
+describe('DataTable that scrolls sideways (TD-205)', () => {
+  const sizeOf = (scrollWidth, clientWidth) => {
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(
+      scrollWidth,
+    );
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(
+      clientWidth,
+    );
+  };
+  const show = (props) =>
+    render(
+      <DataTable
+        columns={COLUMNS}
+        rows={[]}
+        emptyTitle="No rows"
+        caption="Promotions"
+        // eslint-disable-next-line react/jsx-props-no-spreading -- test table
+        {...props}
+      />,
+    );
+  const region = () => screen.queryByRole('region', { name: 'Promotions' });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  test('is a named tab stop while nothing in it takes the focus', async () => {
+    sizeOf(900, 600);
+    show();
+    await userEvent.tab();
+    expect(region()).toHaveFocus();
+  });
+
+  test('is none while it fits', () => {
+    sizeOf(600, 600);
+    show();
+    expect(region()).toBeNull();
+  });
+
+  test('is none once a row can be focused', () => {
+    sizeOf(900, 600);
+    const { rerender } = show();
+    expect(region()).toBeVisible();
+    rerender(
+      <DataTable
+        columns={[{ ...COLUMNS[0], render: () => <a href="/a">Alpha</a> }]}
+        rows={[{ id: 'a' }]}
+        emptyTitle="No rows"
+        caption="Promotions"
+      />,
+    );
+    expect(region()).toBeNull();
+    expect(screen.getByRole('link')).toBeVisible();
+  });
+
+  test('can be reached without a caption, as no region', async () => {
+    sizeOf(900, 600);
+    const { container } = show({ caption: undefined });
+    await userEvent.tab();
+    expect(container.firstChild).toHaveFocus();
+    expect(screen.queryByRole('region')).toBeNull();
   });
 });
 

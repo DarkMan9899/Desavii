@@ -66,7 +66,9 @@ for a partner or a manager, the company switcher.
 - `WorkspaceSearch` — goes to a section, or opens a section's list already
   searched for the typed words (`recordFilters` widens a list that by itself
   shows only a part). It offers only what the person may open. It
-  is not the public Search.
+  is not the public Search. In a header that has no room for a field (several
+  companies and long words) it is the same button as an icon; that follows from
+  the room it is given, not from the width of the window.
 - `count` of a section — how much waits there: a number beside its name, a dot
   in the rail, and words for assistive technology.
 - `useWorkspaceTheme` — puts `data-workspace-theme` on `<html>` while such a

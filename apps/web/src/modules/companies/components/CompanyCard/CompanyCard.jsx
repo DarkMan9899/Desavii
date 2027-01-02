@@ -71,7 +71,7 @@ export default function CompanyCard({ company }) {
           />
         </span>
         <div className={styles.nameRow}>
-          <h3 className={styles.name}>{company.display_name}</h3>
+          <h2 className={styles.name}>{company.display_name}</h2>
           {company.is_verified && (
             <span className={styles.verifiedBadge}>
               <ShieldCheck size={14} aria-hidden="true" />

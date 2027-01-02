@@ -80,6 +80,27 @@ describe('NotificationDeliveryService', () => {
     expect(requestDelivery).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['partner.suspended', 1],
+    ['partner.restored', 0],
+    ['partner.approved', 0],
+    ['partner.rejected', 0],
+    ['partner.needs_changes', 0],
+  ])(
+    'with emails about the company off, %s makes %i',
+    async (eventType, emails) => {
+      const { service, emailOutboxService } = buildService({
+        isEmailEnabled: false,
+      });
+      await service.dispatch({
+        ...NOTIFICATION,
+        eventType,
+        categoryCode: 'PARTNER',
+      });
+      expect(emailOutboxService.enqueue).toHaveBeenCalledTimes(emails);
+    },
+  );
+
   test('does not ask again for an email that exists already', async () => {
     const { service, requestDelivery } = buildService({ emailId: null });
     await service.dispatch(NOTIFICATION);

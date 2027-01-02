@@ -31,6 +31,15 @@ offered the subjects that can concern them; `NotificationPreferencesSection`
 leaves out the same ones through `hiddenCategories`. `BookingNewsPanel` is the
 latest booking news on the Overview, to read only (`hasActions={false}`).
 
+**Phase 03.4 — companies:** a decision about a company names it, shows the
+reason given to its owner (`reason` in `constants/notificationCopy.js`) and
+leads to that company (`COMPANY_PAGES` in `utils/notificationHref.js`): to its
+application after a rejection or a request for corrections, otherwise to the
+workspace. A newly assigned company opens in the Manager Workspace.
+
+**Phase 03.5:** the preferences say beside the company emails that a suspension
+is emailed in any case.
+
 ## Folder contents (per FRONTEND_ARCHITECTURE.md §3.2 / §6.2)
 
 - `components/` — `NotificationBell`, `NotificationDropdown`,

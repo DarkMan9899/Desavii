@@ -4,6 +4,8 @@ import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import useAdminFormat from '../../hooks/useAdminFormat.js';
 import usePartnerModerationAction from '../../hooks/usePartnerModerationAction.js';
+import SuspendCompanyDialog from '../shared/SuspendCompanyDialog.jsx';
+import { companyVisibility } from '../../utils/companyVisibility.js';
 import ActionButton from '../shared/ActionButton.jsx';
 import AdminPanel from '../shared/AdminPanel.jsx';
 import AdminStatusBadge from '../shared/AdminStatusBadge.jsx';
@@ -12,7 +14,8 @@ import DetailList from '../shared/DetailList.jsx';
 export default function CompanyVisibilityPanel({ partner }) {
   const { t } = useTranslation();
   const { formatNumber } = useAdminFormat();
-  const getModerationAction = usePartnerModerationAction();
+  const { getModerationAction, suspending, suspend, cancelSuspension } =
+    usePartnerModerationAction();
 
   return (
     <AdminPanel
@@ -26,10 +29,19 @@ export default function CompanyVisibilityPanel({ partner }) {
             value: (
               <AdminStatusBadge
                 kind="partnerModeration"
-                status={partner.moderation_status}
+                status={companyVisibility(partner)}
               />
             ),
           },
+          ...(partner.suspension_reason
+            ? [
+                {
+                  label: t('admin.partnerDetail.moderation.reasonLabel'),
+                  value: partner.suspension_reason,
+                  isWide: true,
+                },
+              ]
+            : []),
           {
             label: t('admin.partnerDetail.stats.totalListings'),
             value: formatNumber(partner.total_listing_count),
@@ -40,6 +52,13 @@ export default function CompanyVisibilityPanel({ partner }) {
           },
         ]}
       />
+      {suspending && (
+        <SuspendCompanyDialog
+          company={suspending}
+          onSuspend={suspend}
+          onClose={cancelSuspension}
+        />
+      )}
     </AdminPanel>
   );
 }
@@ -47,6 +66,8 @@ export default function CompanyVisibilityPanel({ partner }) {
 CompanyVisibilityPanel.propTypes = {
   partner: PropTypes.shape({
     moderation_status: PropTypes.string.isRequired,
+    standing: PropTypes.string,
+    suspension_reason: PropTypes.string,
     total_listing_count: PropTypes.number,
     published_listing_count: PropTypes.number,
   }).isRequired,

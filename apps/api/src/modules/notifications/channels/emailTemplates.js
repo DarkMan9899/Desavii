@@ -22,12 +22,17 @@
  *
  * Every event `notificationListener.js` subscribes to needs an entry; a test
  * compares the two. Those about messages, promotions, connections and staff
- * work are in `operationalEmailTemplates.js`; what a platform Manager is told
- * of a booking is in `managerBookingEmailTemplates.js`.
+ * work are in `operationalEmailTemplates.js`, the decisions about a company in
+ * `companyEmailTemplates.js`, and what a platform Manager is told of a booking
+ * in `managerBookingEmailTemplates.js`.
  */
 
 import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 import { formatBookingDetails } from './bookingDetailsText.js';
+import {
+  COMPANY_TEMPLATES,
+  MANAGER_COMPANY_TEMPLATES,
+} from './companyEmailTemplates.js';
 import { bookingUrl, linkLine, siteUrl } from './emailLinks.js';
 import { MANAGER_BOOKING_TEMPLATES } from './managerBookingEmailTemplates.js';
 import { OPERATIONAL_TEMPLATES } from './operationalEmailTemplates.js';
@@ -60,14 +65,6 @@ const PARTNER_WORKSPACE = Object.freeze({
 });
 const partnerWorkspaceLine = (locale) =>
   linkLine(PARTNER_WORKSPACE[locale], siteUrl(locale, 'partner'));
-
-const OPEN_APPLICATION = Object.freeze({
-  en: 'Open your application:',
-  hy: 'Բացել ձեր հայտը՝',
-  ru: 'Открыть вашу заявку:',
-});
-const applicationLine = (locale) =>
-  linkLine(OPEN_APPLICATION[locale], siteUrl(locale, 'partner/apply'));
 
 const VIEW_BOOKING = Object.freeze({
   en: 'View the booking:',
@@ -253,6 +250,7 @@ function formatMoment(date) {
 }
 
 const TEMPLATES = {
+  ...COMPANY_TEMPLATES,
   ...OPERATIONAL_TEMPLATES,
   // To the partner owner, who has to answer it.
   'booking.created': {
@@ -427,49 +425,6 @@ const TEMPLATES = {
     ru: ({ listingTitle }) => ({
       subject: 'Ваше объявление добавлено в избранное',
       body: `Путешественник добавил ваше объявление «${listingTitle ?? ''}» в избранное.${listingsLine('ru')}`,
-    }),
-  },
-  'partner.approved': {
-    en: ({ partnerName }) => ({
-      subject: 'Partner application approved',
-      body: `Congratulations! Your partner application${partnerName ? ` for "${partnerName}"` : ''} has been approved.${partnerWorkspaceLine('en')}`,
-    }),
-    hy: ({ partnerName }) => ({
-      subject: 'Գործընկերոջ հայտը հաստատվել է',
-      body: `Շնորհավորում ենք։ Ձեր${partnerName ? ` «${partnerName}»` : ''} գործընկերոջ հայտը հաստատվել է։${partnerWorkspaceLine('hy')}`,
-    }),
-    ru: ({ partnerName }) => ({
-      subject: 'Заявка партнёра одобрена',
-      body: `Поздравляем! Ваша заявка партнёра${partnerName ? ` «${partnerName}»` : ''} одобрена.${partnerWorkspaceLine('ru')}`,
-    }),
-  },
-  // P1.2 (Master Roadmap) — the two other real review outcomes.
-  'partner.rejected': {
-    en: ({ partnerName }) => ({
-      subject: 'Partner application not approved',
-      body: `Your application for "${partnerName ?? 'your business'}" was not approved.`,
-    }),
-    hy: ({ partnerName }) => ({
-      subject: 'Գործընկերոջ հայտը մերժվել է',
-      body: `Ձեր «${partnerName ?? 'ձեր բիզնեսի'}» հայտը չի հաստատվել։`,
-    }),
-    ru: ({ partnerName }) => ({
-      subject: 'Заявка партнёра отклонена',
-      body: `Ваша заявка на «${partnerName ?? 'ваш бизнес'}» не была одобрена.`,
-    }),
-  },
-  'partner.needs_changes': {
-    en: ({ partnerName, reviewNote }) => ({
-      subject: 'Changes requested on your partner application',
-      body: `Your application for "${partnerName ?? 'your business'}" needs some changes before it can be approved.${reviewNote ? ` Reviewer note: ${reviewNote}` : ''}${applicationLine('en')}`,
-    }),
-    hy: ({ partnerName, reviewNote }) => ({
-      subject: 'Ձեր հայտում փոփոխություններ են պահանջվում',
-      body: `Ձեր «${partnerName ?? 'ձեր բիզնեսի'}» հայտը հաստատվելուց առաջ պահանջում է որոշ փոփոխություններ։${reviewNote ? ` Գրախոսի նշում. ${reviewNote}` : ''}${applicationLine('hy')}`,
-    }),
-    ru: ({ partnerName, reviewNote }) => ({
-      subject: 'По вашей заявке партнёра запрошены изменения',
-      body: `Ваша заявка на «${partnerName ?? 'ваш бизнес'}» требует изменений перед одобрением.${reviewNote ? ` Комментарий проверяющего: ${reviewNote}` : ''}${applicationLine('ru')}`,
     }),
   },
   'listing.approved': {
@@ -711,6 +666,12 @@ const TEMPLATES = {
   },
 };
 
+// To somebody as the platform Manager of a company.
+const MANAGER_TEMPLATES = {
+  ...MANAGER_BOOKING_TEMPLATES,
+  ...MANAGER_COMPANY_TEMPLATES,
+};
+
 // What an event without an entry above says: true, and nothing internal.
 const GENERIC = Object.freeze({
   en: {
@@ -732,7 +693,7 @@ export function renderEmail(eventType, payload = {}, locale = DEFAULT_LOCALE) {
   const language = GENERIC[locale] ? locale : DEFAULT_LOCALE;
   const templates =
     payload.audience === NOTIFICATION_AUDIENCE.MANAGER
-      ? MANAGER_BOOKING_TEMPLATES
+      ? MANAGER_TEMPLATES
       : TEMPLATES;
   const { subject, body } =
     templates[eventType]?.[language](payload) ?? GENERIC[language];

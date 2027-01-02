@@ -43,6 +43,29 @@ describe('NotificationRow (apps/web/src/modules/notifications)', () => {
     expect(screen.getByText(/BK-42/)).toBeInTheDocument();
   });
 
+  test('shows the reason of a decision as it was written, and leads to the company', () => {
+    const suspended = {
+      ...BASE_NOTIFICATION,
+      event_type: 'partner.suspended',
+      category: 'PARTNER',
+      resource_type: 'partner',
+      resource_id: 8,
+      payload: {
+        partnerName: 'Sevan & Sons',
+        reviewNote: 'Fake <b>photos</b>',
+      },
+    };
+    const { unmount } = renderRow(suspended);
+    expect(screen.getByText('Պատճառը՝ Fake <b>photos</b>')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Sevan & Sons/ })).toHaveAttribute(
+      'href',
+      '/hy/partner?company=8',
+    );
+    unmount();
+    renderRow({ ...suspended, payload: { partnerName: 'Sevan & Sons' } });
+    expect(screen.queryByText(/Պատճառը/)).not.toBeInTheDocument();
+  });
+
   test('has its three actions, or none where it is only read', () => {
     const { unmount } = renderRow(BASE_NOTIFICATION);
     expect(screen.getAllByRole('button')).toHaveLength(3);

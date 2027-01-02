@@ -2,9 +2,9 @@
  * AI Assistant Controller (Stage 15.3). `stream` is this codebase's first
  * Server-Sent-Events route — plain `res.write` chunks over the existing
  * HTTP stack (no new dependency), the same "simplest correct mechanism"
- * call Messaging's own transport made for polling. A failure before the
- * first chunk still goes through the normal `next(err)`/error-middleware
- * path; a failure mid-stream is written as one final `event: error` frame
+ * call Messaging's own transport made for polling. The response starts only
+ * once the first chunk is there, so a refusal or a failure before it is an
+ * ordinary error response with its status and code; a failure mid-stream is written as one final `event: error` frame
  * since headers are already committed by then.
  */
 
@@ -45,15 +45,17 @@ export function createAssistantController(assistantService) {
           req.principal,
           req.validated.body,
         );
+        let step = await chunks.next();
         res.writeHead(200, {
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-cache',
           Connection: 'keep-alive',
         });
         streamStarted = true;
-        // eslint-disable-next-line no-restricted-syntax -- sequential SSE frames by design
-        for await (const chunk of chunks) {
-          writeSseEvent(res, 'message', chunk);
+        while (!step.done) {
+          writeSseEvent(res, 'message', step.value);
+          // eslint-disable-next-line no-await-in-loop -- sequential SSE frames by design
+          step = await chunks.next();
         }
         res.end();
       } catch (err) {

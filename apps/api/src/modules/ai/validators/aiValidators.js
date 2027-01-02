@@ -52,6 +52,8 @@ export const askAssistantSchema = z.object({
   query: passthroughQuery,
   body: z.object({
     message: z.string().trim().min(1).max(2000),
+    // The company whose workspace the question is asked in, if any.
+    companyId: z.coerce.number().int().positive().optional(),
     contextType: z.enum(['listing', 'booking']).optional(),
     contextId: z.coerce.number().int().positive().optional(),
     conversationId: z.coerce.number().int().positive().optional(),

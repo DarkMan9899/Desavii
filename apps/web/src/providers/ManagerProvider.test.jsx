@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import ManagerProvider from './ManagerProvider.jsx';
@@ -64,11 +65,17 @@ function CompanyPage() {
 function renderProvider(
   queryClient = new QueryClient(),
   children = <Consumer />,
+  address = '/en/manager',
 ) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ManagerProvider>{children}</ManagerProvider>
     </QueryClientProvider>,
+    {
+      wrapper: ({ children: app }) => (
+        <MemoryRouter initialEntries={[address]}>{app}</MemoryRouter>
+      ),
+    },
   );
 }
 
@@ -99,6 +106,38 @@ describe('ManagerProvider (apps/web/src/providers)', () => {
     first.unmount();
 
     renderProvider();
+    expect(screen.getByTestId('active-name')).toHaveTextContent('South Tours');
+  });
+
+  // Phase 03.4: the link of an assignment notice, opened before this list
+  // has heard of the assignment.
+  test('a company the address asks for is looked up once more, then selected', () => {
+    useAuth.mockReturnValue({ user: { id: 51 } });
+    const before = companiesQuery([NORTH]);
+    useMyManagedCompaniesQuery.mockReturnValue(before);
+    const queryClient = new QueryClient();
+    const view = renderProvider(
+      queryClient,
+      <Consumer />,
+      '/en/manager?company=12',
+    );
+    expect(screen.getByTestId('active-id')).toHaveTextContent('11');
+    expect(before.refetch).toHaveBeenCalledTimes(1);
+
+    const update = (query) => {
+      useMyManagedCompaniesQuery.mockReturnValue(query);
+      view.rerender(
+        <QueryClientProvider client={queryClient}>
+          <ManagerProvider>
+            <Consumer />
+          </ManagerProvider>
+        </QueryClientProvider>,
+      );
+    };
+    const stillWithout = companiesQuery([NORTH]);
+    update(stillWithout);
+    expect(stillWithout.refetch).not.toHaveBeenCalled();
+    update(companiesQuery([NORTH, SOUTH]));
     expect(screen.getByTestId('active-name')).toHaveTextContent('South Tours');
   });
 

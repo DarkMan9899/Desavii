@@ -86,8 +86,10 @@ test.describe('Manager Workspace', () => {
         Authorization: `Bearer ${await apiAccessToken(ADMIN)}`,
       },
     });
-    const companies = (await (await adminApi.get('partners/admin')).json())
-      .data;
+    // The seeded companies come first; the newest are those of other specs.
+    const companies = (
+      await (await adminApi.get('partners/admin?sort=oldest')).json()
+    ).data;
     const withListings = await Promise.all(
       companies.map(async (company) => ({
         ...company,
@@ -209,6 +211,8 @@ test.describe('Manager Workspace', () => {
     test('the menu is a drawer and no page scrolls sideways', async ({
       page,
     }) => {
+      // A page load for every entry of the menu: 20 to 24 s alone.
+      test.slow();
       await signIn(page, '/en/manager');
       await page
         .locator('header')

@@ -63,3 +63,4 @@ export { default as useAdminPartnersQuery } from './queries/useAdminPartnersQuer
 export { default as useAdminPartnerDetailQuery } from './queries/useAdminPartnerDetailQuery.js';
 export { default as useAdminReviewsQuery } from './queries/useAdminReviewsQuery.js';
 export { default as useAdminReviewDetailQuery } from './queries/useAdminReviewDetailQuery.js';
+export { companyVisibility } from './utils/companyVisibility.js';

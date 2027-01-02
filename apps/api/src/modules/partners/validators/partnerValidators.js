@@ -17,6 +17,8 @@ export const listPublicPartnersQuerySchema = z.object({
   query: z.object({
     cursor: z.string().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
+    // The language its descriptions are wanted in.
+    locale: z.string().trim().min(2).max(10).optional(),
   }),
   body: z.any(),
 });
@@ -94,14 +96,33 @@ export const partnerScheduleSchema = z.object({
   body: z.any(),
 });
 
+// Which decisions need it is `PartnerService`'s to say.
+const REVIEW_NOTE_MAX_LENGTH = 2000;
+const reviewNoteSchema = z
+  .string()
+  .trim()
+  .max(REVIEW_NOTE_MAX_LENGTH)
+  .optional();
+
 export const updateVerificationStatusSchema = z.object({
   params: z.object({ id: z.coerce.number().int().positive() }),
   query: passthroughQuery,
   body: z.object({
     status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_CHANGES']),
-    reviewNote: z.string().trim().max(2000).optional(),
+    reviewNote: reviewNoteSchema,
     seenUpdatedAt: seenUpdatedAtSchema,
   }),
+});
+
+const DESCRIPTION_MAX_LENGTH = 5000;
+const descriptionSchema = z.string().trim().max(DESCRIPTION_MAX_LENGTH);
+
+// The company's description by language: only the languages that are sent
+// are written.
+const applicationDescriptionsSchema = z.strictObject({
+  en: descriptionSchema.optional(),
+  hy: descriptionSchema.optional(),
+  ru: descriptionSchema.optional(),
 });
 
 // P1.2 (Master Roadmap) — self-service partner onboarding. Every text
@@ -120,7 +141,10 @@ const applicationFieldsSchema = z.object({
   // perfectly normal "not filled in yet" draft save.
   legalName: z.string().trim().max(255).optional().or(z.literal('')),
   displayName: z.string().trim().min(1).max(255).optional(),
-  description: z.string().trim().max(5000).optional(),
+  descriptions: applicationDescriptionsSchema.optional(),
+  // A text without its language is refused, never stored under a guessed
+  // one (TD-154).
+  description: z.never().optional(),
   email: z.string().trim().email().max(255).optional().or(z.literal('')),
   phone: z.string().trim().max(30).optional(),
   website: z.string().trim().url().max(255).optional().or(z.literal('')),
@@ -145,6 +169,7 @@ export const updateModerationStatusSchema = z.object({
   query: passthroughQuery,
   body: z.object({
     status: z.enum(['APPROVED', 'FLAGGED']),
+    reviewNote: reviewNoteSchema,
     seenUpdatedAt: seenUpdatedAtSchema,
   }),
 });

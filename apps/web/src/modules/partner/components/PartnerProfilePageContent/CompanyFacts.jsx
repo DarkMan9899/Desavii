@@ -7,6 +7,7 @@ import DetailList from '../../../../components/workspace/DetailList.jsx';
 import Panel from '../../../../components/workspace/Panel.jsx';
 import TextLink from '../../../../components/workspace/TextLink.jsx';
 import { EMPTY_VALUE } from '../../../../hooks/useWorkspaceFormat.js';
+import { findShownDescription } from '../../../../utils/companyDescription.js';
 import { SOCIAL_PLATFORMS, toFormValues } from './profileForm.js';
 
 const PREFIX = 'partner.profile';
@@ -22,7 +23,7 @@ const link = (address, isExternal = false) =>
 
 export default function CompanyFacts({ profile }) {
   const { t, i18n } = useTranslation();
-  const { displayName, email, phone, website, descriptions, socialLinks } =
+  const { displayName, email, phone, website, socialLinks } =
     toFormValues(profile);
   const socialItems = SOCIAL_PLATFORMS.filter(
     (platform) => socialLinks[platform],
@@ -58,7 +59,9 @@ export default function CompanyFacts({ profile }) {
             },
             {
               label: t(`${PREFIX}.fields.descriptionLabel`),
-              value: descriptions[i18n.language] || EMPTY_VALUE,
+              value:
+                findShownDescription(profile.translations, i18n.language) ||
+                EMPTY_VALUE,
               isWide: true,
             },
           ]}

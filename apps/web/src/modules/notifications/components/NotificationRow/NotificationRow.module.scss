@@ -55,6 +55,21 @@
   }
 }
 
+// Somebody wrote it, so it can be long: the page the row leads to has it whole.
+$reason-lines: 4;
+
+.reason {
+  display: -webkit-box;
+  margin: tokens.$space-1 0 0;
+  overflow: hidden;
+  font-size: tokens.$font-size-small;
+  color: tokens.color(text-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: $reason-lines;
+}
+
 .timestamp {
   display: block;
   margin-top: tokens.$space-1;

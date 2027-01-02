@@ -72,6 +72,32 @@ describe('CompanyReviewContent', () => {
     );
   });
 
+  test.each(['rejectAction', 'needsChangesAction'])(
+    '%s is not sent without a reason the owner can read',
+    async (action) => {
+      open();
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole('button', { name: verification[action] }),
+      );
+      const dialog = within(await screen.findByRole('dialog'));
+      const send = () =>
+        user.click(dialog.getByRole('button', { name: verification[action] }));
+      expect(
+        dialog.getByText(hy.admin.companyDecision.reasonHint),
+      ).toBeVisible();
+      await send();
+      await user.type(dialog.getByRole('textbox'), '   ');
+      await send();
+      expect(
+        dialog.getByText(hy.admin.companyDecision.reasonRequired),
+      ).toBeVisible();
+      expect(
+        partnersApi.updatePartnerVerificationStatus,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
   test('a rejection somebody else forestalled is explained, with the note kept', async () => {
     partnersApi.updatePartnerVerificationStatus.mockRejectedValue(
       recordChanged(),

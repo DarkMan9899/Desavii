@@ -2,6 +2,7 @@ import { describe, test, expect, jest } from '@jest/globals';
 import { AssistantService } from '../../../../src/modules/ai/services/assistantService.js';
 import {
   AuthenticationError,
+  AuthorizationError,
   ValidationError,
   NotFoundError,
 } from '../../../../src/errors/AppError.js';
@@ -9,6 +10,7 @@ import {
 const PRINCIPAL = { userId: 1, roles: ['CUSTOMER'] };
 
 const LISTING = {
+  partnerId: 5,
   translations: [{ title: 'Central Hotel' }],
   location: { cityName: 'Yerevan' },
   pricing: { amount: '100.00', currencyCode: 'AMD' },
@@ -16,6 +18,8 @@ const LISTING = {
 };
 
 const BOOKING = {
+  partnerId: 5,
+  customerUserId: PRINCIPAL.userId,
   bookingReference: 'BK-1',
   statusCode: 'CONFIRMED',
   totalAmount: '200.00',
@@ -58,11 +62,17 @@ function buildService(overrides = {}) {
     deleteConversation: jest.fn().mockResolvedValue(undefined),
     ...overrides.aiConversationService,
   };
+  const companyAiAccess = {
+    assertAvailable: jest.fn().mockResolvedValue(undefined),
+    assertAvailableInWorkspace: jest.fn().mockResolvedValue(undefined),
+    ...overrides.companyAiAccess,
+  };
   const service = new AssistantService({
     listingService,
     bookingService,
     aiService,
     aiConversationService,
+    companyAiAccess,
   });
   return {
     service,
@@ -70,6 +80,7 @@ function buildService(overrides = {}) {
     bookingService,
     aiService,
     aiConversationService,
+    companyAiAccess,
   };
 }
 
@@ -141,6 +152,68 @@ describe('AssistantService', () => {
         contextId: 99,
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  // Phase 03.3: what the company pays for needs an active company.
+  describe('on behalf of a company', () => {
+    const REFUSED = new AuthorizationError('no', 'COMPANY_AI_NOT_AVAILABLE');
+    const refusing = (method) => ({
+      companyAiAccess: { [method]: jest.fn().mockRejectedValue(REFUSED) },
+    });
+
+    test.each([
+      ['its workspace', { companyId: 5 }, 'assertAvailableInWorkspace'],
+      [
+        'its listing',
+        { contextType: 'listing', contextId: 7 },
+        'assertAvailable',
+      ],
+    ])(
+      'a refusal for %s reaches no provider and stores nothing',
+      async (_, input, method) => {
+        const { service, aiService, aiConversationService } = buildService(
+          refusing(method),
+        );
+        const question = { message: 'Hi', ...input };
+        await expect(service.ask(PRINCIPAL, question)).rejects.toBe(REFUSED);
+        await expect(
+          service.streamAsk(PRINCIPAL, question).next(),
+        ).rejects.toBe(REFUSED);
+        expect(aiService.complete).not.toHaveBeenCalled();
+        expect(aiService.stream).not.toHaveBeenCalled();
+        expect(aiConversationService.createConversation).not.toHaveBeenCalled();
+      },
+    );
+
+    test('a booking asks for it only when it is not the person’s own', async () => {
+      const own = buildService(refusing('assertAvailable'));
+      const question = { message: 'Hi', contextType: 'booking', contextId: 9 };
+      await own.service.ask(PRINCIPAL, question);
+      expect(own.companyAiAccess.assertAvailable).not.toHaveBeenCalled();
+
+      const theirs = buildService({
+        ...refusing('assertAvailable'),
+        bookingService: {
+          getBooking: jest
+            .fn()
+            .mockResolvedValue({ ...BOOKING, customerUserId: 99 }),
+        },
+      });
+      await expect(theirs.service.ask(PRINCIPAL, question)).rejects.toBe(
+        REFUSED,
+      );
+      expect(theirs.companyAiAccess.assertAvailable).toHaveBeenCalledWith(
+        PRINCIPAL,
+        5,
+      );
+    });
+
+    test('a person asking for themselves is never checked', async () => {
+      const { service, companyAiAccess } = buildService();
+      await service.ask(PRINCIPAL, { message: 'Hi' });
+      expect(companyAiAccess.assertAvailable).not.toHaveBeenCalled();
+      expect(companyAiAccess.assertAvailableInWorkspace).not.toHaveBeenCalled();
+    });
   });
 
   test('ask creates a new conversation and persists both turns when no conversationId is supplied', async () => {

@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 import { useAdminListFilters } from '../../hooks/useAdminListFilters.js';
 import useAdminFormat from '../../hooks/useAdminFormat.js';
 import usePartnerModerationAction from '../../hooks/usePartnerModerationAction.js';
+import SuspendCompanyDialog from '../shared/SuspendCompanyDialog.jsx';
+import { companyVisibility } from '../../utils/companyVisibility.js';
 import { useAdminPartnersQuery } from '../../queries/useAdminPartnersQuery.js';
 import { statusOptions } from '../../utils/adminStatus.js';
 import ActionButton from '../shared/ActionButton.jsx';
@@ -40,7 +42,8 @@ const MODERATION_STATUSES = ['PENDING', 'APPROVED', 'FLAGGED'];
 export default function AdminPartnersPageContent() {
   const { t } = useTranslation();
   const { formatDate, formatNumber } = useAdminFormat();
-  const getModerationAction = usePartnerModerationAction();
+  const { getModerationAction, suspending, suspend, cancelSuspension } =
+    usePartnerModerationAction();
   const { filters, updateFilters, activeCount, clearFilters } =
     useAdminListFilters(DEFAULT_FILTERS);
   const query = useAdminPartnersQuery(filters);
@@ -76,7 +79,7 @@ export default function AdminPartnersPageContent() {
       render: (partner) => (
         <AdminStatusBadge
           kind="partnerModeration"
-          status={partner.moderation_status}
+          status={companyVisibility(partner)}
         />
       ),
     },
@@ -152,6 +155,13 @@ export default function AdminPartnersPageContent() {
         emptyTitle={t('admin.partners.empty.title')}
         emptyDescription={t('admin.partners.empty.description')}
       />
+      {suspending && (
+        <SuspendCompanyDialog
+          company={suspending}
+          onSuspend={suspend}
+          onClose={cancelSuspension}
+        />
+      )}
     </AdminPage>
   );
 }

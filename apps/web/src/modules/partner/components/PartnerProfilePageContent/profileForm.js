@@ -4,7 +4,10 @@
  * never filled with another language's text.
  */
 
-import { SUPPORTED_LOCALES } from '../../../../translations/i18n.js';
+import {
+  changedDescriptions,
+  toDescriptions,
+} from '../../../../utils/companyDescription.js';
 
 export const SOCIAL_PLATFORMS = [
   'facebook',
@@ -21,25 +24,18 @@ export const PROFILE_TEXT_LIMITS = Object.freeze({
   email: 255,
   phone: 30,
   address: 255,
-  description: 5000,
 });
 
 const fromKeys = (keys, read) =>
   Object.fromEntries(keys.map((key) => [key, read(key) ?? '']));
 
 export function toFormValues(profile) {
-  const descriptions = new Map(
-    (profile.translations ?? []).map((translation) => [
-      translation.language_code,
-      translation.description,
-    ]),
-  );
   return {
     displayName: profile.display_name ?? '',
     email: profile.email ?? '',
     phone: profile.phone ?? '',
     website: profile.website ?? '',
-    descriptions: fromKeys(SUPPORTED_LOCALES, (code) => descriptions.get(code)),
+    descriptions: toDescriptions(profile.translations),
     socialLinks: fromKeys(
       SOCIAL_PLATFORMS,
       (platform) => profile.social_links?.[platform],
@@ -57,8 +53,8 @@ export function toProfileChanges(values, saved) {
   const { descriptions, ...details } = values;
   return {
     details,
-    descriptions: SUPPORTED_LOCALES.filter(
-      (code) => descriptions[code] !== saved.descriptions[code],
-    ).map((code) => ({ locale: code, description: descriptions[code] })),
+    descriptions: Object.entries(
+      changedDescriptions(descriptions, saved.descriptions),
+    ).map(([locale, description]) => ({ locale, description })),
   };
 }

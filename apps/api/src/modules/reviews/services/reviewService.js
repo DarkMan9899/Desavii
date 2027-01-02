@@ -146,14 +146,18 @@ export class ReviewService {
     return this.#reviewRepository.findByBookingId(bookingId);
   }
 
-  /** Public — reviews for a listing's detail page. */
   /** The caller's own reviews, also those not published. */
   async listOwnReviews(principal, options) {
     if (!principal) throw new AuthenticationError();
     return this.#reviewRepository.listByCustomerId(principal.userId, options);
   }
 
-  async listReviewsForListing(listingId, paginationOpts = {}) {
+  /**
+   * Public — reviews for a listing's detail page, to whoever may open that
+   * page (`ListingService#getListing`'s rules).
+   */
+  async listReviewsForListing(principal, listingId, paginationOpts = {}) {
+    await this.#listingService.getListing(principal, listingId);
     return this.#reviewRepository.listByListingId(listingId, paginationOpts);
   }
 

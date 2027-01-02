@@ -289,6 +289,28 @@ describe('BookingCheckoutPageContent (apps/web/src/modules/bookings)', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  test('a listing that stopped taking bookings meanwhile is named as the reason, not a passing error', async () => {
+    const mutateAsync = vi
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error('Listing not found.'), { code: 'NOT_FOUND' }),
+      );
+    useCreateBookingMutation.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Հաստատել ամրագրման հայտը' }),
+    );
+
+    expect(
+      await screen.findByText(
+        'Այս հայտարարությունն այժմ ամրագրումներ չի ընդունում։ Ոչինչ չի ամրագրվել։',
+      ),
+    ).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test('an expired hold shows a warning and disables the confirm button', () => {
     renderPage({
       ...HOLD_STATE,

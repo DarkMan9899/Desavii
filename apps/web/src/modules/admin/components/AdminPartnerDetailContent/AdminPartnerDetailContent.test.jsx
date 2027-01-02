@@ -10,6 +10,7 @@ import { useAdminPartnerBookingsQuery } from '../../queries/useAdminPartnerBooki
 import { useUpdatePartnerVerificationStatusMutation } from '../../mutations/useUpdatePartnerVerificationStatusMutation.js';
 import { useUpdatePartnerModerationStatusMutation } from '../../mutations/useUpdatePartnerModerationStatusMutation.js';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 
 vi.mock('../../queries/useAdminPartnerDetailQuery.js', () => ({
   useAdminPartnerDetailQuery: vi.fn(),
@@ -249,10 +250,8 @@ describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
     expect(
       screen.queryByRole('button', { name: 'Պահանջել փոփոխություններ' }),
     ).not.toBeInTheDocument();
-    // The Visibility (moderation) action group is unaffected.
-    expect(
-      screen.getByRole('button', { name: 'Կասեցնել' }),
-    ).toBeInTheDocument();
+    // Nothing to suspend or restore before an approval (Phase 03.1).
+    expect(screen.queryByRole('button', { name: 'Կասեցնել' })).toBeNull();
   });
 
   test('P1.2: typing a review note in the "Request changes" dialog actually reaches the mutation', async () => {
@@ -294,7 +293,7 @@ describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
     );
 
     const textarea = await screen.findByLabelText(
-      /Ծանոթագրություն դիմորդի համար/,
+      /Պատճառը՝ ընկերության սեփականատիրոջ համար/,
     );
     await user.type(textarea, 'Please add a valid phone number.');
     expect(textarea).toHaveValue('Please add a valid phone number.');
@@ -338,6 +337,60 @@ describe('AdminPartnerDetailContent (apps/web/src/modules/admin)', () => {
     useUpdatePartnerVerificationStatusMutation.mockReturnValue(mutation);
     useUpdatePartnerModerationStatusMutation.mockReturnValue(mutation);
   }
+
+  test.each([
+    ['APPROVED', 'APPROVED', 'ACTIVE', 'Տեսանելի', 'Կասեցնել'],
+    ['APPROVED', 'FLAGGED', 'SUSPENDED', 'Կասեցված', 'Վերականգնել'],
+    ['REJECTED', 'APPROVED', 'NOT_APPROVED', 'Տեսանելի չէ', null],
+    ['REJECTED', 'FLAGGED', 'NOT_APPROVED', 'Կասեցված', null],
+  ])(
+    'a company in %s and %s: the visibility is truthful and only an approved one can be suspended or restored',
+    (verification, moderation, standing, label, action) => {
+      mockPartner({
+        verification_status: verification,
+        moderation_status: moderation,
+        standing,
+      });
+      renderPage();
+      expect(screen.getByText(label)).toBeVisible();
+      const offered = ['Կասեցնել', 'Վերականգնել'].filter((name) =>
+        screen.queryByRole('button', { name }),
+      );
+      expect(offered).toEqual(action ? [action] : []);
+    },
+  );
+
+  test('a suspended company shows the reason its owner was given', () => {
+    mockPartner({
+      verification_status: 'APPROVED',
+      moderation_status: 'FLAGGED',
+      standing: 'SUSPENDED',
+      suspension_reason: 'No such address',
+    });
+    renderPage();
+    expect(screen.getByText('No such address')).toBeVisible();
+  });
+
+  test('leads to all listings of this company, by its number', () => {
+    useAuth.mockReturnValue({
+      permissions: ['partner.moderate', 'listing.moderate'],
+    });
+    mockPartner({
+      verification_status: 'APPROVED',
+      moderation_status: 'APPROVED',
+      total_listing_count: 2,
+    });
+    renderPage();
+    const { pathname, searchParams } = new URL(
+      screen.getByRole('link', { name: hy.admin.partnerDetail.viewListings })
+        .href,
+    );
+    expect(pathname).toBe('/hy/admin/listings');
+    expect(Object.fromEntries(searchParams)).toEqual({
+      status: '',
+      partnerId: String(useAdminPartnerDetailQuery().data.id),
+    });
+  });
 
   test('a decided application offers only the opposite decision', () => {
     mockPartner();

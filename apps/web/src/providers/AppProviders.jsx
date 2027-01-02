@@ -28,6 +28,7 @@ import PropTypes from 'prop-types';
 import AuthProvider from './AuthProvider.jsx';
 import ToastProvider from './ToastProvider.jsx';
 import ConfirmProvider from './ConfirmProvider.jsx';
+import LeaveGuardProvider from './LeaveGuardProvider.jsx';
 import { shouldRetryQuery } from './queryRetryPolicy.js';
 
 // Sensible platform-wide defaults per FRONTEND_ARCHITECTURE.md §14.2.
@@ -67,7 +68,9 @@ export default function AppProviders({ children }) {
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>
-            <ConfirmProvider>{children}</ConfirmProvider>
+            <ConfirmProvider>
+              <LeaveGuardProvider>{children}</LeaveGuardProvider>
+            </ConfirmProvider>
           </AuthProvider>
         </ToastProvider>
       </BrowserRouter>

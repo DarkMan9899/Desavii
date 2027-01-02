@@ -58,7 +58,9 @@ test.describe('Partner company profile — happy path', () => {
     await page.getByLabel('Business email').fill('contact@e2e-profile.example');
     await page.getByLabel('Business phone').fill('+37400000088');
     await page.getByRole('button', { name: 'Submit for review' }).click();
-    await expect(page.getByText('Under review', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Under review', { exact: true }).first(),
+    ).toBeVisible();
 
     await logout(page);
     await loginAsDevAdmin(page);

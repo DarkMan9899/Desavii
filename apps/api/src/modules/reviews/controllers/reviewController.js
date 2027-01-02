@@ -82,7 +82,7 @@ export function createReviewController(reviewService) {
       try {
         const { listingId, cursor, limit } = req.validated.query;
         const [{ rows, meta }, summary] = await Promise.all([
-          reviewService.listReviewsForListing(listingId, {
+          reviewService.listReviewsForListing(req.principal, listingId, {
             cursor,
             limit: limit ?? 20,
           }),

@@ -18,6 +18,7 @@ export default function createManagersContainer({
   userService,
   permissionResolver,
   auditLogger,
+  eventBus,
 }) {
   const managerRepository = new MySqlManagerRepository();
   const managerService = new ManagerService({
@@ -27,6 +28,7 @@ export default function createManagersContainer({
     userService,
     permissionResolver,
     auditLogger,
+    eventBus,
   });
   const managerController = createManagerController(managerService);
 

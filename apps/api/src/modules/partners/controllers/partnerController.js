@@ -124,10 +124,11 @@ export function createPartnerController(partnerService) {
 
     async list(req, res, next) {
       try {
-        const { cursor, limit } = req.validated.query;
+        const { cursor, limit, locale } = req.validated.query;
         const { rows, meta } = await partnerService.listPublicPartners({
           cursor,
           limit,
+          locale,
         });
         res.status(200).json({
           success: true,
@@ -260,12 +261,12 @@ export function createPartnerController(partnerService) {
     async updateModerationStatus(req, res, next) {
       try {
         const { id } = req.validated.params;
-        const { status, seenUpdatedAt } = req.validated.body;
+        const { status, reviewNote, seenUpdatedAt } = req.validated.body;
         const partner = await partnerService.updateModerationStatus(
           req.principal,
           id,
           status,
-          { seenUpdatedAt },
+          { reviewNote, seenUpdatedAt },
         );
         res.status(200).json({
           success: true,

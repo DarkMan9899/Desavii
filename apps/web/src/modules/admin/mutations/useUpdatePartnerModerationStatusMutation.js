@@ -1,6 +1,7 @@
 /**
  * `PATCH /partners/admin/:id/moderation-status` — hide the company
- * (`FLAGGED`) or show it again (`APPROVED`).
+ * (`FLAGGED`, with the `reviewNote` its owner reads) or show it again
+ * (`APPROVED`).
  * `seenUpdatedAt` is the record's `updated_at` as the person deciding saw
  * it: the server refuses the decision when it has changed since.
  */
@@ -13,8 +14,8 @@ export function useUpdatePartnerModerationStatusMutation() {
   const refresh = useDecisionRefresh('partners');
 
   return useMutation({
-    mutationFn: ({ id, status, seenUpdatedAt }) =>
-      updatePartnerModerationStatus(id, status, seenUpdatedAt),
+    mutationFn: ({ id, status, reviewNote, seenUpdatedAt }) =>
+      updatePartnerModerationStatus(id, status, reviewNote, seenUpdatedAt),
     onSettled: refresh,
   });
 }

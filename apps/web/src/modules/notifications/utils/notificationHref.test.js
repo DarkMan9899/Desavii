@@ -101,6 +101,26 @@ describe('notificationHref', () => {
     expect(cancelled('partner')).toBe('/en/partner/bookings/42');
   });
 
+  // Phase 03.4: the reader can have several companies.
+  test.each([
+    ['partner.approved', '/en/partner?company=8'],
+    ['partner.suspended', '/en/partner?company=8'],
+    ['partner.restored', '/en/partner?company=8'],
+    ['partner.rejected', '/en/partner/apply?company=8'],
+    ['partner.needs_changes', '/en/partner/apply?company=8'],
+    ['manager.company_assigned', '/en/manager?company=8'],
+  ])('%s opens the company it is about, wherever it is read', (type, path) => {
+    const notification = {
+      event_type: type,
+      resource_type: 'partner',
+      resource_id: 8,
+      payload: {},
+    };
+    ['customer', 'partner', 'employee', 'manager', 'admin'].forEach(
+      (audience) => expect(href(notification, audience)).toBe(path),
+    );
+  });
+
   test('leads from a payment to its booking', () => {
     const payment = {
       event_type: 'payment.succeeded',

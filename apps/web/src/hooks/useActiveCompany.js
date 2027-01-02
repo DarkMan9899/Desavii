@@ -7,12 +7,14 @@
  * for in that workspace (`GET /partners/mine` or
  * `GET /managers/mine/companies`), each `{ partner_id, ... }`. The active
  * company is resolved in this order, and is always one of those companies:
- *   1. the company selected in this tab (`selectCompany`);
- *   2. the stored preference from an earlier visit (refresh, new tab,
+ *   1. the one the address asks for (`useRequestedCompany`), which becomes
+ *      the selected one;
+ *   2. the company selected in this tab (`selectCompany`);
+ *   3. the stored preference from an earlier visit (refresh, new tab,
  *      direct link), only while it is still in `companies`;
- *   3. the first company.
+ *   4. the first company.
  * A stored or selected id that is no longer authorized (membership
- * removed, assignment ended, company no longer approved) is discarded,
+ * removed, assignment ended) is discarded,
  * never trusted: browser storage is a preference, not a permission. The
  * API still authorizes every request on its own (`resolveCompanyRole`).
  *
@@ -32,6 +34,7 @@ import {
   getActiveCompanyPreference,
   setActiveCompanyPreference,
 } from '../utils/activeCompanyPreference.js';
+import useRequestedCompany from './useRequestedCompany.js';
 
 export default function useActiveCompany({ workspace, userId, companies }) {
   const [selectedId, setSelectedId] = useState(() =>
@@ -42,6 +45,9 @@ export default function useActiveCompany({ workspace, userId, companies }) {
     () => (companies ?? []).map((company) => company.partner_id),
     [companies],
   );
+  const { requestedId, forgetRequest } = useRequestedCompany();
+  const isRequestAuthorized =
+    requestedId !== null && companyIds.includes(requestedId);
   const isSelectionAuthorized =
     selectedId !== null && companyIds.includes(selectedId);
 
@@ -53,10 +59,10 @@ export default function useActiveCompany({ workspace, userId, companies }) {
     }
   }, [companies, selectedId, isSelectionAuthorized, workspace, userId]);
 
+  const chosenId = isRequestAuthorized ? requestedId : selectedId;
   const activeCompany =
-    (isSelectionAuthorized &&
-      companies.find((company) => company.partner_id === selectedId)) ||
-    companies?.[0] ||
+    companies?.find((company) => company.partner_id === chosenId) ??
+    companies?.[0] ??
     null;
 
   const selectCompany = useCallback(
@@ -69,6 +75,12 @@ export default function useActiveCompany({ workspace, userId, companies }) {
     },
     [companyIds, workspace, userId],
   );
+
+  useEffect(() => {
+    if (!isRequestAuthorized) return;
+    selectCompany(requestedId);
+    forgetRequest();
+  }, [isRequestAuthorized, requestedId, selectCompany, forgetRequest]);
 
   return {
     activeCompany,

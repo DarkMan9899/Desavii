@@ -6,7 +6,12 @@
  * before any chunk arrives (no `fetch`/`ReadableStream` support, or a
  * network error), it falls back to the synchronous `POST /ai/assistant`
  * route via `useAskAssistantMutation` so a reply still arrives rather than
- * a dead end.
+ * a dead end. A refusal is an answer, not a failure: it is explained, and
+ * not asked for again.
+ *
+ * In a company's workspace the assistant is the company's (`useCompanyAi`):
+ * the server is told which one, and a company that may not use AI sees why
+ * instead of the chat.
  *
  * The global, every-layout trigger (`AiAssistantTrigger`) mounts this with
  * no `contextType`/`contextId` — there is no single "current
@@ -29,8 +34,22 @@ import { Button } from '@desavii/ui/components/primitives';
 import { Input } from '@desavii/ui/components/form-controls';
 import { Stack, Inline } from '@desavii/ui/components/layout';
 import { streamAssistantMessage } from '../../../../api/aiStreamClient.js';
+import {
+  API_ERROR_KINDS,
+  getApiErrorKind,
+  getApiErrorSummary,
+} from '../../../../utils/apiErrorFeedback.js';
+import useCompanyAi from '../../hooks/useCompanyAi.js';
 import { useAskAssistantMutation } from '../../mutations/useAskAssistantMutation.js';
+import CompanyAiNotice from '../CompanyAiNotice/CompanyAiNotice.jsx';
 import styles from './AiAssistantDrawer.module.scss';
+
+// Without these the other route may still answer.
+const TRANSPORT_FAILURES = [
+  API_ERROR_KINDS.NETWORK,
+  API_ERROR_KINDS.SERVER,
+  API_ERROR_KINDS.UNKNOWN,
+];
 
 export default function AiAssistantDrawer({
   isOpen,
@@ -47,6 +66,7 @@ export default function AiAssistantDrawer({
   const conversationIdRef = useRef(null);
   const hasAutoSentRef = useRef(false);
   const askMutation = useAskAssistantMutation();
+  const { companyId, isBlocked } = useCompanyAi();
 
   function appendMessage(message) {
     setMessages((current) => [...current, message]);
@@ -60,16 +80,31 @@ export default function AiAssistantDrawer({
     });
   }
 
+  function toRequest(message) {
+    const isContinued = conversationIdRef.current !== null;
+    return {
+      message,
+      companyId,
+      contextType: isContinued ? undefined : contextType,
+      contextId: isContinued ? undefined : contextId,
+      conversationId: conversationIdRef.current ?? undefined,
+    };
+  }
+
+  function showFailure(failure) {
+    setError(
+      getApiErrorKind(failure) === API_ERROR_KINDS.UNKNOWN
+        ? t('ai.assistant.error')
+        : getApiErrorSummary(t, failure),
+    );
+    setMessages((current) => current.slice(0, -1));
+  }
+
   async function streamReply(trimmed) {
     let assembled = '';
     let receivedAnyChunk = false;
     // eslint-disable-next-line no-restricted-syntax -- ordered SSE chunks
-    for await (const chunk of streamAssistantMessage({
-      message: trimmed,
-      contextType: conversationIdRef.current ? undefined : contextType,
-      contextId: conversationIdRef.current ? undefined : contextId,
-      conversationId: conversationIdRef.current ?? undefined,
-    })) {
+    for await (const chunk of streamAssistantMessage(toRequest(trimmed))) {
       receivedAnyChunk = true;
       if (chunk.delta) {
         assembled += chunk.delta;
@@ -83,12 +118,7 @@ export default function AiAssistantDrawer({
   }
 
   async function fallbackReply(trimmed) {
-    const response = await askMutation.mutateAsync({
-      message: trimmed,
-      contextType: conversationIdRef.current ? undefined : contextType,
-      contextId: conversationIdRef.current ? undefined : contextId,
-      conversationId: conversationIdRef.current ?? undefined,
-    });
+    const response = await askMutation.mutateAsync(toRequest(trimmed));
     conversationIdRef.current = response.data.conversation_id;
     replaceLastAssistantMessage(response.data.message);
   }
@@ -105,12 +135,15 @@ export default function AiAssistantDrawer({
       if (!receivedAnyChunk) {
         await fallbackReply(trimmed);
       }
-    } catch {
+    } catch (streamError) {
+      if (!TRANSPORT_FAILURES.includes(getApiErrorKind(streamError))) {
+        showFailure(streamError);
+        return;
+      }
       try {
         await fallbackReply(trimmed);
       } catch (fallbackError) {
-        setError(fallbackError?.message ?? t('ai.assistant.error'));
-        setMessages((current) => current.slice(0, -1));
+        showFailure(fallbackError);
       }
     } finally {
       setIsSending(false);
@@ -128,6 +161,7 @@ export default function AiAssistantDrawer({
   useEffect(() => {
     if (
       isOpen &&
+      !isBlocked &&
       initialMessage &&
       !hasAutoSentRef.current &&
       messages.length === 0
@@ -135,8 +169,8 @@ export default function AiAssistantDrawer({
       hasAutoSentRef.current = true;
       submitMessage(initialMessage.trim());
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- auto-send is a one-time trigger keyed by isOpen/initialMessage only
-  }, [isOpen, initialMessage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- auto-send is a one-time trigger keyed by isOpen/isBlocked/initialMessage only
+  }, [isOpen, isBlocked, initialMessage]);
 
   return (
     <Drawer
@@ -145,44 +179,48 @@ export default function AiAssistantDrawer({
       title={t('ai.assistant.title')}
       closeLabel={t('common.close')}
     >
-      <Stack gap="4">
-        <div className={styles.messages} role="log" aria-live="polite">
-          {messages.length === 0 && (
-            <p className={styles.empty}>{t('ai.assistant.empty')}</p>
+      {isBlocked ? (
+        <CompanyAiNotice />
+      ) : (
+        <Stack gap="4">
+          <div className={styles.messages} role="log" aria-live="polite">
+            {messages.length === 0 && (
+              <p className={styles.empty}>{t('ai.assistant.empty')}</p>
+            )}
+            {messages.map((message, index) => (
+              <div
+                // eslint-disable-next-line react/no-array-index-key -- messages are append-only, never reordered or removed mid-list
+                key={index}
+                className={
+                  message.role === 'user'
+                    ? styles.userBubble
+                    : styles.assistantBubble
+                }
+              >
+                {message.content}
+              </div>
+            ))}
+          </div>
+          {error && (
+            <span role="alert" className={styles.error}>
+              {error}
+            </span>
           )}
-          {messages.map((message, index) => (
-            <div
-              // eslint-disable-next-line react/no-array-index-key -- messages are append-only, never reordered or removed mid-list
-              key={index}
-              className={
-                message.role === 'user'
-                  ? styles.userBubble
-                  : styles.assistantBubble
-              }
-            >
-              {message.content}
-            </div>
-          ))}
-        </div>
-        {error && (
-          <span role="alert" className={styles.error}>
-            {error}
-          </span>
-        )}
-        <form onSubmit={handleSubmit} aria-label={t('ai.assistant.title')}>
-          <Inline gap="2" align="flex-end">
-            <Input
-              aria-label={t('ai.assistant.inputLabel')}
-              placeholder={t('ai.assistant.placeholder')}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-            />
-            <Button type="submit" disabled={isSending || !input.trim()}>
-              {isSending ? t('ai.assistant.sending') : t('ai.assistant.send')}
-            </Button>
-          </Inline>
-        </form>
-      </Stack>
+          <form onSubmit={handleSubmit} aria-label={t('ai.assistant.title')}>
+            <Inline gap="2" align="flex-end">
+              <Input
+                aria-label={t('ai.assistant.inputLabel')}
+                placeholder={t('ai.assistant.placeholder')}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+              />
+              <Button type="submit" disabled={isSending || !input.trim()}>
+                {isSending ? t('ai.assistant.sending') : t('ai.assistant.send')}
+              </Button>
+            </Inline>
+          </form>
+        </Stack>
+      )}
     </Drawer>
   );
 }

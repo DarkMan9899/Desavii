@@ -112,7 +112,9 @@ async function registerApprovedPartner() {
       legalName: 'A1 Other Partner LLC',
       email: 'contact@a1-other.example',
       phone: '+37400000077',
-      description: 'A1 tenant-isolation fixture — never used for bookings.',
+      descriptions: {
+        en: 'A1 tenant-isolation fixture — never used for bookings.',
+      },
     });
   await request(app)
     .post(`/api/v1/partners/applications/${otherPartnerId}/submit`)

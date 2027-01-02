@@ -410,6 +410,86 @@ describe('Partner staff management (P1.4)', () => {
     expect(freshAcceptRes.body.data.role).toBe('MANAGER');
   });
 
+  describe('somebody who works in the company already', () => {
+    const invite = (owner, partnerId, email) =>
+      request(app)
+        .post(`/api/v1/partners/${partnerId}/staff/invitations`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send({ email, roleCode: 'BOOKING_MANAGER', locale: 'en' });
+    const accept = (person, inviteUrl) =>
+      request(app)
+        .post(
+          `/api/v1/partners/invitations/${tokenFromInviteUrl(inviteUrl)}/accept`,
+        )
+        .set('Authorization', `Bearer ${person.accessToken}`);
+    const openInvitations = async (partnerId) => {
+      const [[{ total }]] = await pool.query(
+        `SELECT COUNT(*) AS total FROM partner_employee_invitations
+         WHERE partner_id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+        [partnerId],
+      );
+      return total;
+    };
+
+    test('is not invited again: neither the owner nor an employee, however the address is written', async () => {
+      const owner = await registerUser('memberowner');
+      const employee = await registerUser('memberemployee');
+      const partnerId = await createApprovedPartner(owner, 'Members Co');
+      await addStaff(partnerId, employee.userId, 'BOOKING_MANAGER');
+
+      for (const email of [
+        owner.email,
+        employee.email,
+        employee.email.toUpperCase(),
+        ` ${employee.email} `,
+      ]) {
+        // eslint-disable-next-line no-await-in-loop -- one address at a time
+        const res = await invite(owner, partnerId, email);
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('ALREADY_STAFF_MEMBER');
+      }
+      expect(await openInvitations(partnerId)).toBe(0);
+
+      // In another company they are a stranger.
+      const other = await createApprovedPartner(owner, 'Members Other Co');
+      expect((await invite(owner, other, employee.email)).status).toBe(201);
+    });
+
+    test('can be invited again after leaving', async () => {
+      const owner = await registerUser('leftowner');
+      const former = await registerUser('leftemployee');
+      const partnerId = await createApprovedPartner(owner, 'Former Co');
+      await addStaff(partnerId, former.userId, 'BOOKING_MANAGER');
+      await pool.query(
+        'UPDATE partner_employees SET deleted_at = NOW(3) WHERE partner_id = ? AND user_id = ?',
+        [partnerId, former.userId],
+      );
+      const res = await invite(owner, partnerId, former.email);
+      expect(res.status).toBe(201);
+      expect((await accept(former, res.body.data.invite_url)).status).toBe(200);
+    });
+
+    test('is left with no second invitation when they accept at the moment of another', async () => {
+      const owner = await registerUser('raceowner');
+      const partnerId = await createApprovedPartner(owner, 'Race Co');
+      for (let round = 0; round < 5; round += 1) {
+        /* eslint-disable no-await-in-loop -- each round needs its own person */
+        const person = await registerUser(`race${round}`);
+        const first = await invite(owner, partnerId, person.email);
+        const [second, accepted] = await Promise.all([
+          invite(owner, partnerId, person.email),
+          accept(person, first.body.data.invite_url),
+        ]);
+        /* eslint-enable no-await-in-loop */
+        // Either they joined and the second was refused, or it replaced the first.
+        expect([
+          [409, 200],
+          [201, 404],
+        ]).toContainEqual([second.status, accepted.status]);
+      }
+    });
+  });
+
   test('inviting the OWNER role is rejected (422)', async () => {
     const owner = await registerUser('noownerowner');
     const partnerId = await createApprovedPartner(owner, 'No Owner Invite Co');

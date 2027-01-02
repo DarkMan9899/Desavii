@@ -105,6 +105,8 @@ $search-max-width: 420px;
 .context {
   display: flex;
   flex: 1 1 auto;
+  align-items: center;
+  gap: tokens.$space-2;
   min-width: 0;
 
   @include respond.respond(laptop) {
@@ -129,7 +131,10 @@ $search-max-width: 420px;
   min-width: 0;
 
   @include respond.respond(laptop) {
+    // The search looks at the room it has here: a field, or only its icon.
+    container: workspace-search / inline-size;
     justify-content: flex-start;
+    min-width: $control-size;
     max-width: $search-max-width;
     margin-inline-start: tokens.$space-6;
   }

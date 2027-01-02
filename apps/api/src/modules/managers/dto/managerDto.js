@@ -2,6 +2,7 @@
  * Managers module response DTOs (Sprint F).
  */
 
+import { companyStanding } from '../../../core/domain/companyStanding.js';
 import { toBookingRowResponse } from '../../partners/dto/partnerDashboardDto.js';
 
 export function toManagerSummaryResponse(row) {
@@ -23,6 +24,10 @@ export function toAssignmentResponse(row) {
     slug: row.slug,
     logo_url: row.logo_url ?? null,
     verification_status: row.verification_status_code,
+    standing: companyStanding({
+      verificationStatusCode: row.verification_status_code,
+      moderationStatusCode: row.moderation_status_code,
+    }),
     assigned_at: row.assigned_at,
   };
 }

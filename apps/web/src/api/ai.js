@@ -52,7 +52,7 @@ export function parseSearchQuery(query, locale) {
     .then((response) => response.data);
 }
 
-/** `POST /ai/assistant` — `{message, contextType?, contextId?, conversationId?}` (synchronous fallback for the streaming route). */
+/** `POST /ai/assistant` — `{message, companyId?, contextType?, contextId?, conversationId?}` (synchronous fallback for the streaming route). */
 export function askAssistant(input) {
   return apiClient
     .post('/ai/assistant', input)

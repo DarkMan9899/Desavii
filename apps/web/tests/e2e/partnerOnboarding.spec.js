@@ -51,7 +51,9 @@ test.describe('Partner onboarding — happy path', () => {
     await page.getByLabel('Business phone').fill('+37400000099');
     await page.getByRole('button', { name: 'Submit for review' }).click();
 
-    await expect(page.getByText('Under review', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Under review', { exact: true }).first(),
+    ).toBeVisible();
 
     await logout(page);
     await loginAsDevAdmin(page);
@@ -89,7 +91,9 @@ test.describe('Partner onboarding — permission failures', () => {
     await page.goto('/en/partner/apply');
     await page.getByLabel('Public business name').fill(businessNameA);
     await page.getByRole('button', { name: 'Save draft' }).click();
-    await expect(page.getByText('Draft', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Draft', { exact: true }).first(),
+    ).toBeVisible();
 
     await logout(page);
     await registerNewUser(page, 'e2e-onboarding-b');

@@ -1,21 +1,26 @@
 /**
- * What a company tells about itself before it is approved. A draft needs
- * only the public name; sending it for review needs every field marked as
+ * What a company tells about itself before it is approved, with its
+ * description in every language. A draft needs only the public name; sending it for review needs every field marked as
  * required, and says which are missing.
  */
 
+import { useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { Textarea } from '@desavii/ui/components/form-controls';
 import { Button } from '@desavii/ui/components/primitives';
 import { Stack } from '@desavii/ui/components/layout';
+import CompanyDescriptionField from '../../../../components/CompanyDescriptionField/CompanyDescriptionField.jsx';
 import FormTextField from '../../../../components/FormTextField/FormTextField.jsx';
 import Panel from '../../../../components/workspace/Panel.jsx';
 import useFormRefusal from '../../../../hooks/useFormRefusal.js';
-import useLeaveWarning from '../../../../hooks/useLeaveWarning.js';
+import useLeaveGuard from '../../../../hooks/useLeaveGuard.js';
 import useWorkspaceAction from '../../../../hooks/useWorkspaceAction.js';
+import {
+  NEW_COMPANY,
+  partnerApplicationPath,
+} from '../../../../utils/authDestinations.js';
 import {
   isEmailAddress,
   isWebAddress,
@@ -23,20 +28,23 @@ import {
 import {
   APPLICATION_TEXT_LIMITS,
   REQUIRED_TO_SUBMIT,
+  toApplicationData,
   toFormValues,
 } from '../../constants/applicationForm.js';
 import useSaveApplication from '../../hooks/useSaveApplication.js';
 import styles from './ApplicationForm.module.scss';
 
 const PREFIX = 'partnerOnboarding';
-const DESCRIPTION_ROWS = 5;
 
-export default function ApplicationForm({ application = null }) {
+export default function ApplicationForm({
+  application = null,
+  onCreated = undefined,
+}) {
   const { t } = useTranslation();
-  const { locale } = useParams();
   const runAction = useWorkspaceAction();
   const { running, saveDraft, sendForReview } = useSaveApplication(
     application?.id,
+    onCreated,
   );
   const {
     control,
@@ -45,10 +53,20 @@ export default function ApplicationForm({ application = null }) {
     reset,
     setError,
     setFocus,
-    formState: { errors, isDirty },
-  } = useForm({ defaultValues: toFormValues(application, locale) });
+    formState: { isDirty, defaultValues: saved },
+  } = useForm({ defaultValues: toFormValues(application) });
   const showRefusal = useFormRefusal(setError);
-  useLeaveWarning(isDirty);
+  const { locale } = useParams();
+  const ownAddress = partnerApplicationPath(
+    locale,
+    application?.id ?? NEW_COMPANY,
+  );
+  // The list of companies links to the open one as well.
+  const isOwnAddress = useCallback(
+    ({ pathname, search }) => `${pathname}${search}` === ownAddress,
+    [ownAddress],
+  );
+  useLeaveGuard(isDirty, isOwnAddress);
 
   const text = (key) => t(`${PREFIX}.${key}`);
   const isEmptyOr = (isValid, message) => (value) =>
@@ -56,7 +74,7 @@ export default function ApplicationForm({ application = null }) {
 
   async function perform(action, values, successMessage) {
     const isDone = await runAction({
-      perform: () => action(values),
+      perform: () => action(toApplicationData(values, saved)),
       successMessage,
       errorMessage: showRefusal,
     });
@@ -135,26 +153,7 @@ export default function ApplicationForm({ application = null }) {
           title={text('fields.descriptionLabel')}
           description={text('sections.aboutHint')}
         >
-          <Controller
-            name="description"
-            control={control}
-            rules={{
-              maxLength: {
-                value: APPLICATION_TEXT_LIMITS.description,
-                message: t('apiErrors.issues.tooLong', {
-                  maximum: APPLICATION_TEXT_LIMITS.description,
-                }),
-              },
-            }}
-            render={({ field: description }) => (
-              <Textarea
-                aria-label={text('fields.descriptionLabel')}
-                rows={DESCRIPTION_ROWS}
-                error={errors.description?.message}
-                {...description}
-              />
-            )}
-          />
+          <CompanyDescriptionField control={control} />
         </Panel>
 
         <div className={styles.footer}>
@@ -182,7 +181,8 @@ export default function ApplicationForm({ application = null }) {
 }
 
 ApplicationForm.propTypes = {
-  // The one in progress (`GET /partners/applications/:id`); none yet for a
-  // new company.
+  // `GET /partners/applications/:id`; none yet for a new company.
   application: PropTypes.shape({ id: PropTypes.number.isRequired }),
+  // Told the id of the company once the first save has made it.
+  onCreated: PropTypes.func,
 };

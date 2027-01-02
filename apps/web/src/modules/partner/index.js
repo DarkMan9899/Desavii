@@ -39,7 +39,9 @@ export { default as PartnerCompanySwitcher } from './components/PartnerCompanySw
 export { default as useCompanyDashboard } from './hooks/useCompanyDashboard.js';
 export { default as useOpenCompany } from './hooks/useOpenCompany.js';
 export { default as usePartnerHref } from './hooks/usePartnerHref.js';
+export { default as AddCompanyLink } from './components/AddCompanyLink/AddCompanyLink.jsx';
 export { default as PartnerCompanyContext } from './components/PartnerCompanyContext/PartnerCompanyContext.jsx';
+export { default as PartnerCompanyNotice } from './components/PartnerCompanyNotice/PartnerCompanyNotice.jsx';
 export { default as useMyPartnershipsQuery } from './queries/useMyPartnershipsQuery.js';
 export { default as useMyCompanyProfileQuery } from './queries/useMyCompanyProfileQuery.js';
 export { default as useStaffQuery } from './queries/useStaffQuery.js';

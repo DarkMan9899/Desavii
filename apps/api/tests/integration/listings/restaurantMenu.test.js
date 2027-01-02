@@ -70,7 +70,9 @@ async function registerAndApproveOtherPartner() {
       legalName: 'Cross-Partner Menu Fixture LLC',
       email: 'contact@crosspartnermenu.example',
       phone: '+37400000097',
-      description: 'RBAC fixture partner — never used for real bookings.',
+      descriptions: {
+        en: 'RBAC fixture partner — never used for real bookings.',
+      },
     });
   await request(app)
     .post(`/api/v1/partners/applications/${otherPartnerId}/submit`)

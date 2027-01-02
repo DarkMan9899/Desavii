@@ -43,6 +43,10 @@ the table for a screen reader), `dense`, `isStacked` (a row becomes a card
 of labelled values on a phone), `emptyHeadingLevel`, and per column
 `isNoWrap` and `isPinned` (stays in view when the table scrolls sideways).
 
+A table that scrolls sideways can always be scrolled by keyboard: through a
+link or button in it or, when there is none, as one tab stop named by `caption`
+(`src/hooks/useScrollStop.js`). A table that fits is no tab stop.
+
 Each component, when implemented, follows the full specification in
 `COMPONENT_LIBRARY.md` (Purpose, Props, States, Variants, Accessibility,
 Animation, Responsive Behaviour, Dependencies, Where it is used) exactly

@@ -34,6 +34,12 @@
     "close": "Close",
     "dismiss": "Dismiss",
     "dialog": "Dialog",
+    "leave": {
+      "title": "Leave without saving?",
+      "description": "Your unsaved changes will be lost.",
+      "stay": "Stay",
+      "leave": "Leave without saving"
+    },
     "quoteOpen": "“",
     "quoteClose": "”",
     "select": {
@@ -523,7 +529,8 @@
         "removed_one": "This extra is no longer available and was removed: {{items}}.",
         "removed_other": "These extras are no longer available and were removed: {{items}}.",
         "remove": "Remove extras"
-      }
+      },
+      "listingUnavailable": "This listing isn't taking bookings now. Nothing has been booked."
     },
     "unitLabels": {
       "HOTEL_ROOM": "Room type",
@@ -1004,7 +1011,6 @@
       "passwordTooCommon": "This password is too common or easy to guess. Choose a different one."
     },
     "codes": {
-      "PARTNER_NOT_VERIFIED": "Your company must be verified before it can create listings.",
       "LISTING_UNDER_REVIEW": "This listing is being reviewed by a moderator and can't be edited until they respond.",
       "LISTING_PUBLISHED_EDIT_BLOCKED": "A published listing can't be edited directly. Unpublish it first, then edit it and submit it for review again.",
       "LISTING_FROZEN_REQUIRES_RENEWAL": "This listing's publication period has ended. Renew it instead of submitting it for review.",
@@ -1040,7 +1046,13 @@
       "REGISTRATION_OVER": "This registration has expired. Go back and sign up again.",
       "REGISTRATION_PASSWORD_INCORRECT": "This is not the password you chose when you signed up.",
       "RECORD_CHANGED": "This record changed while you were looking at it. The latest version is shown now: check it and decide again.",
-      "INVALID_BOOKING_TRANSITION": "This booking has already been changed. Refresh the page to see its current status."
+      "ALREADY_STAFF_MEMBER": "This person already works in the company and needs no invitation.",
+      "DECISION_ALREADY_MADE": "This company already has this status: the decision was made a moment ago. The latest version is shown now.",
+      "INVALID_BOOKING_TRANSITION": "This booking has already been changed. Refresh the page to see its current status.",
+      "COMPANY_NOT_ACTIVE": "Your company is not approved or is suspended now, so this listing can't be published.",
+      "PROMOTION_COMPANY_NOT_ACTIVE": "This listing's company is not approved or is suspended, so the promotion can't start.",
+      "COMPANY_APPLICATION_EXISTS": "You already have a company with this name that is not approved yet. Open its application instead of creating another one.",
+      "COMPANY_AI_NOT_AVAILABLE": "AI tools are available only while the company is approved and not suspended."
     }
   },
   "auth": {
@@ -1364,7 +1376,8 @@
   "partner": {
     "companySwitcher": {
       "label": "Active company",
-      "openProfile": "Open the profile of {{company}}"
+      "openProfile": "Open the profile of {{company}}",
+      "addCompany": "Add company"
     },
     "nav": {
       "dashboard": "Overview",
@@ -1519,7 +1532,9 @@
         "social": "Social links",
         "identityHint": "The name and contacts customers use to reach you.",
         "socialHint": "Full addresses of your pages. Leave empty what you do not use.",
-        "mediaHint": "A JPEG, PNG or WebP picture, up to 10 MB. It is published as soon as it is uploaded."
+        "mediaHint": "A JPEG, PNG or WebP picture, up to 10 MB. It is published as soon as it is uploaded.",
+        "registered": "Registered company",
+        "registeredHint": "The registered name from your application. Customers do not see it, and it cannot be changed here."
       },
       "fields": {
         "displayNameLabel": "Public business name",
@@ -1527,7 +1542,9 @@
         "descriptionHelper": "Shown to customers who read the site in this language: {{language}}.",
         "emailLabel": "Business email",
         "phoneLabel": "Business phone",
-        "websiteLabel": "Website"
+        "websiteLabel": "Website",
+        "descriptionMissing": "No text in this language yet: {{language}}. Readers of the site in it see the text in another one: {{shown}}.",
+        "descriptionLanguageCheck": "Some older descriptions may have been saved under another language. Please check that each text is in the language of its tab."
       },
       "validation": {
         "displayNameRequired": "Public business name is required.",
@@ -3537,7 +3554,7 @@
       "loadMore": "Load more",
       "filters": {
         "keywordLabel": "Search partners",
-        "keywordPlaceholder": "Search by name, email, or slug",
+        "keywordPlaceholder": "Search by name, legal name or email",
         "verificationLabel": "Verification",
         "verificationAll": "All verification statuses",
         "moderationLabel": "Visibility",
@@ -3562,7 +3579,8 @@
         "PENDING": "Pending review",
         "APPROVED": "Visible",
         "FLAGGED": "Suspended",
-        "REJECTED": "Rejected"
+        "REJECTED": "Rejected",
+        "HIDDEN": "Not visible"
       },
       "empty": {
         "title": "No partners found",
@@ -3573,15 +3591,16 @@
         "retry": "Try again"
       },
       "suspendConfirmTitle": "Suspend {{name}}?",
-      "suspendConfirmDescription": "This partner will be hidden from the public Companies directory until restored.",
+      "suspendConfirmDescription": "Guests will no longer see this company or its listings, and it can't take new bookings until it is restored. Existing bookings stay as they are.",
       "suspendConfirmAction": "Suspend",
       "restoreConfirmTitle": "Restore {{name}}?",
-      "restoreConfirmDescription": "This partner will be visible in the public Companies directory again.",
+      "restoreConfirmDescription": "Guests will see this company again, with the listings that were published before. It can take new bookings again.",
       "restoreConfirmAction": "Restore",
       "suspendSuccess": "Partner suspended.",
       "restoreSuccess": "Partner restored.",
       "statusError": "Something went wrong. Please try again.",
-      "description": "Companies that sell on Desavii: their applications, visibility and listings."
+      "description": "Companies that sell on Desavii: their applications, visibility and listings.",
+      "suspendReasonPlaceholder": "e.g. Guests reported that the address does not exist."
     },
     "partnerDetail": {
       "owner": "Owner",
@@ -3608,7 +3627,7 @@
         "approveConfirmTitle": "Approve {{name}}?",
         "approveConfirmDescription": "This partner will be marked verified and shown a \"Verified\" badge publicly.",
         "rejectConfirmTitle": "Reject {{name}}?",
-        "rejectConfirmDescription": "This partner's verification request will be marked rejected. You can optionally add a note explaining why.",
+        "rejectConfirmDescription": "This partner's verification request will be marked rejected. Explain why: the owner can correct the application and send it again. If the company was approved before, it and its listings will be hidden from guests and it will take no new bookings. Existing bookings stay as they are.",
         "needsChangesConfirmTitle": "Request changes from {{name}}?",
         "needsChangesConfirmDescription": "The applicant will be asked to update their application and resubmit it for review. Explain what needs to change.",
         "approveSuccess": "Partner verification approved.",
@@ -3616,12 +3635,11 @@
         "needsChangesSuccess": "Changes requested. The applicant has been notified.",
         "reviewNoteLabel": "Note to applicant",
         "reviewNotePlaceholder": "e.g. Please provide a valid business phone number.",
-        "reviewNoteRequired": "A note is required so the applicant knows what to change.",
-        "rejectNotePlaceholder": "e.g. This business doesn't meet our marketplace requirements.",
-        "reviewNoteOptionalHint": "Optional — left blank, no reason is recorded."
+        "rejectNotePlaceholder": "e.g. This business doesn't meet our marketplace requirements."
       },
       "moderation": {
-        "heading": "Visibility"
+        "heading": "Visibility",
+        "reasonLabel": "Reason given to the owner"
       },
       "bookings": {
         "heading": "Recent bookings",
@@ -3677,7 +3695,8 @@
         "notFound": "This listing is no longer available.",
         "conflict": "This listing's status changed elsewhere — showing the latest information.",
         "reasonRequired": "A reason is required.",
-        "network": "Unable to reach the server. Check your connection and try again."
+        "network": "Unable to reach the server. Check your connection and try again.",
+        "companyNotActive": "The company is not approved or is suspended, so this listing can't be published now. You can still return it for changes."
       },
       "approveAction": "Approve",
       "rejectAction": "Reject",
@@ -4839,6 +4858,11 @@
       "inUse": "It is still in use, so it cannot be deleted.",
       "duplicate": "A record with the same name or code already exists.",
       "saveError": "The change could not be saved. Please try again."
+    },
+    "companyDecision": {
+      "reasonLabel": "Reason for the company's owner",
+      "reasonHint": "The owner receives this text in a notification and by email. Don't write internal notes here.",
+      "reasonRequired": "Write a reason the owner can understand."
     }
   },
   "pages": {
@@ -5136,7 +5160,8 @@
           "mixedCurrency": "These extras use different currencies and can’t be requested together. Remove one of them.",
           "payAtVenue": "Requested with your booking: paid at the venue, subject to the partner’s confirmation. Nothing is charged online.",
           "clear": "Clear"
-        }
+        },
+        "listingUnavailable": "This listing isn't taking bookings now."
       },
       "rooms": {
         "heading": "Rooms",
@@ -5401,7 +5426,8 @@
       "websiteLabel": "Website",
       "websiteInvalid": "Enter a valid URL, starting with https://.",
       "descriptionLabel": "About your business",
-      "requiredToSubmit": "Needed to send the application."
+      "requiredToSubmit": "Needed to send the application.",
+      "descriptionIn": "About your business ({{language}})"
     },
     "actions": {
       "saveDraft": "Save draft",
@@ -5413,10 +5439,17 @@
       "NEEDS_CHANGES": "Changes requested",
       "APPROVED": "Approved",
       "REJECTED": "Not approved",
-      "pendingNotice": "Your application is under review. We'll notify you as soon as a decision is made.",
       "reviewNoteLabel": "Feedback from our team",
-      "rejectedNotice": "Your previous application was not approved. You can start a new one below.",
-      "draftNotice": "Not sent yet. You can finish it whenever you like."
+      "notices": {
+        "DRAFT": "Not sent yet. You can finish it whenever you like.",
+        "PENDING": "Your application is under review. We'll notify you as soon as a decision is made.",
+        "NEEDS_CHANGES": "Correct what our team asked for and send the application again.",
+        "REJECTED": "The application was not approved. Everything you prepared is kept: correct the details below and send the same application again.",
+        "APPROVED": "This company is approved. Its details are changed in the Partner Workspace."
+      },
+      "rejectionReasonLabel": "Why it was not approved",
+      "noRejectionReason": "Our team did not write down a reason. Contact Desavii support to find out what to correct.",
+      "suspendedNotice": "This company is also suspended. Sending or approving the application does not lift the suspension. For help, contact Desavii support."
     },
     "toast": {
       "createSuccess": "Application started. You can continue filling it in anytime.",
@@ -5427,7 +5460,7 @@
       "company": "The company",
       "companyHint": "A draft needs only the public name. To send the application, fill in every field marked *.",
       "contact": "Contact details",
-      "aboutHint": "This becomes the Armenian text of your company page. You can add the other languages after approval."
+      "aboutHint": "Write a separate text for each language. Saving one never changes the others."
     },
     "steps": {
       "title": "What happens next",
@@ -5441,12 +5474,22 @@
       },
       "start": {
         "title": "You add your listings",
-        "text": "After approval the Partner Workspace opens for your company."
+        "text": "You can prepare them in the Partner Workspace as soon as the application is saved. Guests see them after the company is approved and the listings pass review."
       }
     },
     "approved": {
-      "title": "Your approved companies",
-      "open": "Open the Partner Workspace"
+      "title": "Your company is approved",
+      "text": "Manage its profile, staff, listings and bookings in the Partner Workspace."
+    },
+    "openWorkspace": "Open the Partner Workspace",
+    "preparation": {
+      "title": "Prepare your company now",
+      "text": "You don't have to wait for the approval: fill in the profile, add staff and create listings. Guests won't see any of it before the approval."
+    },
+    "companies": {
+      "title": "Your companies",
+      "add": "Add company",
+      "missing": "This company's application is not available to you. Choose one of your companies or add a new one."
     }
   },
   "cms": {
@@ -5809,6 +5852,10 @@
         "ollama": "Ollama",
         "openai": "OpenAI"
       }
+    },
+    "company": {
+      "title": "AI tools are not available for this company",
+      "text": "They are available while the company is approved and not suspended. Everything else in the workspace works without them."
     }
   },
   "favorites": {
@@ -5888,7 +5935,8 @@
       "inApp": "In-app",
       "email": "Email",
       "saved": "Saved.",
-      "saveError": "The setting was not saved. Try again."
+      "saveError": "The setting was not saved. Try again.",
+      "suspensionAlwaysEmailed": "If your company is suspended, we email you about it even when emails are turned off here."
     },
     "copy": {
       "bookingCreated": "New booking {{reference}} received",
@@ -5907,9 +5955,9 @@
       "reviewRejected": "Your review was removed",
       "messageReceived": "You have a new message",
       "favoriteAdded": "A traveler favorited your listing",
-      "partnerApproved": "{{partnerName}} was approved",
-      "partnerRejected": "Your application for {{partnerName}} was not approved",
-      "partnerNeedsChanges": "Changes requested on your application for {{partnerName}}",
+      "partnerApproved": "{{partnerName}} was approved. Add its listings or send them for review.",
+      "partnerRejected": "{{partnerName}} was not approved. Correct the application and send it again.",
+      "partnerNeedsChanges": "{{partnerName}} needs changes. Correct the application and send it again.",
       "listingApproved": "Your listing was approved",
       "listingRejected": "Your listing was rejected",
       "listingExpiringSoon": "Your listing \"{{listingTitle}}\" expires in 2 days — renew to keep it visible",
@@ -5932,7 +5980,11 @@
       "advertisementCancelledCategory": "Your listing's Category Top promotion was ended.",
       "advertisementRejectedHome": "Your listing's Home promotion request was not approved.",
       "advertisementRejectedCategory": "Your listing's Category Top promotion request was not approved.",
-      "generic": "You have a new notification"
+      "generic": "You have a new notification",
+      "partnerApprovedSuspended": "The application of {{partnerName}} was approved, but the company is still suspended. Contact Desavii support.",
+      "partnerSuspended": "{{partnerName}} was suspended: guests can't see or book it. Contact Desavii support to discuss the decision.",
+      "partnerRestored": "{{partnerName}} is active again. Check its listings, prices and availability.",
+      "managerCompanyAssigned": "{{companyName}} was assigned to you. Open it to look after its listings and bookings."
     },
     "panel": {
       "heading": "New notifications",
@@ -5946,7 +5998,8 @@
       "searchLabel": "Find by number or name",
       "categoryLabel": "About",
       "categoryAll": "Everything"
-    }
+    },
+    "reason": "Reason: {{reason}}"
   },
   "messaging": {
     "bell": {
@@ -6611,6 +6664,30 @@
       "nothing": "Nothing in this period.",
       "day": "Day",
       "asTable": "Show as table"
+    },
+    "companyStanding": {
+      "SUSPENDED": {
+        "title": "This company is suspended",
+        "text": "Guests can't see the company or its listings, and it can't take new bookings. Existing bookings, messages and cancellations work as usual. For help, contact Desavii support."
+      },
+      "DRAFT": {
+        "title": "The application is not sent yet",
+        "text": "The company can be approved only after its owner sends the application. Meanwhile you can prepare everything: the company profile, staff, listings and prices. Guests see the company and can book only after the company is approved and its listings pass review."
+      },
+      "PENDING": {
+        "title": "This company is waiting for approval",
+        "text": "We are checking the company's details. Meanwhile you can prepare everything: the company profile, staff, listings and prices. Guests see the company and can book only after the company is approved and its listings pass review."
+      },
+      "NEEDS_CHANGES": {
+        "title": "The application needs changes",
+        "text": "Our team returned it. The company's owner can see what to correct and send it again. Meanwhile you can prepare everything: the company profile, staff, listings and prices. Guests see the company and can book only after the company is approved and its listings pass review."
+      },
+      "REJECTED": {
+        "title": "The application was not approved",
+        "text": "The company's owner can see the decision, correct the details and send the application again. What you prepared is kept, and you can go on preparing the company profile, staff, listings and prices. Guests see the company and can book only after the company is approved and its listings pass review."
+      },
+      "openApplication": "Open the application",
+      "suspensionReason": "Reason: {{reason}}"
     }
   },
   "employee": {

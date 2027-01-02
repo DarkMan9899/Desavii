@@ -46,6 +46,8 @@ export default function WorkspaceShell({
   menuLabel,
   navigation,
   context = undefined,
+  contextAction = undefined,
+  notice = undefined,
   menuClassName = undefined,
   hasMessages = true,
   children,
@@ -81,6 +83,7 @@ export default function WorkspaceShell({
             homeHref={`/${locale}`}
             name={t(`workspace.shell.names.${workspace}`)}
             context={context}
+            contextAction={isPhone ? undefined : contextAction}
             sections={allowed}
             searchPlaceholder={t(`workspace.search.placeholders.${workspace}`)}
             menuMode={isBelowLaptop ? 'drawer' : 'column'}
@@ -119,7 +122,10 @@ export default function WorkspaceShell({
           )
         }
       >
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          {notice}
+          {children}
+        </div>
       </AppLayout>
 
       <Drawer
@@ -139,7 +145,10 @@ export default function WorkspaceShell({
           isTouch
         />
         {isPhone && (
-          <div className={styles.drawerControls}>{secondaryControls}</div>
+          <div className={styles.drawerControls}>
+            {contextAction}
+            {secondaryControls}
+          </div>
         )}
       </Drawer>
     </div>
@@ -168,6 +177,10 @@ WorkspaceShell.propTypes = {
   }).isRequired,
   // What the workspace acts for; stays in the header on every screen.
   context: PropTypes.node,
+  // What can be done about it; beside it, and on a phone in the menu.
+  contextAction: PropTypes.node,
+  // What to know about it before working; above every page.
+  notice: PropTypes.node,
   // A workspace's own look of the menu column.
   menuClassName: PropTypes.string,
   // `false` where conversations have no page.

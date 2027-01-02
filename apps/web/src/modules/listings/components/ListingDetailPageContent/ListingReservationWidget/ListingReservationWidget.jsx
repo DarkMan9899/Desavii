@@ -999,6 +999,9 @@ export default function ListingReservationWidget({
         message = t('pages.listingDetail.reservation.availabilityConflict');
       } else if (err?.code === 'EMAIL_NOT_VERIFIED') {
         message = getApiErrorSummary(t, err);
+      } else if (err?.code === 'NOT_FOUND') {
+        // The listing, or its company, stopped being public meanwhile.
+        message = t('pages.listingDetail.reservation.listingUnavailable');
       }
       showToast(message, { variant: 'danger' });
       if (isConflict && isHourlyMode) {

@@ -15,6 +15,11 @@
  * `isPubliclyVisible` exactly, for the JS-side equivalent of this same
  * check.
  *
+ * Phase 03.1: the listing's company must be active too — approved and not
+ * suspended (`partners/repositories/companyStandingSql.js`). The listing's
+ * own status is never changed for that, so a restored company has exactly
+ * the listings it had before.
+ *
  * Every public-facing listing read in the codebase (Search, Category/Home
  * aggregate counts, TOP/promotion hydration, Company public profile,
  * typeahead, Favorites) is expected to AND this fragment into its WHERE/JOIN
@@ -32,6 +37,8 @@
  * (`infrastructure/database/softDelete.js#scopeActive`) is a separate
  * concern every call site already applies on its own.
  */
+
+import { scopeActiveCompany } from '../../partners/repositories/companyStandingSql.js';
 
 const IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -58,7 +65,7 @@ export function scopePubliclyVisibleListing({
   assertValidAlias(statusAlias);
   const l = listingAlias ? `${listingAlias}.` : '';
   const s = statusAlias ? `${statusAlias}.` : '';
-  return `${s}code = 'PUBLISHED' AND ${l}frozen_at IS NULL AND (${l}expires_at IS NULL OR ${l}expires_at > UTC_TIMESTAMP(3))`;
+  return `${s}code = 'PUBLISHED' AND ${l}frozen_at IS NULL AND (${l}expires_at IS NULL OR ${l}expires_at > UTC_TIMESTAMP(3)) AND ${scopeActiveCompany(`${l}partner_id`)}`;
 }
 
 export default scopePubliclyVisibleListing;

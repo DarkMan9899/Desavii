@@ -195,11 +195,22 @@ export class ListingRepository {
 
   /**
    * @param {number} partnerId
-   * @returns {Promise<{exists: boolean, verificationStatusCode: string|null}>}
+   * @returns {Promise<boolean>}
    */
-  async getPartnerVerification(partnerId) {
+  async companyExists(partnerId) {
     throw new Error(
-      'ListingRepository.getPartnerVerification must be implemented by a concrete adapter.',
+      'ListingRepository.companyExists must be implemented by a concrete adapter.',
+    );
+  }
+
+  /**
+   * @param {number} partnerId
+   * @param {object} [connection] - the transaction that must not race with a decision on the company
+   * @returns {Promise<boolean>}
+   */
+  async isCompanyActiveLocked(partnerId, connection) {
+    throw new Error(
+      'ListingRepository.isCompanyActiveLocked must be implemented by a concrete adapter.',
     );
   }
 

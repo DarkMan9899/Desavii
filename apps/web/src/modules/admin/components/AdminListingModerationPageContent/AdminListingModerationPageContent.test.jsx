@@ -6,11 +6,16 @@ import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import AdminListingModerationPageContent from './AdminListingModerationPageContent.jsx';
 import { useAdminListingsQuery } from '../../queries/useAdminListingsQuery.js';
+import { useAdminPartnerDetailQuery } from '../../queries/useAdminPartnerDetailQuery.js';
 import { useUpdateListingModerationStatusMutation } from '../../mutations/useUpdateListingModerationStatusMutation.js';
 import { useAuth } from '../../../../contexts/AuthContext.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 
 vi.mock('../../queries/useAdminListingsQuery.js', () => ({
   useAdminListingsQuery: vi.fn(),
+}));
+vi.mock('../../queries/useAdminPartnerDetailQuery.js', () => ({
+  useAdminPartnerDetailQuery: vi.fn(),
 }));
 vi.mock('../../mutations/useUpdateListingModerationStatusMutation.js', () => ({
   useUpdateListingModerationStatusMutation: vi.fn(),
@@ -33,9 +38,9 @@ function listingFixture(overrides) {
   };
 }
 
-function renderPage() {
+function renderPage(address = '/hy/admin/listings') {
   return render(
-    <MemoryRouter initialEntries={['/hy/admin/listings']}>
+    <MemoryRouter initialEntries={[address]}>
       <ToastProvider>
         <ConfirmProvider>
           <Routes>
@@ -84,6 +89,29 @@ describe('AdminListingModerationPageContent (apps/web/src/modules/admin)', () =>
 
     await user.click(screen.getByRole('button', { name: 'Կրկին փորձել' }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('from a company: only its listings, said by name, until opened to all', async () => {
+    useAdminListingsQuery.mockReturnValue({
+      data: { pages: [{ results: [listingFixture()] }] },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    useAdminPartnerDetailQuery.mockReturnValue({
+      data: { display_name: 'Highland Experiences' },
+    });
+    renderPage('/hy/admin/listings?status=&partnerId=5');
+    const asked = () => useAdminListingsQuery.mock.lastCall[0];
+    const { chosen, clear } = hy.moderator.listings.company;
+    const scope = chosen.replace('{{name}}', 'Highland Experiences');
+    expect(asked()).toMatchObject({ partnerId: '5', status: '' });
+    expect(useAdminPartnerDetailQuery).toHaveBeenCalledWith('5');
+    expect(screen.getByText(scope)).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: clear }));
+    expect(asked()).toMatchObject({ partnerId: '', status: '' });
+    expect(screen.queryByText(scope)).toBeNull();
   });
 
   test('renders real listing rows with title/partner/status/moderation', () => {

@@ -114,6 +114,10 @@ export class PartnerStaffService {
    * template's EN/HY/RU renderings the email uses, same explicit-locale
    * convention `updateProfileSchema` already established for P1.3 (there
    * is no recipient `preferred_language_id` to resolve here).
+   *
+   * Nobody is invited to a company they already work in. The company's row
+   * is held meanwhile, as `acceptInvitation` holds it, so somebody who
+   * accepts at this very moment is not left with a second invitation.
    */
   async inviteStaff(principal, partnerId, { email, roleCode, locale }) {
     await assertPartnerCapability(
@@ -143,6 +147,19 @@ export class PartnerStaffService {
     );
 
     const invitation = await withTransaction(async (connection) => {
+      await this.#partnerRepository.lockById(partnerId, connection);
+      if (
+        await this.#staffRepository.isActiveStaffEmail(
+          partnerId,
+          normalizedEmailValue,
+          connection,
+        )
+      ) {
+        throw new ConflictError(
+          'This person already works in the company.',
+          'ALREADY_STAFF_MEMBER',
+        );
+      }
       // A resend simply supersedes the previous link rather than 409ing
       // on `uq_partner_employee_invitations_pending`.
       await this.#staffRepository.revokeAllPendingForEmail(
@@ -335,10 +352,9 @@ export class PartnerStaffService {
    * with the invited address.
    */
   async acceptInvitation(principal, token) {
+    const tokenHash = hashToken(token);
     const invitation =
-      await this.#staffRepository.findPendingInvitationByTokenHash(
-        hashToken(token),
-      );
+      await this.#staffRepository.findPendingInvitationByTokenHash(tokenHash);
     if (!invitation) throw new NotFoundError('Invitation not found.');
     if (invitation.expiresAt.getTime() < Date.now()) {
       throw new ConflictError(
@@ -360,6 +376,14 @@ export class PartnerStaffService {
     const partner = await this.#getPartnerOrThrow(invitation.partnerId);
 
     const staff = await withTransaction(async (connection) => {
+      await this.#partnerRepository.lockById(invitation.partnerId, connection);
+      // It may have been replaced or withdrawn a moment ago.
+      const isStillPending =
+        await this.#staffRepository.findPendingInvitationByTokenHash(
+          tokenHash,
+          connection,
+        );
+      if (!isStillPending) throw new NotFoundError('Invitation not found.');
       const created = await this.#staffRepository.insertStaff(
         {
           partnerId: invitation.partnerId,

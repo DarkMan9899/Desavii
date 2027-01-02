@@ -26,6 +26,8 @@ const KNOWN_EVENT_TYPES = [
   'partner.approved',
   'partner.rejected',
   'partner.needs_changes',
+  'partner.suspended',
+  'partner.restored',
   'listing.approved',
   'listing.rejected',
   'listing.expiring_soon',
@@ -102,6 +104,47 @@ describe('getNotificationCopy (apps/web/src/modules/notifications)', () => {
       });
     },
   );
+
+  // Phase 03.4.
+  test.each([
+    ['partner.approved', {}, 'partnerApproved'],
+    ['partner.approved', { isSuspended: true }, 'partnerApprovedSuspended'],
+    ['partner.rejected', {}, 'partnerRejected'],
+    ['partner.needs_changes', {}, 'partnerNeedsChanges'],
+    ['partner.suspended', {}, 'partnerSuspended'],
+    ['partner.restored', {}, 'partnerRestored'],
+  ])(
+    '%s with %j names the company and carries the reason',
+    (type, extra, name) => {
+      const copy = getNotificationCopy(type, {
+        partnerName: 'Sevan & Sons',
+        reviewNote: 'Wrong <address>',
+        ...extra,
+      });
+      expect(copy).toMatchObject({
+        key: `notifications.copy.${name}`,
+        params: { partnerName: 'Sevan & Sons' },
+        reason: 'Wrong <address>',
+      });
+      [en, hy, ru].forEach((texts) =>
+        expect(texts.notifications.copy[name]).toContain('{{partnerName}}'),
+      );
+    },
+  );
+
+  test('a new assignment names the company to its platform manager', () => {
+    const copy = getNotificationCopy('manager.company_assigned', {
+      audience: 'manager',
+      companyName: 'Sevan & Sons',
+    });
+    expect(copy.key).toBe('notifications.copy.managerCompanyAssigned');
+    expect(copy.params.companyName).toBe('Sevan & Sons');
+    [en, hy, ru].forEach((texts) =>
+      expect(texts.notifications.copy.managerCompanyAssigned).toContain(
+        '{{companyName}}',
+      ),
+    );
+  });
 
   test('a payload-less unknown event still resolves without throwing', () => {
     expect(() => getNotificationCopy('totally.unknown')).not.toThrow();

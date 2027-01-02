@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
@@ -98,7 +98,33 @@ describe('AdminPartnersPageContent (apps/web/src/modules/admin)', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
   });
 
-  test('suspending a partner asks for confirmation, then calls the mutation on confirm', async () => {
+  test('a company that is not approved is never shown as visible, nor offered to be suspended or restored', () => {
+    useAdminPartnersQuery.mockReturnValue({
+      data: {
+        pages: [
+          {
+            results: [
+              partnerFixture({
+                verification_status: 'REJECTED',
+                standing: 'NOT_APPROVED',
+              }),
+            ],
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      ...noopQueryExtras,
+    });
+    renderPage();
+
+    expect(screen.getByText('Տեսանելի չէ')).toBeInTheDocument();
+    expect(screen.queryByText('Տեսանելի')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Կասեցնել' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Վերականգնել' })).toBeNull();
+  });
+
+  test('suspending a partner asks for a reason, then calls the mutation with it', async () => {
     useAdminPartnersQuery.mockReturnValue({
       data: { pages: [{ results: [partnerFixture()] }] },
       isPending: false,
@@ -113,8 +139,26 @@ describe('AdminPartnersPageContent (apps/web/src/modules/admin)', () => {
       screen.getByText('Կասեցնե՞լ Yerevan Boutique Hospitality-ին։'),
     ).toBeInTheDocument();
 
-    const suspendButtons = screen.getAllByRole('button', { name: 'Կասեցնել' });
-    await user.click(suspendButtons[suspendButtons.length - 1]);
-    expect(mutateAsync).toHaveBeenCalledWith({ id: 1, status: 'FLAGGED' });
+    const dialog = within(screen.getByRole('dialog'));
+    const confirm = () =>
+      user.click(dialog.getByRole('button', { name: 'Կասեցնել' }));
+    const reason = dialog.getByRole('textbox');
+
+    await confirm();
+    await user.type(reason, '   ');
+    await confirm();
+    expect(
+      dialog.getByText('Գրեք սեփականատիրոջը հասկանալի պատճառ։'),
+    ).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+
+    await user.type(reason, 'No such address');
+    await confirm();
+    expect(mutateAsync).toHaveBeenCalledWith({
+      id: 1,
+      status: 'FLAGGED',
+      reviewNote: 'No such address',
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

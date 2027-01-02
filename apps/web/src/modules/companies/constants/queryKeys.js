@@ -6,7 +6,8 @@
 
 const companyKeys = {
   all: ['companies'],
-  list: () => [...companyKeys.all, 'list'],
+  // `locale`: a company is described in the reader's language.
+  list: (locale) => [...companyKeys.all, 'list', locale],
   detail: (slug) => [...companyKeys.all, 'detail', slug],
   // Company Public Profile (Step A2) — a company's own public listings.
   // `locale` (Step A4) is part of the key — listing titles are now

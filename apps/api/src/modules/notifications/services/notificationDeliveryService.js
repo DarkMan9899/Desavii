@@ -9,7 +9,12 @@
  * neither the provider nor Redis being down loses the email.
  */
 
+import {
+  isCompanyDecision,
+  isDecisionStillTrue,
+} from '../../../core/domain/companyDecisions.js';
 import { EMAIL_KIND } from '../../../core/domain/emailKind.js';
+import { isEssentialEmail } from '../../../core/domain/essentialEmails.js';
 import { NOTIFICATION_AUDIENCE } from '../../../core/domain/notificationAudience.js';
 import { EVENT_TYPES } from '../../../core/events/eventTypes.js';
 import { findBookingStatusCode } from '../../../infrastructure/database/repositories/bookingStatusRepository.js';
@@ -20,6 +25,12 @@ import { renderEmail } from '../channels/emailTemplates.js';
 
 const AWAITING_PARTNER = 'PENDING_VENDOR';
 
+/** As what the templates know the record a notification is about. */
+const SUBJECT_ID = Object.freeze({
+  booking: 'bookingId',
+  partner: 'companyId',
+});
+
 const isForManager = ({ payload }) =>
   payload?.audience === NOTIFICATION_AUDIENCE.MANAGER;
 
@@ -29,6 +40,11 @@ const isAboutWaiting = (notification) =>
   (notification.eventType === EVENT_TYPES.BOOKING_CREATED &&
     isForManager(notification));
 
+/** Whether it says how one person and one company stand to each other now. */
+const isAboutCompany = ({ eventType }) =>
+  isCompanyDecision(eventType) ||
+  eventType === EVENT_TYPES.MANAGER_COMPANY_ASSIGNED;
+
 const log = getModuleLogger('notifications');
 
 export class NotificationDeliveryService {
@@ -37,6 +53,8 @@ export class NotificationDeliveryService {
   #preferenceService;
 
   #userService;
+
+  #partnerService;
 
   #managerService;
 
@@ -54,6 +72,7 @@ export class NotificationDeliveryService {
     notificationRepository,
     preferenceService,
     userService,
+    partnerService,
     managerService,
     emailOutboxService,
     requestDelivery,
@@ -67,6 +86,7 @@ export class NotificationDeliveryService {
     this.#notificationRepository = notificationRepository;
     this.#preferenceService = preferenceService;
     this.#userService = userService;
+    this.#partnerService = partnerService;
     this.#managerService = managerService;
     this.#emailOutboxService = emailOutboxService;
     this.#requestDelivery = requestDelivery;
@@ -84,7 +104,9 @@ export class NotificationDeliveryService {
     if (
       !notification ||
       (await this.#isOutdated(notification)) ||
-      (await this.#isForFormerManager(notification))
+      (await this.#isForFormerManager(notification)) ||
+      (await this.#isPastDecision(notification)) ||
+      (await this.#isRepeated(notification))
     ) {
       return null;
     }
@@ -116,23 +138,56 @@ export class NotificationDeliveryService {
     return !managerUserIds.includes(notification.recipientUserId);
   }
 
+  /**
+   * A later decision, or the owner sending the application again, overtakes
+   * an email about an earlier one. Neither does it go to a former owner.
+   */
+  async #isPastDecision({ eventType, resourceId, recipientUserId, payload }) {
+    if (!isCompanyDecision(eventType)) return false;
+    const [company, recipient] = await Promise.all([
+      this.#partnerService.getDecisionState(resourceId),
+      this.#userService.findById(recipientUserId),
+    ]);
+    return (
+      !recipient ||
+      company?.ownerUserId !== recipientUserId ||
+      !isDecisionStillTrue(eventType, payload ?? {}, company)
+    );
+  }
+
+  /** The same news again makes the earlier email a second copy. */
+  async #isRepeated(notification) {
+    return (
+      isAboutCompany(notification) &&
+      this.#notificationRepository.hasLaterOfSameKind(notification)
+    );
+  }
+
   /** What the email names or links to and the notification only has by id. */
   async #describeSubject({ resourceType, resourceId, payload }, locale) {
-    const subject = resourceType === 'booking' ? { bookingId: resourceId } : {};
+    const subject = SUBJECT_ID[resourceType]
+      ? { [SUBJECT_ID[resourceType]]: resourceId }
+      : {};
     const { listingId } = payload ?? {};
     if (!listingId) return subject;
     const title = await this.#resolveListingTitle(listingId, locale);
     return { ...subject, listingTitle: title ?? `#${listingId}` };
   }
 
+  async #isEmailWanted({ eventType, recipientUserId, categoryCode }) {
+    return (
+      isEssentialEmail(eventType) ||
+      this.#preferenceService.isChannelEnabled(
+        recipientUserId,
+        categoryCode,
+        'EMAIL',
+      )
+    );
+  }
+
   /** Called right after `NotificationService.createNotification` writes the in-app row. */
   async dispatch(notification) {
-    const isEmailEnabled = await this.#preferenceService.isChannelEnabled(
-      notification.recipientUserId,
-      notification.categoryCode,
-      'EMAIL',
-    );
-    if (!isEmailEnabled) return;
+    if (!(await this.#isEmailWanted(notification))) return;
     const recipient = await this.#userService.findById(
       notification.recipientUserId,
     );

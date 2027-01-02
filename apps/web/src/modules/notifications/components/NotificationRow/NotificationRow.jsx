@@ -137,6 +137,11 @@ export default function NotificationRow({
             message
           )}
         </p>
+        {copy.reason && (
+          <p className={styles.reason}>
+            {t('notifications.reason', { reason: copy.reason })}
+          </p>
+        )}
         <span className={styles.timestamp}>
           {formatRelativeTime(notification.created_at, locale)}
         </span>

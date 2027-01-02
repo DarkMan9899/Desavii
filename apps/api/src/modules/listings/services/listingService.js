@@ -89,6 +89,21 @@ function ensureNonNumericSlug(slug) {
 // still fits the column. An explicit `slug` keeps its 409 contract.
 const DERIVED_SLUG_SUFFIX_LENGTH = 8;
 
+/**
+ * A listing becomes PUBLISHED only while its company is active (Phase
+ * 03.1): otherwise its paid period would run, and its owner would be told
+ * it is live, while guests cannot see it. Sending it back or unpublishing
+ * it stays possible whatever the company's status.
+ */
+function assertCompanyMayPublish(listing) {
+  if (!listing.isCompanyActive) {
+    throw new ConflictError(
+      'This company is not approved or is suspended, so its listings cannot be published.',
+      'COMPANY_NOT_ACTIVE',
+    );
+  }
+}
+
 function withRandomSlugSuffix(slug) {
   const suffix = randomUUID()
     .replace(/-/g, '')
@@ -774,21 +789,14 @@ export class ListingService {
       'listing.create',
     );
 
-    const { exists, verificationStatusCode } =
-      await this.#listingRepository.getPartnerVerification(input.partnerId);
-    if (!exists) {
+    // Whatever its status, a company prepares its listings (Phases 03.2 and
+    // 03.3); publishing them is refused by `assertCompanyMayPublish`.
+    if (!(await this.#listingRepository.companyExists(input.partnerId))) {
       throw new ValidationError(
         'This request references a record that does not exist.',
         [{ field: 'partnerId', issue: 'NOT_FOUND' }],
       );
     }
-    if (verificationStatusCode !== 'APPROVED') {
-      throw new AuthorizationError(
-        'This partner is not verified and cannot create listings yet.',
-        'PARTNER_NOT_VERIFIED',
-      );
-    }
-
     // Step L1: the category the Partner already picked is the sole
     // authority on listing type whenever it resolves to one of the
     // closed mappings (`core/domain/categoryListingTypeMapping.js`) — a
@@ -1071,8 +1079,13 @@ export class ListingService {
    * can create a NEW booking against an expired listing, including its
    * own partner. Step L6.2H1 adds the one pricing-model rule: a legacy
    * model its category no longer offers is not bookable either.
+   *
+   * Phase 03.1: nor is a listing whose company is not active. `connection`
+   * is the transaction that makes the hold or the booking; the company is
+   * read under a lock in it, so a suspension at the same moment either is
+   * seen here or waits until that transaction ends.
    */
-  async assertBookable(listingId) {
+  async assertBookable(listingId, connection) {
     const listing = await this.#listingRepository.findById(listingId);
     if (!listing) throw new NotFoundError('Listing not found.');
     // Step B6.5: `now` is sourced from the DB, not a JS clock read — see
@@ -1085,6 +1098,14 @@ export class ListingService {
       );
     }
     if (listing.statusCode !== 'PUBLISHED') {
+      throw new NotFoundError('Listing not found.');
+    }
+    if (
+      !(await this.#listingRepository.isCompanyActiveLocked(
+        listing.partnerId,
+        connection,
+      ))
+    ) {
       throw new NotFoundError('Listing not found.');
     }
     // Step L6.2H1: a legacy pricing model its category no longer offers
@@ -1103,6 +1124,18 @@ export class ListingService {
       );
     }
     return listing;
+  }
+
+  /**
+   * Whether a company is active right now, for another module's action that
+   * depends on it. Read from the latest committed row; inside the caller's
+   * transaction the row stays locked (`isCompanyActiveLocked`).
+   * Principal-free: the caller has already authorized its own action.
+   * @param {number} partnerId
+   * @param {object} [connection] the transaction the answer must hold for
+   */
+  async isCompanyActive(partnerId, connection) {
+    return this.#listingRepository.isCompanyActiveLocked(partnerId, connection);
   }
 
   /**
@@ -1350,6 +1383,7 @@ export class ListingService {
         updatedBy: principal.userId,
       });
     } else if (isExpiredEligible) {
+      assertCompanyMayPublish(listing);
       await this.#checkPublishReadiness(listing);
       affectedRows = await this.#listingRepository.reactivateExpiredPublication(
         {
@@ -1643,6 +1677,7 @@ export class ListingService {
           {},
           connection,
         );
+        assertCompanyMayPublish(fullListing);
         // The period was validated when the listing was submitted, and
         // the approval keeps applying the stored one exactly as before.
         await this.#checkPublishReadiness(fullListing, {
@@ -2091,6 +2126,7 @@ export class ListingService {
       );
     }
 
+    assertCompanyMayPublish(listing);
     await this.#checkPublishReadiness(listing, { publicationPeriodDays });
 
     const isFirstLifecyclePublish = listing.expiresAt == null;

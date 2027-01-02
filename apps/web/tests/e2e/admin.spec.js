@@ -174,6 +174,7 @@ test.describe('Admin Partner Management (Stage 11.2)', () => {
     await expect(page).toHaveURL(/\/en\/admin\/partners\/\d+$/);
 
     await page.getByRole('button', { name: 'Reject' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('No licence.');
     await page.getByRole('button', { name: 'Reject' }).last().click();
     await expect(
       page.getByText('Partner verification rejected.'),
@@ -186,6 +187,7 @@ test.describe('Admin Partner Management (Stage 11.2)', () => {
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Suspend' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('No such place.');
     await page.getByRole('button', { name: 'Suspend' }).last().click();
     await expect(page.getByText('Partner suspended.')).toBeVisible();
 

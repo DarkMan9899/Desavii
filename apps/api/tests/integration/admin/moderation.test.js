@@ -216,6 +216,7 @@ describe('a decision on a record that changed meanwhile', () => {
     const path = `${COMPANY_PATH(id)}/moderation-status`;
     const hidden = await patch('colleague', path, {
       status: 'FLAGGED',
+      reviewNote: 'Reported by guests.',
       seenUpdatedAt: seen,
     });
     expect(hidden.status).toBe(200);

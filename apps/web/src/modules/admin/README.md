@@ -34,6 +34,9 @@ before writing anything new:
 - `useReviewModeration` — the decisions about a review, for the Admin and the
   Moderator Workspace. A review with open reports can also stay as it is,
   which closes them.
+- `AdminListingModerationPageContent/CompanyScope.jsx` — names the company when
+  the list shows only its listings (`partnerId` in the address, from "View
+  listings" on a company) and leads back to all.
 - `useAdminAction` — asks first when an action needs it, runs it, reports
   the result.
 

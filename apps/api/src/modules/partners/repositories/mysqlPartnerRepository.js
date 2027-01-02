@@ -24,12 +24,14 @@ import {
   toCardMetadataDomain,
 } from '../../listings/repositories/listingCardMetadataSql.js';
 import { mapMysqlError } from '../../../infrastructure/database/errorMapping.js';
+import { containsPattern } from '../../../infrastructure/database/containsPattern.js';
 import {
   decodeCursor,
   idKeyset,
   buildPageMeta,
 } from '../../../infrastructure/database/pagination.js';
 import { scopePubliclyVisibleListing } from '../../listings/repositories/listingVisibilitySql.js';
+import { scopeActiveCompany } from './companyStandingSql.js';
 
 /**
  * Company Public Profile (Step A1) — one row of a partner's public
@@ -66,6 +68,7 @@ function toMembershipDomain(row) {
     // applications" list) distinguish a real, approved membership from
     // an in-progress application without a second query.
     verificationStatusCode: row.verification_status_code,
+    moderationStatusCode: row.moderation_status_code,
   };
 }
 
@@ -140,6 +143,7 @@ function toPartnerAdminDetailDomain(row) {
     // REJECTED) review decision — see updateVerificationStatus's own doc
     // comment for the full lifecycle.
     reviewNote: row.review_note,
+    suspensionReason: row.suspension_reason,
     totalListingCount: Number(row.total_listing_count),
     publishedListingCount: Number(row.published_listing_count),
     ownerEmail: row.owner_email,
@@ -161,17 +165,18 @@ function toTranslationDomain(row) {
   };
 }
 
-// P1.3 (Master Roadmap): `p.description` was dropped in migration 0031
-// in favor of `partner_translations` (localized) — this "any available
-// description" subquery is the list/card-view fallback, mirroring
-// `mysqlListingRepository.js`'s identical `(SELECT title FROM
-// listing_translations ... ORDER BY language_id ASC LIMIT 1)` pattern
-// for list rows: real per-locale resolution only matters once a reader
-// is looking at ONE company's own page, not scanning a directory of
-// many — see `findPublicBySlug`'s own comment for that real resolution.
+// The one display fallback of a company's description: the reader's
+// language, else the site's default one, else any the company wrote. A
+// language emptied by its owner counts as not written. Takes two
+// parameters: the reader's language id and the default one.
+const DISPLAYED_DESCRIPTION = `
+  (SELECT pt.description FROM partner_translations pt
+   WHERE pt.partner_id = p.id AND pt.description <> ''
+   ORDER BY pt.language_id = ? DESC, pt.language_id = ? DESC, pt.language_id ASC
+   LIMIT 1) AS description
+`;
 const PUBLIC_SELECT_COLUMNS = `
   p.id, p.slug, p.display_name, p.email, p.phone, p.website, p.social_links,
-  (SELECT description FROM partner_translations WHERE partner_id = p.id ORDER BY language_id ASC LIMIT 1) AS description,
   p.created_at AS member_since,
   lm.url AS logo_url, cm.url AS cover_url, vms.code AS verification_status_code,
   (SELECT COUNT(*) FROM listings l
@@ -227,6 +232,28 @@ const ADMIN_FROM_JOINED = `${PUBLIC_FROM_JOINED}
   LEFT JOIN users owner ON owner.id = p.owner_user_id
 `;
 
+// Why a suspended company is suspended, as its owner was told; `null` for
+// every other company, and for one suspended before reasons were kept. It is
+// read from the record of the decision and not from `review_note`: that one
+// is about the application, which a suspended company can be correcting at
+// the same time.
+const SUSPENSION_REASON = `
+  IF(ms.code = 'FLAGGED', (
+    SELECT al.after_snapshot->>'$.reviewNote' FROM audit_logs al
+    WHERE al.target_type = 'partner' AND al.target_id = p.id
+      AND al.action = 'partner.moderation_status_changed'
+    ORDER BY al.id DESC
+    LIMIT 1
+  ), NULL) AS suspension_reason`;
+
+// Being written, waiting for a reviewer, or returned to its owner.
+const UNDECIDED_STATUSES = ['DRAFT', 'PENDING', 'NEEDS_CHANGES'];
+
+// Approved now or at some time before: only an approval makes the
+// moderation status APPROVED, and only an approved company can be FLAGGED.
+const WAS_APPROVED =
+  "vms.code = 'APPROVED' OR ms.code IN ('APPROVED', 'FLAGGED')";
+
 export class MySqlPartnerRepository {
   #pool;
 
@@ -235,51 +262,42 @@ export class MySqlPartnerRepository {
   }
 
   /**
+   * Every company the user belongs to, whatever its status. Companies that
+   * were approved at least once come first, then by name: the workspace
+   * opens the first one, and an application must not take that place from a
+   * working company.
+   *
    * @param {number} userId
-   * @param {{approvedOnly?: boolean}} [opts] P1.2 (Master Roadmap):
-   *   `approvedOnly` excludes a DRAFT/PENDING/NEEDS_CHANGES/REJECTED
-   *   application — real, capability-granting memberships only. Default
-   *   `false` preserves this method's two other callers' existing
-   *   behavior (`listMembershipsForUserAdmin`, and `applyToBecomePartner`'s
-   *   own "do you already have one in progress" check, which needs to
-   *   see exactly the statuses `approvedOnly` would hide). `GET
-   *   /partners/mine` is the one caller that opts into `approvedOnly` —
-   *   its response feeds `AuthContext`'s `partnerships` array, which
-   *   `RequirePartner` uses to gate the entire partner dashboard; an
-   *   applicant mid-review must not get real partner capabilities just
-   *   because a `partner_employees` OWNER row already exists for their
-   *   still-unapproved application.
    * @returns {Promise<Array<{partnerId, slug, displayName, roleCode}>>}
    */
-  async listMembershipsForUser(userId, { approvedOnly = false } = {}) {
-    const conditions = [
-      'pe.user_id = ?',
-      'pe.deleted_at IS NULL',
-      'p.deleted_at IS NULL',
-    ];
-    if (approvedOnly) {
-      conditions.push("vms.code = 'APPROVED'");
-    }
+  async listMembershipsForUser(userId) {
     const [rows] = await this.#pool.query(
-      `SELECT p.id, p.slug, p.display_name, per.code AS role_code, vms.code AS verification_status_code
+      `SELECT p.id, p.slug, p.display_name, per.code AS role_code, vms.code AS verification_status_code,
+              ms.code AS moderation_status_code
        FROM partner_employees pe
        JOIN partners p ON p.id = pe.partner_id
        JOIN partner_employee_roles per ON per.id = pe.role_id
        JOIN moderation_statuses vms ON vms.id = p.verification_status_id
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY p.display_name ASC`,
+       JOIN moderation_statuses ms ON ms.id = p.moderation_status_id
+       WHERE pe.user_id = ? AND pe.deleted_at IS NULL AND p.deleted_at IS NULL
+       ORDER BY (${WAS_APPROVED}) DESC, p.display_name ASC`,
       [userId],
     );
     return rows.map(toMembershipDomain);
   }
 
   /**
-   * Public Companies directory — every APPROVED, non-deleted partner,
+   * Public Companies directory — every active company (`scopeActiveCompany`),
    * newest first. Phase 10.
-   * @param {{cursor?: string|null, limit?: number}} [paginationOpts]
+   * @param {{cursor?: string|null, limit?: number, localeId?: number|null, defaultLocaleId?: number|null}} [paginationOpts]
    */
-  async listPublic({ cursor = null, limit = 20 } = {}) {
-    const conditions = ['p.deleted_at IS NULL', "ms.code = 'APPROVED'"];
+  async listPublic({
+    cursor = null,
+    limit = 20,
+    localeId,
+    defaultLocaleId,
+  } = {}) {
+    const conditions = [scopeActiveCompany('p.id')];
     const params = [];
 
     const decoded = decodeCursor(cursor);
@@ -289,11 +307,11 @@ export class MySqlPartnerRepository {
     }
 
     const [rows] = await this.#pool.query(
-      `SELECT ${PUBLIC_SELECT_COLUMNS} ${PUBLIC_FROM_JOINED}
+      `SELECT ${PUBLIC_SELECT_COLUMNS}, ${DISPLAYED_DESCRIPTION} ${PUBLIC_FROM_JOINED}
        WHERE ${conditions.join(' AND ')}
        ORDER BY p.id DESC
        LIMIT ?`,
-      [...params, limit + 1],
+      [localeId, defaultLocaleId, ...params, limit + 1],
     );
 
     const { rows: pageRows, meta } = buildPageMeta(rows, limit, (row) => ({
@@ -303,27 +321,23 @@ export class MySqlPartnerRepository {
   }
 
   /**
-   * Public Company profile — an APPROVED, non-deleted partner by slug.
-   * Phase 10. Returns `null` for an unknown/unapproved/deleted slug —
+   * Public Company profile — an active company (`scopeActiveCompany`) by slug.
+   * Phase 10. Returns `null` for any other slug —
    * the Service maps that to a 404, same as `findBySlug` misses do
    * everywhere else in this codebase (listings, categories).
    *
-   * P1.3 (Master Roadmap): unlike the "any available description"
-   * fallback on `PUBLIC_SELECT_COLUMNS` (fine for a directory card), a
-   * reader on the company's own page deserves the real, locale-aware
-   * text — so this attaches the FULL `translations` array (same
-   * two-query shape `mysqlListingRepository.js`'s `#assembleListing`
-   * uses for a single listing), leaving locale resolution to the
-   * frontend's `getLocalizedTranslation` util rather than threading a
-   * `?locale=` param through this read.
+   * Carries every stored description (`translations`); the website picks
+   * the reader's one in the order of `DISPLAYED_DESCRIPTION`. The flat
+   * `description` is that fallback without a reader's language.
    * @param {string} slug
+   * @param {number|null} defaultLocaleId
    */
-  async findPublicBySlug(slug) {
+  async findPublicBySlug(slug, defaultLocaleId) {
     const [rows] = await this.#pool.query(
-      `SELECT ${PUBLIC_SELECT_COLUMNS} ${PUBLIC_FROM_JOINED}
-       WHERE p.slug = ? AND p.deleted_at IS NULL AND ms.code = 'APPROVED'
+      `SELECT ${PUBLIC_SELECT_COLUMNS}, ${DISPLAYED_DESCRIPTION} ${PUBLIC_FROM_JOINED}
+       WHERE p.slug = ? AND ${scopeActiveCompany('p.id')}
        LIMIT 1`,
-      [slug],
+      [defaultLocaleId, defaultLocaleId, slug],
     );
     if (!rows[0]) return null;
     const translations = await this.findTranslations(rows[0].id);
@@ -333,7 +347,7 @@ export class MySqlPartnerRepository {
   /**
    * Phase 11 Admin Platform admin list — every non-deleted partner
    * regardless of status, newest first. Keyword matches display name,
-   * email, or slug.
+   * legal name, email, or slug.
    * @param {{keyword?: string, verificationStatus?: string, moderationStatus?: string, cursor?: string|null, limit?: number}} [opts]
    */
   async listAdmin({
@@ -349,10 +363,10 @@ export class MySqlPartnerRepository {
 
     if (keyword) {
       conditions.push(
-        '(p.display_name LIKE ? OR p.email LIKE ? OR p.slug LIKE ?)',
+        '(p.display_name LIKE ? OR p.legal_name LIKE ? OR p.email LIKE ? OR p.slug LIKE ?)',
       );
-      const pattern = `%${keyword}%`;
-      params.push(pattern, pattern, pattern);
+      const pattern = containsPattern(keyword);
+      params.push(pattern, pattern, pattern, pattern);
     }
     if (verificationStatus) {
       conditions.push('vms.code = ?');
@@ -398,7 +412,8 @@ export class MySqlPartnerRepository {
    */
   async findByIdAdmin(id, connection = this.#pool) {
     const [rows] = await connection.query(
-      `SELECT ${ADMIN_DETAIL_SELECT_COLUMNS} ${ADMIN_FROM_JOINED}
+      `SELECT ${ADMIN_DETAIL_SELECT_COLUMNS}, ${SUSPENSION_REASON}
+       ${ADMIN_FROM_JOINED}
        WHERE p.id = ? AND p.deleted_at IS NULL
        LIMIT 1`,
       [id],
@@ -426,8 +441,8 @@ export class MySqlPartnerRepository {
   /**
    * P1.3 (Master Roadmap) — every localized description this partner
    * has, one row per language it's been authored in (never all
-   * languages padded with empty rows) — mirrors
-   * `mysqlListingRepository.js`'s translation-array read exactly.
+   * languages padded with empty rows). The site's default language comes
+   * first: it is the one shown when the reader's own is not written.
    * @param {number} partnerId
    * @param {import('mysql2/promise').Pool|import('mysql2/promise').PoolConnection} [connection]
    */
@@ -437,7 +452,7 @@ export class MySqlPartnerRepository {
        FROM partner_translations pt
        JOIN languages lang ON lang.id = pt.language_id
        WHERE pt.partner_id = ?
-       ORDER BY pt.language_id ASC`,
+       ORDER BY lang.is_default DESC, pt.language_id ASC`,
       [partnerId],
     );
     return rows.map(toTranslationDomain);
@@ -477,17 +492,7 @@ export class MySqlPartnerRepository {
    * application immediately with zero special-casing.
    */
   async createApplication(
-    {
-      legalName,
-      displayName,
-      slug,
-      description,
-      languageId,
-      email,
-      phone,
-      website,
-      ownerUserId,
-    },
+    { legalName, displayName, slug, email, phone, website, ownerUserId },
     connection,
   ) {
     try {
@@ -517,16 +522,40 @@ export class MySqlPartnerRepository {
          VALUES (?, ?, (SELECT id FROM partner_employee_roles WHERE code = 'OWNER'), ?, ?)`,
         [partnerId, ownerUserId, ownerUserId, ownerUserId],
       );
-      if (description) {
-        await this.upsertTranslation(
-          { partnerId, languageId, description },
-          connection,
-        );
-      }
       return this.findByIdAdmin(partnerId, connection);
     } catch (err) {
       throw mapMysqlError(err);
     }
+  }
+
+  /**
+   * Holds the person's own row until the transaction ends, so their requests
+   * to add a company run one after the other. Take it before the first read
+   * of the transaction: later reads then see what the previous one stored.
+   */
+  async lockOwner(userId, connection) {
+    await connection.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
+      userId,
+    ]);
+  }
+
+  /**
+   * Whether this owner already has a company of this name whose application
+   * nobody has decided on yet. Names are compared as the database compares
+   * text: letter case makes no difference.
+   * @returns {Promise<boolean>}
+   */
+  async hasUndecidedApplication(ownerUserId, displayName, connection) {
+    const [rows] = await connection.query(
+      `SELECT p.id
+       FROM partners p
+       JOIN moderation_statuses vms ON vms.id = p.verification_status_id
+       WHERE p.owner_user_id = ? AND p.deleted_at IS NULL AND p.display_name = ?
+         AND vms.code IN (?)
+       LIMIT 1`,
+      [ownerUserId, displayName, UNDECIDED_STATUSES],
+    );
+    return rows.length > 0;
   }
 
   /** @param {string} slug @returns {Promise<boolean>} */
@@ -539,15 +568,15 @@ export class MySqlPartnerRepository {
   }
 
   /**
-   * P1.2 — owner-side edit of an in-progress application. The Service
-   * enforces that this only runs while `verification_status_id` is
-   * DRAFT/NEEDS_CHANGES; the repository just writes whatever fields are
+   * P1.2 — owner-side edit of an application. The Service enforces that
+   * this only runs while the application is the owner's to change; the
+   * repository just writes whatever fields are
    * supplied (undefined = leave unchanged, matching every other
    * repository's partial-update convention in this codebase).
    */
   async updateApplication(
     id,
-    { legalName, displayName, description, languageId, email, phone, website },
+    { legalName, displayName, email, phone, website },
     connection = this.#pool,
   ) {
     const assignments = [];
@@ -572,12 +601,6 @@ export class MySqlPartnerRepository {
       assignments.push('website = ?');
       values.push(website);
     }
-    if (description !== undefined) {
-      await this.upsertTranslation(
-        { partnerId: id, languageId, description },
-        connection,
-      );
-    }
     if (assignments.length === 0) return this.findByIdAdmin(id, connection);
     values.push(id);
     await connection.query(
@@ -594,7 +617,8 @@ export class MySqlPartnerRepository {
    *   `alsoApproveModerationStatus`: P1.2 — a fresh application's
    *   `moderation_status_id` starts at PENDING (never APPROVED — see
    *   `createApplication`'s comment), so the one moment it must become
-   *   publicly visible is exactly when an admin approves verification.
+   *   publicly visible is exactly when an admin approves verification. A
+   *   suspension (FLAGGED) is left alone: only Restore lifts it.
    *   Doing both in the SAME UPDATE keeps them atomic — there is no
    *   window where a partner is verification-APPROVED but still
    *   moderation-PENDING (and therefore invisible for no visible reason).
@@ -615,7 +639,10 @@ export class MySqlPartnerRepository {
     }
     if (alsoApproveModerationStatus) {
       assignments.push(
-        "moderation_status_id = (SELECT id FROM moderation_statuses WHERE code = 'APPROVED')",
+        `moderation_status_id = IF(
+           moderation_status_id = (SELECT id FROM moderation_statuses WHERE code = 'FLAGGED'),
+           moderation_status_id,
+           (SELECT id FROM moderation_statuses WHERE code = 'APPROVED'))`,
       );
     }
     values.push(id);
@@ -643,9 +670,9 @@ export class MySqlPartnerRepository {
   }
 
   /**
-   * P1.3 (Master Roadmap) — owner/staff edit of an APPROVED partner's
-   * public company identity. Unlike `updateApplication` (which the
-   * Service restricts to DRAFT/NEEDS_CHANGES applications), this has no
+   * P1.3 (Master Roadmap) — owner/staff edit of a partner's public
+   * company identity, before its approval too. Unlike `updateApplication` (which the
+   * Service restricts to applications their owner may change), this has no
    * status restriction of its own — `partnerService.js#assertCanManage
    * Profile` is what gates who may call it, not this method. Adds
    * `socialLinks` (JSON-stringified) support, which `updateApplication`
@@ -685,6 +712,18 @@ export class MySqlPartnerRepository {
       values,
     );
     return this.findByIdAdmin(id, connection);
+  }
+
+  /**
+   * Marks the company as changed when only its translations were: a
+   * reviewer's decision is refused if the company changed after they read
+   * it, and that is told by `partners.updated_at`.
+   */
+  async touch(id, connection = this.#pool) {
+    await connection.query(
+      'UPDATE partners SET updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?',
+      [id],
+    );
   }
 
   /**

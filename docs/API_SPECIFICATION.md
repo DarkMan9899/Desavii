@@ -1017,7 +1017,98 @@ other.
   `booking_value_by_currency`: the value of confirmed and completed bookings,
   never added up across currencies.
 
-**Validation (POST /partners):** `business_name` required; a `legal_name` and tax identifier are required before the partner can publish any listing, though the application itself may be submitted without them (captured as a follow-up step). **Business Rules:** a new partner's `status` starts as `pending_verification`; `POST /verify` is what moves it to `active` and is the trigger that allows `POST /listings` (Section 38) to succeed for that partner — an unverified partner's listing-creation attempts fail with `PARTNER_NOT_VERIFIED` (403).
+**Company standing (Phase 03.1).** A company is *active* when its application
+is approved (`verification_status` = `APPROVED`) and it is not suspended
+(`moderation_status` is not `FLAGGED`). Only the listings of an active company
+are public and take holds and bookings, each still subject to its own approval
+and publication. Otherwise the company page, its listings and everything below
+them, and new holds and bookings, are `404`; no list, count, map, suggestion,
+promotion or sitemap names them.
+
+- `standing` is `ACTIVE`, `SUSPENDED` or `NOT_APPROVED` (also when it is
+  suspended as well). It is in `GET /partners/mine`,
+  `GET /managers/mine/companies`, the company profile and the admin responses.
+- `PATCH /partners/admin/{id}/moderation-status` suspends (`FLAGGED`) and
+  restores (`APPROVED`) an approved company; any other is
+  `409 COMPANY_NOT_APPROVED`. An approval does not lift a suspension.
+- Approving, publishing and reviving a listing of a company that is not active
+  is `409 COMPANY_NOT_ACTIVE`.
+- No listing and no booking changes its status. Existing bookings are
+  confirmed, rejected, cancelled and talked about as before, and the people of
+  a company that was approved once keep their workspace.
+
+**Preparation before the approval (Phase 03.2).** A company whose application
+is in progress (`verification_status` is `DRAFT`, `PENDING` or
+`NEEDS_CHANGES`) is prepared by its people with the rights of their company
+role: profile, pictures, staff, listings, units, prices and calendar.
+
+- `GET /partners/mine` returns it, after the companies that were approved at
+  least once.
+- `POST /listings` accepts it. Its listings may be sent for review, but
+  approving one is `409 COMPANY_NOT_ACTIVE` until the company is active.
+- Approving the company changes its own status only. Each listing keeps its
+  status and still needs its own review.
+- Any change of the profile, the description included, moves `updated_at`, so
+  a decision sent with an older `seenUpdatedAt` is `409 RECORD_CHANGED`.
+- A promotion of a company that is not active cannot start: creating it as
+  paid, approving it and resuming it are `409 PROMOTION_COMPANY_NOT_ACTIVE`.
+
+**Decisions, their reasons and who is told (Phase 03.4).**
+
+- `reviewNote` (at most 2000 characters) is required for `REJECTED` and
+  `NEEDS_CHANGES` in `PATCH /partners/admin/{id}/verification-status` and for
+  `FLAGGED` in `PATCH /partners/admin/{id}/moderation-status`. A missing,
+  empty or blank one is `422` and nothing is written. It is written for the
+  owner; a note sent with `APPROVED` is not passed on.
+- A decision that the company already has is `409 DECISION_ALREADY_MADE`, so
+  of several equal requests at once one is carried out.
+- The audit log keeps the actor, the status before and after, the reason and
+  the time. `suspension_reason` is in the company profile (the owner only) and
+  in `GET /partners/admin/{id}`, while the company is suspended.
+- After the decision is stored the owner gets a notification and, by their
+  preferences, an email: `partner.approved`, `partner.rejected`,
+  `partner.needs_changes`, `partner.suspended`, `partner.restored`. The email
+  of `partner.suspended` does not depend on the preferences.
+- `POST /managers/admin/{user_id}/companies` tells the Manager with
+  `manager.company_assigned`. Assigning a company twice is
+  `409 ALREADY_ASSIGNED` and tells nobody.
+
+**Several companies and applications (Phase 03.3).** A person may own any
+number of companies and have any number of applications open. Each company has
+its own record, status, members, history and listings; no request about one
+changes another.
+
+- `GET /partners/applications` returns the companies the caller owns, whatever
+  their status; `GET /partners/mine` every company they belong to. Both carry
+  `verification_status`; `review_note` is for the owner only.
+- `POST /partners/applications` is `409 COMPANY_APPLICATION_EXISTS` while the
+  same person has an undecided application (`DRAFT`, `PENDING`,
+  `NEEDS_CHANGES`) with the same name, in any letter case. Requests of one
+  person are handled one after another, so the same form sent several times at
+  once makes one company.
+- `PATCH /partners/applications/{id}` and `POST …/{id}/submit` accept `DRAFT`,
+  `NEEDS_CHANGES` and `REJECTED`, otherwise `409 APPLICATION_NOT_EDITABLE`. A
+  rejected company is sent again as the same company: it becomes `PENDING`, its
+  earlier decisions stay in the audit log, and a suspension stays in force.
+- A rejected company keeps its workspace and prepares listings like one that
+  waits. It is not public, and nothing of it can be published or booked.
+- `descriptions` is an object with any of `en`, `hy` and `ru`. Each text is
+  stored under its own language and a language that is not sent is not
+  touched. A text without a language (`description`) is `422`.
+- Where a company is shown, a missing description is replaced by the first one
+  there is in the order `en`, `hy`, `ru`. The replacement is never stored.
+  `GET /partners` takes `locale` for this.
+
+**Company AI (Phase 03.3).** `POST /ai/partner/listings/{id}/*`, and
+`POST /ai/assistant` and `/ai/assistant/stream` when they name a company
+(`companyId`), its listing or a booking made with it by someone else, need an
+active company.
+Otherwise they are `403 COMPANY_AI_NOT_AVAILABLE` and no provider is called;
+the stream answers with the same JSON error before it starts. The status is
+read for every request. Customers asking for themselves, and Admins and
+Moderators, are not affected.
+
+**Validation (POST /partners):** `business_name` required; a `legal_name` and tax identifier are required before the partner can publish any listing, though the application itself may be submitted without them (captured as a follow-up step). **Business Rules:** a new partner's `status` starts as `pending_verification`; `POST /verify` is what moves it to `active` and is the trigger that allows `POST /listings` (Section 38) to be published for that partner — drafts are created before it, whatever the decision.
 
 ## 31. Organizations
 
@@ -1061,7 +1152,8 @@ answers with `invite_url` and `is_email_sent`. `is_email_sent` is `true` only
 when the invitation email was handed to the email provider; when it is
 `false`, the inviter shares `invite_url` themselves (TD-097).
 `POST /partners/invitations/{token}/accept` answers with the new member and
-`partner_id`, the company they joined.
+`partner_id`, the company they joined. Inviting the owner or an active employee
+of the company is `409 ALREADY_STAFF_MEMBER`, and nothing is sent.
 
 ## 33. Roles
 
@@ -1167,8 +1259,7 @@ validation, not hardcoded per listing type in this shared endpoint);
 `base_price` non-negative; at least one translation required in the
 platform's default locale.
 
-**Errors:** `UNKNOWN_LISTING_TYPE` (422), `PARTNER_NOT_VERIFIED` (403,
-Section 30), `INVALID_TYPE_SPECIFIC_FIELDS` (422, with `details` scoped to
+**Errors:** `UNKNOWN_LISTING_TYPE` (422), `INVALID_TYPE_SPECIFIC_FIELDS` (422, with `details` scoped to
 the offending nested fields).
 
 **Business Rules:** creation always starts in `status: draft` — a listing
@@ -2410,7 +2501,8 @@ notification), `read_at`, `created_at`. **Business Rules:** this endpoint
 is the durable record described in §10.2 — it always reflects every event
 regardless of the customer's channel preferences elsewhere; `preferences`
 only controls whether Email/SMS/Push are *additionally* sent, never
-whether the in-app record is created.
+whether the in-app record is created. One email is sent whatever was chosen:
+the suspension of a company, to its owner.
 
 **Bookings and platform Managers:** the Managers assigned to a company are told
 of its new requests, confirmations, rejections, cancellations and expired
@@ -2756,7 +2848,7 @@ take `sort` = `newest` (default) or `oldest`:
 | List | Filters added to it |
 |---|---|
 | `GET /users` | `role`; `status` also accepts `PENDING_DELETION` |
-| `GET /partners/admin` | every verification and moderation status; `updated_at` in each row |
+| `GET /partners/admin` | every verification and moderation status; `keyword` is the public or legal name, the email or the slug; `updated_at` in each row |
 | `GET /managers/admin`, `GET /contact/admin` | — (now paged) |
 | `GET /listings/admin` | `categoryId`, `partnerId` |
 | `GET /reviews/admin` | `keyword` (text, listing or guest), `rating`, `listingId`, `partnerId`, `hasReports`, `hasOpenReports`; rows carry `partner_id`, `partner_name`, `open_report_count` and `moderated_by_name` |
@@ -2812,7 +2904,12 @@ record will no longer exist to audit against).
 | `AUTH_TOKEN_REUSE_DETECTED` | 401 | Authentication |
 | `INVALID_REFRESH_TOKEN` | 401 | Authentication |
 | `WEAK_PASSWORD` | 422 | Authentication |
-| `PARTNER_NOT_VERIFIED` | 403 | Partners |
+| `COMPANY_APPLICATION_EXISTS` | 409 | Partners |
+| `APPLICATION_NOT_EDITABLE` | 409 | Partners |
+| `COMPANY_AI_NOT_AVAILABLE` | 403 | AI |
+| `COMPANY_NOT_APPROVED` | 409 | Partners |
+| `COMPANY_NOT_ACTIVE` | 409 | Listings |
+| `PROMOTION_COMPANY_NOT_ACTIVE` | 409 | Advertising |
 | `LAST_OWNER_CANNOT_BE_REMOVED` | 422 | Employees |
 | `PROTECTED_ROLE` | 403 | Roles |
 | `UNKNOWN_LISTING_TYPE` | 422 | Listings |

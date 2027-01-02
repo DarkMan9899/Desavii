@@ -23,7 +23,10 @@ import {
   canOpenEmployeeSection,
   employeeSectionHref,
 } from './employeeNavigation.js';
-import { PartnerCompanyContext } from '../modules/partner/index.js';
+import {
+  PartnerCompanyContext,
+  PartnerCompanyNotice,
+} from '../modules/partner/index.js';
 import { usePartnerContext } from '../contexts/PartnerContext.jsx';
 import styles from './EmployeeLayout.module.scss';
 
@@ -50,6 +53,7 @@ export default function EmployeeLayout() {
       menuLabel={t('nav.employee')}
       navigation={navigation}
       context={<PartnerCompanyContext profilePath="company" />}
+      notice={<PartnerCompanyNotice />}
       menuClassName={styles.menu}
     >
       <Outlet key={activePartner?.partner_id} />

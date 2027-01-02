@@ -27,7 +27,7 @@ import { useEffect, useRef } from 'react';
  * control, so typing in a field kept only its first character.
  */
 
-const FOCUSABLE_SELECTOR = [
+export const FOCUSABLE_SELECTOR = [
   'a[href]',
   'button:not([disabled])',
   'input:not([disabled])',

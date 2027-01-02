@@ -29,12 +29,17 @@
  * breakpoint instead of scrolling sideways. The cards are made with CSS
  * `display`, which drops a table's native semantics in some browsers, so a
  * stacked table states its roles explicitly.
+ *
+ * Phase 03.5 (TD-205): a table that scrolls sideways with nothing focusable
+ * in it is a tab stop itself, named after its caption (`useScrollStop`).
  */
 
+import { useRef } from 'react';
 import PropTypes from 'prop-types';
 import Button from '../../primitives/Button/Button.jsx';
 import Skeleton from '../../feedback-overlays/Skeleton/Skeleton.jsx';
 import EmptyState from '../../feedback-overlays/EmptyState/EmptyState.jsx';
+import useScrollStop from '../../../hooks/useScrollStop.js';
 import styles from './DataTable.module.scss';
 
 const SKELETON_ROW_COUNT = 5;
@@ -45,6 +50,13 @@ function resolveRowKey(rowKey, row, rowIndex) {
   if (typeof rowKey === 'function') return rowKey(row, rowIndex);
   return row[rowKey] ?? rowIndex;
 }
+
+// A named region says what the tab stop is for; without a caption there is no
+// name to give, and the box is only made reachable.
+const scrollStopProps = (caption) => ({
+  tabIndex: 0,
+  ...(caption && { role: 'region', 'aria-label': caption }),
+});
 
 function rowRole(isClickable, isStacked) {
   if (isClickable) return 'button';
@@ -76,6 +88,8 @@ export default function DataTable({
   dense = false,
   isStacked = false,
 }) {
+  const wrapperRef = useRef(null);
+  const isScrollStop = useScrollStop(wrapperRef);
   const stackedRole = (role) => (isStacked ? role : undefined);
   const cellProps = (column) => ({
     role: stackedRole('cell'),
@@ -86,7 +100,12 @@ export default function DataTable({
   });
 
   return (
-    <div className={styles.tableWrapper}>
+    <div
+      ref={wrapperRef}
+      className={styles.tableWrapper}
+      // eslint-disable-next-line react/jsx-props-no-spreading -- a tab stop with a name only while needed, see `scrollStopProps`
+      {...(isScrollStop && scrollStopProps(caption))}
+    >
       <table
         role={stackedRole('table')}
         className={classNames(

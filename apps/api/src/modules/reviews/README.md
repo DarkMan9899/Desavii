@@ -24,6 +24,9 @@ reports, also when it only confirms the status the review has. The row is
 locked, and a decision made on an older version than the current one is
 refused (`core/domain/decisionGuard.js`). `API_SPECIFICATION.md` §68.
 
+**Phase 03.1 — a listing's reviews:** `GET /reviews?listingId=` answers
+whoever may open the listing, and `404` everybody else.
+
 ## Folder contents (per BACKEND_ARCHITECTURE.md §2)
 
 - `controllers/` — HTTP-to-Service translation only (Ch. 5)

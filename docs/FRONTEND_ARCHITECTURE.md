@@ -222,7 +222,10 @@ decide for themselves.
 time (`PartnerContext`, `useActiveCompany`). A direct link to a listing of
 another of the person's companies switches to that company first
 (`AlignListingCompany`). The company comes from the listing the API returned,
-never from the address, and only when the person belongs to it.
+never from the address, and only when the person belongs to it. A notification
+or an email about a company carries `?company=<id>` (`useRequestedCompany`):
+the workspace switches to it, only when it is one of the person's companies,
+and takes the parameter out of the address.
 
 **Pages the company workspaces share (Phases 2.3 and 2.5).** An assigned manager does a
 company's daily work with the same rights as the company's own Manager, so
@@ -1614,6 +1617,19 @@ one React Hook Form instance per step (not one giant form spanning all
 steps) with step-transition data merged into a parent step-orchestrator's
 local state — this keeps each step's validation scope narrow and
 matches the URL-per-step routing decision in Chapter 4.2.
+
+### 15.5 Unsaved Changes
+
+A form whose text would be lost calls `hooks/useLeaveGuard.js` with
+`isDirty` and a function that says which other addresses still show that
+text. `providers/LeaveGuardProvider.jsx` then asks before a link, a
+`navigate()`, Back, Forward or sign-out leaves the page; closing or
+reloading the tab is asked by the browser (`hooks/useLeaveWarning.js`).
+Changing the language or the anchor keeps the page, so nothing is asked.
+`replace` navigations are never held: redirects after a session ends use
+them. The site uses `BrowserRouter`, where react-router's `useBlocker` is
+not available. Today the partner application uses it; the other forms have
+the browser's question only.
 
 
 ## 16. Internationalization

@@ -1,9 +1,9 @@
 /** The company application as a form (`/partners/applications`). */
 
-import getLocalizedTranslation from '../../listings/utils/getLocalizedTranslation.js';
-
-/** The backend allows one of these per account (`partnerService.js`). */
-export const IN_PROGRESS_STATUSES = ['DRAFT', 'PENDING', 'NEEDS_CHANGES'];
+import {
+  changedDescriptions,
+  toDescriptions,
+} from '../../../utils/companyDescription.js';
 
 /** What the server needs before it takes an application for review. */
 export const REQUIRED_TO_SUBMIT = [
@@ -20,18 +20,28 @@ export const APPLICATION_TEXT_LIMITS = Object.freeze({
   email: 255,
   phone: 30,
   website: 255,
-  description: 5000,
 });
 
-export function toFormValues(application, locale) {
+export function toFormValues(application) {
   return {
     displayName: application?.display_name ?? '',
     legalName: application?.legal_name ?? '',
     email: application?.email ?? '',
     phone: application?.phone ?? '',
     website: application?.website ?? '',
-    description:
-      getLocalizedTranslation(application?.translations, locale)?.description ??
-      '',
+    descriptions: toDescriptions(application?.translations),
+  };
+}
+
+/**
+ * What to send: every field, and of the descriptions only the languages
+ * whose text was changed.
+ * @param {object} values - the whole form
+ * @param {object} saved - the form as it was loaded
+ */
+export function toApplicationData(values, saved) {
+  return {
+    ...values,
+    descriptions: changedDescriptions(values.descriptions, saved.descriptions),
   };
 }

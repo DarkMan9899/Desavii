@@ -3,16 +3,11 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { findShownDescription } from '../../../../utils/companyDescription.js';
 import useAdminFormat from '../../hooks/useAdminFormat.js';
 import AdminLink from '../shared/AdminLink.jsx';
 import AdminPanel from '../shared/AdminPanel.jsx';
 import DetailList from '../shared/DetailList.jsx';
-
-/** The company's own description in the interface language, or any it has. */
-function findDescription(translations = [], language = '') {
-  const own = translations.find((row) => row.language_code === language);
-  return own?.description ?? translations[0]?.description;
-}
 
 export default function CompanyDetailsPanel({ partner, actions = undefined }) {
   const { t } = useTranslation();
@@ -58,7 +53,7 @@ export default function CompanyDetailsPanel({ partner, actions = undefined }) {
           },
           {
             label: t('admin.partnerDetail.companyDetails.description'),
-            value: findDescription(partner.translations, locale),
+            value: findShownDescription(partner.translations, locale),
             isWide: true,
           },
         ]}

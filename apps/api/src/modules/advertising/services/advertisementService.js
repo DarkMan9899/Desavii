@@ -59,6 +59,9 @@ const ANALYTICS_PLACEMENT_BY_AD_PLACEMENT_CODE = Object.freeze({
   [PLACEMENT_CODES.CATEGORY]: 'category_top',
 });
 
+// A promotion in one of these is shown to guests, now or on its first day.
+const STARTED_STATUS_CODES = ['SCHEDULED', 'ACTIVE'];
+
 function addDaysToDateString(dateString, days) {
   const date = new Date(`${dateString}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -339,6 +342,19 @@ export class AdvertisementService {
     return result;
   }
 
+  /**
+   * A promotion starts only while its company is active (D06). Otherwise
+   * its paid days would run while guests cannot see the listing.
+   */
+  async #assertCompanyMayPromote(partnerId, connection) {
+    if (!(await this.#listingService.isCompanyActive(partnerId, connection))) {
+      throw new ConflictError(
+        'This company is not approved or is suspended, so its promotions cannot start.',
+        'PROMOTION_COMPANY_NOT_ACTIVE',
+      );
+    }
+  }
+
   async #advanceStatus(
     ad,
     toStatusCode,
@@ -349,6 +365,9 @@ export class AdvertisementService {
         `Cannot move a promotion from ${ad.statusCode} to ${toStatusCode}.`,
         'INVALID_PROMOTION_TRANSITION',
       );
+    }
+    if (STARTED_STATUS_CODES.includes(toStatusCode)) {
+      await this.#assertCompanyMayPromote(ad.partnerId, connection);
     }
     const toStatusId =
       await this.#advertisementRepository.findStatusIdByCode(toStatusCode);

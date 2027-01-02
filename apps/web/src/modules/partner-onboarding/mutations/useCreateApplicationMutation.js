@@ -7,9 +7,9 @@ export function useCreateApplicationMutation() {
 
   return useMutation({
     mutationFn: (data) => createPartnerApplication(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.all });
-    },
+    // Also after a refusal: another tab may have made the company meanwhile.
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: onboardingKeys.all }),
   });
 }
 

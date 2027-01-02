@@ -117,6 +117,30 @@ describe('GET /partners/admin (admin list)', () => {
     );
   });
 
+  test('a company is found by its legal name, and the other filters still apply', async () => {
+    const legalName = `Gegharkunik Holding ${Date.now()}`;
+    await getMysqlPool().query(
+      'UPDATE partners SET legal_name = ? WHERE id = ?',
+      [`${legalName} CJSC`, vendorPartnerId],
+    );
+    const found = async (filters) => {
+      const res = await request(app)
+        .get(`/api/v1/partners/admin?${new URLSearchParams(filters)}`)
+        .set('Authorization', `Bearer ${admin.accessToken}`);
+      expect(res.status).toBe(200);
+      return res.body.data.map(({ id }) => id);
+    };
+    const keyword = legalName.toLowerCase();
+    expect(await found({ keyword })).toEqual([vendorPartnerId]);
+    expect(await found({ keyword: keyword.replace(' ', '%') })).toEqual([]);
+    expect(await found({ keyword, verificationStatus: 'APPROVED' })).toEqual([
+      vendorPartnerId,
+    ]);
+    expect(await found({ keyword, verificationStatus: 'REJECTED' })).toEqual(
+      [],
+    );
+  });
+
   test('MODERATOR (read + moderate, no verify) can list partners', async () => {
     const res = await request(app)
       .get('/api/v1/partners/admin')
@@ -163,7 +187,7 @@ describe('PATCH /partners/admin/:id/verification-status (approve/reject)', () =>
     const rejectRes = await request(app)
       .patch(`/api/v1/partners/admin/${vendorPartnerId}/verification-status`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ status: 'REJECTED' });
+      .send({ status: 'REJECTED', reviewNote: 'Wrong address.' });
     expect(rejectRes.status).toBe(200);
     expect(rejectRes.body.data.verification_status).toBe('REJECTED');
 
@@ -190,7 +214,7 @@ describe('PATCH /partners/admin/:id/verification-status (approve/reject)', () =>
     const rejectRes = await request(app)
       .patch(`/api/v1/partners/admin/${vendorPartnerId}/verification-status`)
       .set('Authorization', `Bearer ${moderator.accessToken}`)
-      .send({ status: 'REJECTED' });
+      .send({ status: 'REJECTED', reviewNote: 'Wrong address.' });
     expect(rejectRes.status).toBe(200);
     expect(rejectRes.body.data.verification_status).toBe('REJECTED');
 
@@ -235,7 +259,7 @@ describe('PATCH /partners/admin/:id/moderation-status (suspend/restore)', () => 
     const suspendRes = await request(app)
       .patch(`/api/v1/partners/admin/${vendorPartnerId}/moderation-status`)
       .set('Authorization', `Bearer ${moderator.accessToken}`)
-      .send({ status: 'FLAGGED' });
+      .send({ status: 'FLAGGED', reviewNote: 'Wrong address.' });
     expect(suspendRes.status).toBe(200);
     expect(suspendRes.body.data.moderation_status).toBe('FLAGGED');
 

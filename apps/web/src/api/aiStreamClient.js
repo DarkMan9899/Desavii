@@ -5,9 +5,13 @@
  * own "simplest correct mechanism" transport precedent). Mirrors the
  * backend's `providers/httpStreamUtils.js` frame-parsing convention,
  * client-side.
+ *
+ * A request that is refused or never arrives rejects with the same
+ * `ApiError` every other endpoint does.
  */
 
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from '../translations/i18n.js';
+import { normalizeError } from './ApiError.js';
 import { getAccessToken } from './tokenStore.js';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -17,13 +21,27 @@ function resolveLocale() {
   return SUPPORTED_LOCALES.includes(pathLocale) ? pathLocale : DEFAULT_LOCALE;
 }
 
+async function request(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    throw normalizeError(error);
+  }
+}
+
+async function toApiError(response) {
+  // A proxy's own error page is not JSON.
+  const data = await response.json().catch(() => undefined);
+  return normalizeError({ response: { status: response.status, data } });
+}
+
 /**
- * @param {{message: string, contextType?: string, contextId?: number, conversationId?: number}} input
+ * @param {{message: string, companyId?: number, contextType?: string, contextId?: number, conversationId?: number}} input
  * @returns {AsyncGenerator<{delta: string, done: boolean, conversationId?: number}>}
  */
 export async function* streamAssistantMessage(input) {
   const accessToken = getAccessToken();
-  const response = await fetch(`${API_BASE_URL}/ai/assistant/stream`, {
+  const response = await request(`${API_BASE_URL}/ai/assistant/stream`, {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -34,9 +52,7 @@ export async function* streamAssistantMessage(input) {
     },
     body: JSON.stringify(input),
   });
-  if (!response.ok || !response.body) {
-    throw new Error(`Assistant stream request failed (${response.status}).`);
-  }
+  if (!response.ok || !response.body) throw await toApiError(response);
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

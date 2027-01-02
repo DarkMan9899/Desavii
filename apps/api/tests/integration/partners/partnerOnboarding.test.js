@@ -107,7 +107,7 @@ describe('Partner onboarding (P1.2)', () => {
         legalName: 'Happy Path Tours LLC',
         email: 'contact@happypathtours.example',
         phone: '+37400000001',
-        description: 'Guided tours across Armenia.',
+        descriptions: { en: 'Guided tours across Armenia.' },
       });
     expect(editRes.status).toBe(200);
     expect(editRes.body.data.legal_name).toBe('Happy Path Tours LLC');
@@ -181,12 +181,14 @@ describe('Partner onboarding (P1.2)', () => {
       'Not a fit for the marketplace.',
     );
 
-    // A REJECTED application is no longer owner-editable.
+    // Phase 03.3: its owner corrects it (`multipleCompanies.test.js`); that
+    // alone changes nothing about the decision.
     const editRes = await request(app)
       .patch(`/api/v1/partners/applications/${partnerId}`)
       .set('Authorization', `Bearer ${applicant.accessToken}`)
       .send({ displayName: 'Try again' });
-    expect(editRes.status).toBe(409);
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.data.verification_status).toBe('REJECTED');
   });
 
   test('needs-changes requires a note, routes back to the applicant, and resubmitting clears it', async () => {
@@ -253,7 +255,9 @@ describe('Partner onboarding (P1.2)', () => {
     expect(res.status).toBe(409);
   });
 
-  test('a user cannot start a second application while one is already in progress', async () => {
+  // Phase 03.3 (D02): several applications may wait at once; only the same
+  // one is not made twice.
+  test('a user starts another company while one waits, but not the same again', async () => {
     const applicant = await registerApplicant('duplicate');
     const first = await request(app)
       .post('/api/v1/partners/applications')
@@ -265,7 +269,15 @@ describe('Partner onboarding (P1.2)', () => {
       .post('/api/v1/partners/applications')
       .set('Authorization', `Bearer ${applicant.accessToken}`)
       .send({ displayName: 'Second Attempt Co' });
-    expect(second.status).toBe(409);
+    expect(second.status).toBe(201);
+    expect(second.body.data.id).not.toBe(first.body.data.id);
+
+    const again = await request(app)
+      .post('/api/v1/partners/applications')
+      .set('Authorization', `Bearer ${applicant.accessToken}`)
+      .send({ displayName: 'first attempt co' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('COMPANY_APPLICATION_EXISTS');
   });
 
   test("security: a user cannot view or edit another user's application", async () => {
@@ -318,7 +330,7 @@ describe('Partner onboarding (P1.2)', () => {
     expect(res.status).toBe(403);
   });
 
-  test('GET /partners/mine (RequirePartner-gating, approved-only) excludes an in-progress application; GET /partners/applications (unfiltered) includes it', async () => {
+  test('an application in progress is in GET /partners/mine, so its owner can prepare the company, and in GET /partners/applications', async () => {
     const applicant = await registerApplicant('minelist');
     const createRes = await request(app)
       .post('/api/v1/partners/applications')
@@ -326,18 +338,21 @@ describe('Partner onboarding (P1.2)', () => {
       .send({ displayName: 'Mine List Co' });
     const partnerId = createRes.body.data.id;
 
-    // Real fix: an unapproved DRAFT application must never grant real
-    // partner-dashboard capabilities just because a partner_employees
-    // OWNER row already exists for it — GET /partners/mine feeds
-    // AuthContext's partnerships array, which RequirePartner gates the
-    // entire /partner/* dashboard on.
+    // D06 (Phase 03.2): the workspace opens before the approval. What
+    // stays closed until then is public visibility, booking and promotion
+    // (`companyPreparation.test.js`).
     const mineRes = await request(app)
       .get('/api/v1/partners/mine')
       .set('Authorization', `Bearer ${applicant.accessToken}`);
     expect(mineRes.status).toBe(200);
-    expect(mineRes.body.data.some((m) => m.partner_id === partnerId)).toBe(
-      false,
-    );
+    expect(mineRes.body.data).toEqual([
+      expect.objectContaining({
+        partner_id: partnerId,
+        role: 'OWNER',
+        verification_status: 'DRAFT',
+        standing: 'NOT_APPROVED',
+      }),
+    ]);
 
     const applicationsRes = await request(app)
       .get('/api/v1/partners/applications')

@@ -1,11 +1,14 @@
 import { afterEach, describe, test, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render as renderBare, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import PartnerProvider from './PartnerProvider.jsx';
 import { usePartnerContext } from '../contexts/PartnerContext.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 vi.mock('../contexts/AuthContext.jsx', () => ({ useAuth: vi.fn() }));
+
+const render = (ui) => renderBare(ui, { wrapper: MemoryRouter });
 
 function Consumer() {
   const { activePartnerId, activePartner, partnerships, setActivePartnerId } =

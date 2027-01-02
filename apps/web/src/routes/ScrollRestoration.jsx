@@ -34,19 +34,11 @@
 
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { SUPPORTED_LOCALES } from '../translations/i18n.js';
+import pathnameWithoutLocale from '../utils/pathnameWithoutLocale.js';
 
 // In-memory only — a scroll position from a session that no longer
 // exists (a hard reload, a new tab) is not meaningful to restore.
 const scrollPositionsByKey = new Map();
-
-const LOCALE_PREFIX_PATTERN = new RegExp(
-  `^/(?:${SUPPORTED_LOCALES.join('|')})(?=/|$)`,
-);
-
-function pathnameWithoutLocale(pathname) {
-  return pathname.replace(LOCALE_PREFIX_PATTERN, '');
-}
 
 export default function ScrollRestoration() {
   const location = useLocation();

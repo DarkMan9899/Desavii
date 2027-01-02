@@ -45,7 +45,7 @@ export default function CompaniesDirectoryPageContent() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useCompaniesQuery();
+  } = useCompaniesQuery(locale);
 
   const companies = useMemo(
     () => data?.pages.flatMap((page) => page.results) ?? [],
@@ -95,6 +95,7 @@ export default function CompaniesDirectoryPageContent() {
       {isError && (
         <ErrorState
           title={t('companies.directory.error.title')}
+          headingLevel={2}
           description={t('companies.directory.error.description')}
           retryLabel={t('companies.directory.error.retry')}
           onRetry={refetch}
@@ -104,6 +105,7 @@ export default function CompaniesDirectoryPageContent() {
       {!isPending && !isError && companies.length === 0 && (
         <EmptyState
           title={t('companies.directory.empty.title')}
+          headingLevel={2}
           description={t('companies.directory.empty.description')}
         />
       )}

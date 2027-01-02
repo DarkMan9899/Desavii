@@ -199,17 +199,18 @@ afterAll(async () => {
 });
 
 describe('discovery: every authorized company, each with its own role', () => {
-  test('an owner of two approved companies sees both, and no pending or rejected one', async () => {
+  test('an owner sees all of their companies, the approved ones first', async () => {
     const res = await request(app)
       .get('/api/v1/partners/mine')
       .set(as('multiOwner'));
     expect(res.status).toBe(200);
-    expect(mineIds(res).sort()).toEqual([co.alpha, co.beta].sort());
+    // The workspace opens the first.
+    expect(mineIds(res)).toEqual([co.alpha, co.beta, co.pending, co.rejected]);
     expect(roleIn(res, co.alpha)).toBe('OWNER');
     expect(roleIn(res, co.beta)).toBe('OWNER');
   });
 
-  test('pending and rejected companies stay visible as applications only', async () => {
+  test('pending and rejected companies are both in the list of applications', async () => {
     const res = await request(app)
       .get('/api/v1/partners/applications')
       .set(as('multiOwner'));
@@ -217,6 +218,14 @@ describe('discovery: every authorized company, each with its own role', () => {
     expect(mineIds(res)).toEqual(
       expect.arrayContaining([co.pending, co.rejected]),
     );
+  });
+
+  // Phase 03.3: the application is the owner's; staff have the workspace.
+  test('the list of applications has no company one only works for', async () => {
+    const res = await request(app)
+      .get('/api/v1/partners/applications')
+      .set(as('ownerManager'));
+    expect(mineIds(res)).toEqual([co.own]);
   });
 
   test.each([
@@ -444,7 +453,7 @@ describe('lifecycle: revocation, ended assignments, another company', () => {
     expect((await analytics('platformManager', co.alpha)).status).toBe(200);
   });
 
-  test('an approved owner may start another company, one application at a time', async () => {
+  test('an approved owner may start any number of other companies', async () => {
     p.secondCompany = await principal('second-company', async (id) => {
       co.first = await createCompany('P15 First Co', id);
     });
@@ -459,11 +468,15 @@ describe('lifecycle: revocation, ended assignments, another company', () => {
       .post('/api/v1/partners/applications')
       .set(as('secondCompany'))
       .send({ displayName: 'P15 Third Co' });
-    expect(another.status).toBe(409);
+    expect(another.status).toBe(201);
 
     const mine = await request(app)
       .get('/api/v1/partners/mine')
       .set(as('secondCompany'));
-    expect(mineIds(mine)).toEqual([co.first]);
+    expect(mineIds(mine)).toEqual([
+      co.first,
+      draft.body.data.id,
+      another.body.data.id,
+    ]);
   });
 });

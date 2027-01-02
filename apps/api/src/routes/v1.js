@@ -45,6 +45,7 @@ import createNotificationsContainer, {
   createEmailOutboxService,
 } from '../modules/notifications/module.container.js';
 import createNotificationRoutes from '../modules/notifications/module.routes.js';
+import { registerManagerAssignmentListener } from '../modules/notifications/events/managerAssignmentListener.js';
 import { registerManagerBookingListener } from '../modules/notifications/events/managerBookingListener.js';
 import { registerNotificationListeners } from '../modules/notifications/events/notificationListener.js';
 import createMessagingContainer from '../modules/messaging/module.container.js';
@@ -179,6 +180,7 @@ export default function createV1Router({
     userService: usersContainer.userService,
     permissionResolver,
     auditLogger,
+    eventBus,
   });
   const bookingsContainer = createBookingsContainer({
     availabilityService: availabilityContainer.availabilityService,
@@ -233,11 +235,12 @@ export default function createV1Router({
       engagementAnalyticsContainer.engagementAnalyticsService,
   });
   // Phase 13 (Notifications): depends on Users' public Service interface
-  // (announcement audience resolution) and Managers' (who is assigned to a
-  // company now) — never a second Repository over their tables
-  // (BACKEND_ARCHITECTURE.md §4).
+  // (announcement audience resolution), Managers' (who is assigned to a
+  // company now) and Partners' (where a company stands now) — never a second
+  // Repository over their tables (BACKEND_ARCHITECTURE.md §4).
   const notificationsContainer = createNotificationsContainer({
     userService: usersContainer.userService,
+    partnerService: partnersContainer.partnerService,
     managerService: managersContainer.managerService,
     auditLogger,
     emailOutboxService,
@@ -270,6 +273,11 @@ export default function createV1Router({
     eventBus,
     notificationService: notificationsContainer.notificationService,
     partnerService: partnersContainer.partnerService,
+    managerService: managersContainer.managerService,
+  });
+  registerManagerAssignmentListener({
+    eventBus,
+    notificationService: notificationsContainer.notificationService,
     managerService: managersContainer.managerService,
   });
   // Phase 15 (AI Platform): depends on Bookings'/Listings' public Service

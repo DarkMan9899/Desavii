@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ConfirmProvider from '../../../../providers/ConfirmProvider.jsx';
 import ToastProvider from '../../../../providers/ToastProvider.jsx';
 import NotificationPreferencesSection from './NotificationPreferencesSection.jsx';
+import hy from '../../../../../public/locales/hy/common.json';
 import {
   listNotificationPreferences,
   updateNotificationPreference,
@@ -47,6 +48,23 @@ describe('NotificationPreferencesSection (apps/web/src/modules/notifications)', 
     expect(await screen.findByText('Ամրագրումներ')).toBeInTheDocument();
     expect(screen.getByText('Կարծիքներ')).toBeInTheDocument();
     expect(screen.getAllByRole('switch')).toHaveLength(4);
+  });
+
+  test('says at the company emails, and only there, which one always arrives', async () => {
+    listNotificationPreferences.mockResolvedValue({
+      data: ['BOOKING', 'PARTNER'].map((category) => ({
+        category,
+        in_app_enabled: true,
+        email_enabled: false,
+      })),
+    });
+    renderSection();
+    const note = await screen.findByText(
+      hy.notifications.preferences.suspensionAlwaysEmailed,
+    );
+    expect(note.parentElement).toHaveTextContent(
+      hy.notifications.categories.PARTNER,
+    );
   });
 
   test('toggling the email switch calls the update mutation with the flipped value only', async () => {

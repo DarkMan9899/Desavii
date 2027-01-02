@@ -14,6 +14,9 @@ import { useNotificationPreferencesQuery } from '../../queries/useNotificationPr
 import { useUpdateNotificationPreferenceMutation } from '../../mutations/useUpdateNotificationPreferenceMutation.js';
 import styles from './NotificationPreferencesSection.module.scss';
 
+// Where an email arrives that cannot be turned off.
+const COMPANY_CATEGORY = 'PARTNER';
+
 export default function NotificationPreferencesSection({
   hiddenCategories = [],
 }) {
@@ -69,9 +72,16 @@ export default function NotificationPreferencesSection({
             .filter(({ category }) => !hiddenCategories.includes(category))
             .map((preference) => (
               <div key={preference.category} className={styles.row}>
-                <p className={styles.categoryName}>
-                  {t(`notifications.categories.${preference.category}`)}
-                </p>
+                <div>
+                  <p className={styles.categoryName}>
+                    {t(`notifications.categories.${preference.category}`)}
+                  </p>
+                  {preference.category === COMPANY_CATEGORY && (
+                    <p className={styles.note}>
+                      {t('notifications.preferences.suspensionAlwaysEmailed')}
+                    </p>
+                  )}
+                </div>
                 <div className={styles.switches}>
                   <Switch
                     checked={preference.in_app_enabled}

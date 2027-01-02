@@ -223,6 +223,28 @@ describe('resolvePartnerStartPath', () => {
     ).toBe('/en/employee');
   });
 
+  test.each(['DRAFT', 'PENDING', 'NEEDS_CHANGES', 'REJECTED'])(
+    'an owner whose only company is an application (%s) goes on with it',
+    (status) => {
+      const start = (partnerships) =>
+        resolvePartnerStartPath({
+          isAuthenticated: true,
+          partnerships,
+          locale: 'en',
+        });
+      const applying = {
+        partner_id: 9,
+        role: 'OWNER',
+        verification_status: status,
+      };
+      expect(start([applying])).toBe('/en/partner/apply');
+      expect(start([...PARTNERSHIP, applying])).toBe('/en/partner');
+      // The application is not theirs, the workspace is.
+      expect(start([{ ...applying, role: 'MANAGER' }])).toBe('/en/partner');
+      expect(start([{ ...applying, role: 'EDITOR' }])).toBe('/en/employee');
+    },
+  );
+
   test('a signed-in partner member goes to the partner workspace', () => {
     expect(
       resolvePartnerStartPath({

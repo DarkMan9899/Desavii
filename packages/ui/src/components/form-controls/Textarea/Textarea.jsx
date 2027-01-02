@@ -35,6 +35,8 @@ const Textarea = forwardRef(function Textarea(
     name = undefined,
     required = false,
     maxLength = undefined,
+    // The name of a field whose visible label is the heading above it.
+    'aria-label': ariaLabel = undefined,
   },
   forwardedRef,
 ) {
@@ -92,6 +94,7 @@ const Textarea = forwardRef(function Textarea(
           disabled={disabled}
           required={required}
           maxLength={maxLength}
+          aria-label={ariaLabel}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={describedBy}
         />
@@ -122,6 +125,7 @@ Textarea.propTypes = {
   name: PropTypes.string,
   required: PropTypes.bool,
   maxLength: PropTypes.number,
+  'aria-label': PropTypes.string,
 };
 /* eslint-enable react/require-default-props */
 

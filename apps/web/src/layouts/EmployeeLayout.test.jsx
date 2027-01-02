@@ -77,6 +77,36 @@ describe('EmployeeLayout', () => {
     ).toEqual([texts[section]]);
   });
 
+  test.each([
+    ['SUSPENDED', 'SUSPENDED', 'APPROVED'],
+    ['REJECTED', 'NOT_APPROVED', 'REJECTED'],
+  ])(
+    'a %s company is announced above every page, which still opens',
+    (reason, standing, status) => {
+      open('/hy/employee/bookings', [
+        { ...NORTH, standing, verification_status: status },
+      ]);
+      expect(
+        screen.getByText(hy.workspace.companyStanding[reason].title),
+      ).toBeVisible();
+      expect(screen.getByTestId('page')).toBeInTheDocument();
+    },
+  );
+
+  test('adding a company is not part of the Employee Workspace', () => {
+    open('/hy/employee/bookings', [NORTH]);
+    expect(
+      screen.queryByRole('link', {
+        name: hy.partner.companySwitcher.addCompany,
+      }),
+    ).toBeNull();
+  });
+
+  test('an active company is not announced', () => {
+    open('/hy/employee/bookings', [{ ...NORTH, standing: 'ACTIVE' }]);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   test('every way in stays in the Employee Workspace', () => {
     open('/hy/employee/bookings');
     const links = menu().getAllByRole('link');

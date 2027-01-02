@@ -1,3 +1,4 @@
+import { companyStanding } from '../../../core/domain/companyStanding.js';
 import { toCardFactsResponse } from '../../listings/dto/listingCardFactsDto.js';
 
 /**
@@ -12,6 +13,8 @@ export function toPartnershipResponse(membership) {
     role: membership.roleCode,
     // P1.2 (Master Roadmap) — additive.
     verification_status: membership.verificationStatusCode,
+    // Phase 03.1: whether guests can see and book the company now.
+    standing: companyStanding(membership),
   };
 }
 
@@ -99,6 +102,7 @@ export function toAdminPartnerSummaryResponse(partner) {
     logo_url: partner.logoUrl,
     verification_status: partner.verificationStatusCode,
     moderation_status: partner.moderationStatusCode,
+    standing: companyStanding(partner),
     listing_count: partner.listingCount,
     created_at: partner.createdAt,
     updated_at: partner.updatedAt,
@@ -124,6 +128,7 @@ export function toAdminPartnerDetailResponse(partner) {
     cover_url: partner.coverUrl,
     social_links: partner.socialLinks,
     review_note: partner.reviewNote ?? null,
+    suspension_reason: partner.suspensionReason ?? null,
     total_listing_count: partner.totalListingCount,
     published_listing_count: partner.publishedListingCount,
     translations: (partner.translations ?? []).map(toTranslationResponse),
